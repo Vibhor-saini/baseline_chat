@@ -483,7 +483,7 @@
           </div>
           <h3 class="conv-start-title">{{ $selectedConversation->otherUser()->name }}</h3>
           <p class="conv-start-subtitle">This is the start of your conversation</p>
-          <p class="conv-start-cta">Say hi to {{ $selectedConversation->otherUser()->name }}! ðŸ‘‹</p>
+          <p class="conv-start-cta">Say hi to {{ $selectedConversation->otherUser()->name }}! 👋</p>
         </div>
         @endif
 
@@ -581,9 +581,9 @@
                       @if($message->replyTo->deleted_at)
                         <em>This message was deleted</em>
                       @elseif($message->replyTo->type === 'image')
-                        ðŸ“· Image
+                        📷 Image
                       @elseif($message->replyTo->type === 'file')
-                        ðŸ“Ž {{ $message->replyTo->fileName() }}
+                        📎 {{ $message->replyTo->fileName() }}
                       @else
                         {{ \Illuminate\Support\Str::limit($message->replyTo->body, 80) }}
                       @endif
@@ -848,10 +848,10 @@
                    data-msg-id="{{ $message->id }}">
 
                 {{-- Quick-react emojis --}}
-                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="ðŸ‘" title="ðŸ‘ Thumbs up" aria-label="React with thumbs up">ðŸ‘</button>
-                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="â¤ï¸" title="â¤ï¸ Heart"     aria-label="React with heart">â¤ï¸</button>
-                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="ðŸ˜†" title="ðŸ˜† Haha"      aria-label="React with haha">ðŸ˜†</button>
-                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="ðŸ˜®" title="ðŸ˜® Wow"       aria-label="React with wow">ðŸ˜®</button>
+                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="👍" title="👍 Thumbs up" aria-label="React with thumbs up">👍</button>
+                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="❤️" title="❤️ Heart"     aria-label="React with heart">❤️</button>
+                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="😆" title="😆 Haha"      aria-label="React with haha">😆</button>
+                <button type="button" class="msg-action-btn msg-quick-react" data-emoji="😮" title="😮 Wow"       aria-label="React with wow">😮</button>
 
                 {{-- Emoji picker trigger --}}
                 <button type="button" class="msg-action-btn msg-emoji-picker-btn"
@@ -1772,13 +1772,13 @@
 
   {{-- Category tabs --}}
   <div class="mep-cats" role="tablist" aria-label="Emoji categories">
-    <button type="button" class="mep-cat mep-cat--active" data-cat="recent"   title="Recent"   aria-label="Recent">ðŸ•</button>
-    <button type="button" class="mep-cat"                 data-cat="smileys"  title="Smileys"  aria-label="Smileys">ðŸ˜Š</button>
-    <button type="button" class="mep-cat"                 data-cat="hand"     title="Gestures" aria-label="Gestures">ðŸ‘‹</button>
-    <button type="button" class="mep-cat"                 data-cat="nature"   title="Nature"   aria-label="Nature">ðŸ¶</button>
-    <button type="button" class="mep-cat"                 data-cat="food"     title="Food"     aria-label="Food">ðŸŽ</button>
-    <button type="button" class="mep-cat"                 data-cat="objects"  title="Objects"  aria-label="Objects">ðŸ’¡</button>
-    <button type="button" class="mep-cat"                 data-cat="symbols"  title="Symbols"  aria-label="Symbols">â¤ï¸</button>
+    <button type="button" class="mep-cat mep-cat--active" data-cat="recent"   title="Recent"   aria-label="Recent">🕐</button>
+    <button type="button" class="mep-cat"                 data-cat="smileys"  title="Smileys"  aria-label="Smileys">😊</button>
+    <button type="button" class="mep-cat"                 data-cat="hand"     title="Gestures" aria-label="Gestures">👋</button>
+    <button type="button" class="mep-cat"                 data-cat="nature"   title="Nature"   aria-label="Nature">🐶</button>
+    <button type="button" class="mep-cat"                 data-cat="food"     title="Food"     aria-label="Food">🍎</button>
+    <button type="button" class="mep-cat"                 data-cat="objects"  title="Objects"  aria-label="Objects">💡</button>
+    <button type="button" class="mep-cat"                 data-cat="symbols"  title="Symbols"  aria-label="Symbols">❤️</button>
   </div>
 
 </div>
