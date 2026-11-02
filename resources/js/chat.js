@@ -4741,7 +4741,14 @@ document.addEventListener('DOMContentLoaded', function() {
             timeEl.textContent = time;
 
             if (sender) {
-                bodyEl.innerHTML = `<span class="chp-sender">${sender}: </span>${escHtml(msg)}`;
+                // Build safely: set the sender span via innerHTML, append msg as a text node
+                bodyEl.innerHTML = '';
+                const senderSpan = document.createElement('span');
+                senderSpan.className = 'chp-sender';
+                senderSpan.textContent = sender + ': ';
+                const msgNode = document.createTextNode(msg);
+                bodyEl.appendChild(senderSpan);
+                bodyEl.appendChild(msgNode);
             } else {
                 bodyEl.textContent = msg;
             }
@@ -4804,14 +4811,6 @@ document.addEventListener('DOMContentLoaded', function() {
             clearTimeout(_showTimer);
             popup.classList.remove('chp-visible');
             _activeItem = null;
-        }
-
-        function escHtml(str) {
-            return str
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
         }
 
         // Delegated mouseenter on .conv-item

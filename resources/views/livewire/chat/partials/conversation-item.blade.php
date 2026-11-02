@@ -28,7 +28,7 @@
      data-conv-id="{{ $conversation->id }}"
      data-user-avatar-gradient="{{ \App\Helpers\AvatarColor::gradient($other->id) }}"
      data-hover-name="{{ $other->name }}"
-     data-hover-msg="{{ e($hoverPreviewText) }}"
+     data-hover-msg="{{ $hoverPreviewText }}"
      data-hover-sender="{{ $hoverSenderName }}"
      data-hover-time="{{ $hoverTime }}"
      draggable="true"
