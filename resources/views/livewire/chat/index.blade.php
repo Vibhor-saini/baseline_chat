@@ -322,6 +322,16 @@
 
   </aside>
 
+  {{-- Hover preview popup (WhatsApp-style) — positioned by JS --}}
+  <div id="convHoverPreview" aria-hidden="true" wire:ignore>
+    <div class="chp-arrow"></div>
+    <div class="chp-header">
+      <span class="chp-name"></span>
+      <span class="chp-time"></span>
+    </div>
+    <p class="chp-body"></p>
+  </div>
+
   {{-- â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ RESIZE HANDLE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ --}}
   <div class="sidebar-resize-handle" id="sidebarResizeHandle" aria-label="Resize sidebar" role="separator" aria-orientation="vertical">
     <div class="resize-handle-line">

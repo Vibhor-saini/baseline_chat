@@ -1,3 +1,25 @@
+@php
+  $hoverPreviewText = '';
+  if ($latest && !$latest->deleted_at) {
+      if ($latest->type === 'image') {
+          $hoverPreviewText = '📷 Image';
+      } elseif ($latest->type === 'file') {
+          $hoverPreviewText = '📎 ' . ($latest->fileName() ?? 'File');
+      } elseif ($latest->forwarded_from_id && $latest->forwardedFrom) {
+          $fwdBody = $latest->forwardedFrom->body ?? '';
+          $cleaned = $fwdBody
+              ? trim(str_replace(["\n" . $fwdBody, $fwdBody], '', $latest->body ?? ''))
+              : trim($latest->body ?? '');
+          $hoverPreviewText = $cleaned ?: '↩ Forwarded message';
+      } else {
+          $hoverPreviewText = $latest->body ?? '';
+      }
+  } elseif ($latest && $latest->deleted_at) {
+      $hoverPreviewText = 'This message was deleted';
+  }
+  $hoverSenderName = $latest ? ($latest->sender_id === auth()->id() ? 'You' : $latest->sender->name ?? '') : '';
+  $hoverTime = $latest ? $latest->created_at->format('g:i A') : '';
+@endphp
 <div wire:click="selectConversation({{ $conversation->id }})"
      class="conv-item {{ ($selectedConversation && $selectedConversation->id === $conversation->id) ? 'conv-active' : '' }}"
      role="listitem" tabindex="0"
@@ -5,6 +27,10 @@
      data-user-id="{{ $other->id }}"
      data-conv-id="{{ $conversation->id }}"
      data-user-avatar-gradient="{{ \App\Helpers\AvatarColor::gradient($other->id) }}"
+     data-hover-name="{{ $other->name }}"
+     data-hover-msg="{{ e($hoverPreviewText) }}"
+     data-hover-sender="{{ $hoverSenderName }}"
+     data-hover-time="{{ $hoverTime }}"
      draggable="true"
      wire:key="conv-{{ $conversation->id }}">
   <div class="conv-avatar-wrap" wire:ignore>

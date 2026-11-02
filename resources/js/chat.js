@@ -4709,3 +4709,139 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
 })();
+
+    /* ════════════════════════════════════════════════════════
+       CONVERSATION HOVER PREVIEW  (WhatsApp-style)
+       Shows a popup card to the right of the sidebar item
+       when the user hovers over it for >300 ms.
+       ════════════════════════════════════════════════════════ */
+    (function () {
+        const popup    = document.getElementById('convHoverPreview');
+        if (!popup) return;
+
+        const nameEl   = popup.querySelector('.chp-name');
+        const timeEl   = popup.querySelector('.chp-time');
+        const bodyEl   = popup.querySelector('.chp-body');
+        const arrowEl  = popup.querySelector('.chp-arrow');
+
+        let _showTimer = null;
+        let _activeItem = null;
+
+        function showPopup(item) {
+            const msg    = item.dataset.hoverMsg    || '';
+            const name   = item.dataset.hoverName   || '';
+            const sender = item.dataset.hoverSender || '';
+            const time   = item.dataset.hoverTime   || '';
+
+            // Don't show if no message body or for the currently open conversation
+            if (!msg || item.classList.contains('conv-active')) return;
+
+            // Populate
+            nameEl.textContent = name;
+            timeEl.textContent = time;
+
+            if (sender) {
+                bodyEl.innerHTML = `<span class="chp-sender">${sender}: </span>${escHtml(msg)}`;
+            } else {
+                bodyEl.textContent = msg;
+            }
+
+            // Position: to the right of the conv-item, vertically centred
+            const rect      = item.getBoundingClientRect();
+            const popupW    = 280;
+            const gap       = 12;
+            let   left      = rect.right + gap;
+            let   top       = rect.top + (rect.height / 2);
+
+            // Clamp to viewport
+            const maxLeft = window.innerWidth - popupW - 8;
+            if (left > maxLeft) left = rect.left - popupW - gap; // flip left if no room
+            popup.style.left  = Math.max(8, left) + 'px';
+
+            // We don't know popup height yet — show first, then adjust
+            popup.style.top      = '-9999px';
+            popup.style.maxWidth = popupW + 'px';
+            popup.classList.add('chp-visible');
+
+            // Now measure and clamp vertically
+            const ph  = popup.offsetHeight;
+            const top2 = Math.min(
+                Math.max(8, top - ph / 2),
+                window.innerHeight - ph - 8
+            );
+            popup.style.top = top2 + 'px';
+
+            // Arrow vertical position
+            const arrowTop = (rect.top + rect.height / 2) - top2;
+            arrowEl.style.top = Math.max(12, Math.min(ph - 12, arrowTop)) + 'px';
+            arrowEl.style.transform = `translateY(-50%)`;
+
+            // Flip arrow side if popup is to the left
+            if (left < rect.left) {
+                arrowEl.style.left  = 'auto';
+                arrowEl.style.right = '-6px';
+                arrowEl.style.borderLeft  = 'none';
+                arrowEl.style.borderBottom = 'none';
+                arrowEl.style.borderRight = '1px solid rgba(255,255,255,.08)';
+                arrowEl.style.borderTop   = '1px solid rgba(255,255,255,.08)';
+                arrowEl.style.borderRadius = '0 3px 0 0';
+                arrowEl.style.rotate = '45deg';
+            } else {
+                arrowEl.style.left   = '-6px';
+                arrowEl.style.right  = 'auto';
+                arrowEl.style.borderLeft   = '1px solid rgba(255,255,255,.08)';
+                arrowEl.style.borderBottom = '1px solid rgba(255,255,255,.08)';
+                arrowEl.style.borderRight  = 'none';
+                arrowEl.style.borderTop    = 'none';
+                arrowEl.style.borderRadius = '0 0 0 3px';
+                arrowEl.style.rotate = '45deg';
+            }
+
+            _activeItem = item;
+        }
+
+        function hidePopup() {
+            clearTimeout(_showTimer);
+            popup.classList.remove('chp-visible');
+            _activeItem = null;
+        }
+
+        function escHtml(str) {
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Delegated mouseenter on .conv-item
+        document.addEventListener('mouseover', (e) => {
+            const item = e.target.closest('.conv-item');
+            if (!item) return;
+            if (item === _activeItem) return;  // already showing for this item
+            clearTimeout(_showTimer);
+            _showTimer = setTimeout(() => showPopup(item), 400);
+        });
+
+        // Hide when leaving the item (but not when moving to the popup itself)
+        document.addEventListener('mouseout', (e) => {
+            const item = e.target.closest('.conv-item');
+            if (!item) return;
+            // Check where the mouse is going
+            const to = e.relatedTarget;
+            if (to && (item.contains(to) || to === popup || popup.contains(to))) return;
+            clearTimeout(_showTimer);
+            hidePopup();
+        });
+
+        // Also hide on scroll or click anywhere
+        document.querySelector('.conversations-list')
+            ?.addEventListener('scroll', hidePopup, { passive: true });
+
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('.conv-item')) hidePopup();
+        });
+
+        // Hide when Livewire re-renders the list
+        document.addEventListener('livewire:updated', hidePopup);
+    })();
