@@ -89,6 +89,13 @@ class User extends Authenticatable
     |--------------------------------------------------------------------------
     */
 
+    /** Scope: accounts that are neither disabled nor suspended. */
+    public function scopeCanSignIn($query)
+    {
+        return $query->where('is_active', true)
+                     ->where('account_status', 'active');
+    }
+
     /**
      * Return the public URL for the user's profile image, or null if none set.
      */

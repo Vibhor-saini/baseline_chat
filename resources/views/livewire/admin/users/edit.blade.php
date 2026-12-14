@@ -202,7 +202,10 @@
                 <div class="field">
                     <label>New Password</label>
                     <input type="password" wire:model="password" placeholder="Leave blank to keep current password">
-                    <p class="field-hint">Only fill this in if you want to change the password.</p>
+                    <p class="field-hint">Only fill this in if you want to change the password. Minimum 8 characters.</p>
+                    @error('password')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div class="form-divider"></div>
@@ -216,6 +219,9 @@
                             <span>Grant full administrative privileges to this user</span>
                         </div>
                     </label>
+                    @error('is_admin')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div class="field">
