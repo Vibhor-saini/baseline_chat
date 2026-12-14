@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Users;
 
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -23,7 +24,7 @@ class Create extends Component
 
             'email' => ['required', 'email', 'unique:users,email'],
 
-            'password' => ['required', 'min:6'],
+            'password' => ['required', Password::defaults()],
 
         ];
     }

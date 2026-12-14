@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 use App\Models\MessageReaction;
 
 class Message extends Model
@@ -85,6 +86,35 @@ class Message extends Model
         if ($this->read_at)      return 'read';
         if ($this->delivered_at) return 'delivered';
         return 'sent';
+    }
+
+    /** ID of the person this message was sent to (0 if the conversation is gone). */
+    public function recipientId(): int
+    {
+        $conversation = $this->conversation;
+
+        if (! $conversation) return 0;
+
+        return $conversation->user_one_id === $this->sender_id
+            ? $conversation->user_two_id
+            : $conversation->user_one_id;
+    }
+
+    /**
+     * Delete the stored file, unless another message still uses it
+     * (forwarded messages share the original's file).
+     */
+    public function deleteFileIfUnused(): void
+    {
+        if (! $this->file_path) return;
+
+        $stillUsed = static::where('file_path', $this->file_path)
+            ->whereKeyNot($this->getKey())
+            ->exists();
+
+        if (! $stillUsed) {
+            Storage::disk('public')->delete($this->file_path);
+        }
     }
 
     /**

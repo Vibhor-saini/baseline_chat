@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Users;
 use App\Models\User;
 use App\Events\AccountSuspended;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
 
 class Edit extends Component
@@ -42,6 +43,9 @@ class Edit extends Component
 
             'email' => ['required', 'email', 'unique:users,email,' . $this->user->id],
 
+            // Optional: blank keeps the current password
+            'password' => ['nullable', Password::defaults()],
+
             'account_status' => ['required', 'in:active,suspended'],
 
         ];
@@ -50,6 +54,17 @@ class Edit extends Component
     public function update()
     {
         $this->validate();
+
+        // Admins can't lock themselves out
+        if ($this->user->id === auth()->id()) {
+            if ($this->account_status === 'suspended') {
+                $this->addError('account_status', 'You cannot suspend your own account.');
+            }
+            if (! $this->is_admin) {
+                $this->addError('is_admin', 'You cannot remove your own admin access.');
+            }
+            if ($this->getErrorBag()->isNotEmpty()) return;
+        }
 
         $wasActive = $this->user->account_status === 'active';
         $nowSuspended = $this->account_status === 'suspended';
@@ -66,7 +81,7 @@ class Edit extends Component
 
         ];
 
-        if ($this->password) {
+        if (filled($this->password)) {
 
             $data['password'] = Hash::make($this->password);
         }

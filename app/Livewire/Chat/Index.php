@@ -26,6 +26,14 @@ class Index extends Component
 {
     use WithFileUploads;
 
+    /** File types people can send, for both the attach button and drag-and-drop. */
+    public const ATTACHMENT_RULES = [
+        'required',
+        'file',
+        'max:5120', // 5 MB
+        'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,zip,rar',
+    ];
+
     /*
     |--------------------------------------------------------------------------
     | PUBLIC STATE
@@ -230,7 +238,15 @@ class Index extends Component
             ->with(['userOne', 'userTwo', 'latestMessage.sender'])
             ->withCount(['messages as unread_count' => function ($q) use ($userId) {
                 $q->where('sender_id', '!=', $userId)
-                  ->whereNull('read_at');
+                  ->whereNull('read_at')
+                  // Skip messages this user cleared with "Delete chat"
+                  ->whereNotExists(function ($cleared) use ($userId) {
+                      $cleared->select(DB::raw(1))
+                          ->from('conversation_user')
+                          ->whereColumn('conversation_user.conversation_id', 'messages.conversation_id')
+                          ->where('conversation_user.user_id', $userId)
+                          ->whereColumn('conversation_user.last_seen_message_id', '>=', 'messages.id');
+                  });
             }])
             ->latest('last_message_at')
             ->get()
@@ -403,6 +419,7 @@ class Index extends Component
 
         $users = User::query()
             ->where('id', '!=', $authId)
+            ->canSignIn()
             ->where(fn($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term))
             ->limit(8)
             ->get();
@@ -475,9 +492,21 @@ class Index extends Component
 
     public function startConversation(int $userId): void
     {
-        $authId       = auth()->id();
-        $conversation = $this->findConversationBetween($authId, $userId)
-                     ?? $this->createConversation($authId, $userId);
+        $authId = auth()->id();
+
+        if ($userId === $authId) return; // no chats with yourself
+
+        $conversation = $this->findConversationBetween($authId, $userId);
+
+        if (! $conversation) {
+            // No new requests to suspended or disabled accounts
+            if (! User::whereKey($userId)->canSignIn()->exists()) {
+                $this->clearSearch();
+                return;
+            }
+
+            $conversation = $this->createConversation($authId, $userId);
+        }
 
         $this->clearSearch();
         $this->loadConversations();
@@ -501,13 +530,19 @@ class Index extends Component
     public function selectConversation(int $conversationId): void
     {
         // ── Authorization: user must be a participant ──────────────────────
-        $authId = auth()->id();
-        abort_unless(
-            Conversation::where('id', $conversationId)
-                ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
-                ->exists(),
-            403
-        );
+        $authId       = auth()->id();
+        $conversation = Conversation::where('id', $conversationId)
+            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->first();
+        abort_unless($conversation !== null, 403);
+
+        // ── Not accepted yet: show the request, never the chat itself ──────
+        if ($conversation->status !== 'accepted') {
+            $conversation->user_two_id === $authId
+                ? $this->openRequest($conversationId)
+                : $this->openSentRequests();
+            return;
+        }
 
         // ── Un-delete conversation if user is opening a deleted one ────────
         // This happens when user searches and opens a previously deleted conversation
@@ -553,7 +588,7 @@ class Index extends Component
 
         $this->messages = $messageQuery
             ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
-            ->latest()
+            ->latest('id')
             ->take(50)
             ->get()
             ->reverse()
@@ -641,7 +676,7 @@ class Index extends Component
 
         $files = $fileQuery
             ->with('sender:id,name')
-            ->latest()
+            ->latest('id')
             ->get();
 
         $this->conversationFiles = $files->map(function ($message) {
@@ -743,22 +778,19 @@ class Index extends Component
         foreach ($messages as $message) {
             \Log::info('[DeleteFiles] Deleting message:', ['id' => $message->id, 'file' => $message->file_path]);
             
-            // Delete file from storage
-            if ($message->file_path) {
-                try {
-                    Storage::disk('public')->delete($message->file_path);
-                    \Log::info('[DeleteFiles] File deleted from storage:', ['path' => $message->file_path]);
-                } catch (\Exception $e) {
-                    \Log::error('[DeleteFiles] Storage delete failed:', ['error' => $e->getMessage()]);
-                }
+            // Delete file from storage (kept while a forwarded copy still uses it)
+            try {
+                $message->deleteFileIfUnused();
+            } catch (\Exception $e) {
+                \Log::error('[DeleteFiles] Storage delete failed:', ['error' => $e->getMessage()]);
             }
 
             // Broadcast deletion
             broadcast(new MessageDeleted(
                 $message->id,
                 $message->conversation_id,
-                $message->sender_id
-            ));
+                $message->recipientId()
+            ))->toOthers();
 
             // Delete from database
             $message->forceDelete();
@@ -808,7 +840,7 @@ class Index extends Component
 
         $photos = $photoQuery
             ->with('sender:id,name')
-            ->latest()
+            ->latest('id')
             ->get();
 
         $this->conversationPhotos = $photos->map(function ($message) {
@@ -881,22 +913,19 @@ class Index extends Component
         foreach ($messages as $message) {
             \Log::info('[DeletePhotos] Deleting message:', ['id' => $message->id, 'file' => $message->file_path]);
             
-            // Delete file from storage
-            if ($message->file_path) {
-                try {
-                    Storage::disk('public')->delete($message->file_path);
-                    \Log::info('[DeletePhotos] File deleted from storage:', ['path' => $message->file_path]);
-                } catch (\Exception $e) {
-                    \Log::error('[DeletePhotos] Storage delete failed:', ['error' => $e->getMessage()]);
-                }
+            // Delete file from storage (kept while a forwarded copy still uses it)
+            try {
+                $message->deleteFileIfUnused();
+            } catch (\Exception $e) {
+                \Log::error('[DeletePhotos] Storage delete failed:', ['error' => $e->getMessage()]);
             }
 
             // Broadcast deletion
             broadcast(new MessageDeleted(
                 $message->id,
                 $message->conversation_id,
-                $message->sender_id
-            ));
+                $message->recipientId()
+            ))->toOthers();
 
             // Delete from database
             $message->forceDelete();
@@ -940,7 +969,8 @@ class Index extends Component
         Message::where('conversation_id', $conversationId)
             ->where('sender_id', '!=', $authId)
             ->whereNotNull('read_at')
-            ->latest()
+            ->where('id', '>', $this->clearedUpTo($conversationId))
+            ->latest('id')
             ->take(1)
             ->update(['read_at' => null]);
 
@@ -1362,6 +1392,7 @@ class Index extends Component
     public function sendMessage(): void
     {
         if (! $this->selectedConversation) return;
+        if ($this->selectedConversation->status !== 'accepted') return;
         if (trim($this->body) === '' && ! $this->attachment) return;
 
         $type     = 'text';
@@ -1370,12 +1401,7 @@ class Index extends Component
         if ($this->attachment) {
             // Inline validation — 5 MB limit
             $this->validate([
-                'attachment' => [
-                    'required',
-                    'file',
-                    'max:5120',
-                    'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx',
-                ],
+                'attachment' => self::ATTACHMENT_RULES,
             ]);
 
             $mime     = $this->attachment->getMimeType();
@@ -1411,19 +1437,7 @@ class Index extends Component
 
         $this->selectedConversation->update(['last_message_at' => now()]);
 
-        // Un-delete conversation for recipient if they had deleted it
-        $recipientId = $this->selectedConversation->user_one_id === auth()->id()
-            ? $this->selectedConversation->user_two_id
-            : $this->selectedConversation->user_one_id;
-
-        DB::table('conversation_user')
-            ->where('conversation_id', $this->selectedConversation->id)
-            ->where('user_id', $recipientId)
-            ->where('is_deleted', true)
-            ->update([
-                'is_deleted' => false,
-                'deleted_at' => null,
-            ]);
+        $this->restoreForRecipient($this->selectedConversation);
 
         $this->loadConversations();
 
@@ -1477,12 +1491,7 @@ class Index extends Component
 
         // ── Validate ───────────────────────────────────────────────────────
         $this->validate([
-            'dropAttachment' => [
-                'required',
-                'file',
-                'max:5120',
-                'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,zip,rar,txt,pptx',
-            ],
+            'dropAttachment' => self::ATTACHMENT_RULES,
         ]);
 
         $mime     = $this->dropAttachment->getMimeType();
@@ -1505,16 +1514,7 @@ class Index extends Component
 
         $conversation->update(['last_message_at' => now()]);
 
-        // Un-delete conversation for recipient if they had deleted it
-        $recipientId = $conversation->user_one_id === $authId
-            ? $conversation->user_two_id
-            : $conversation->user_one_id;
-
-        DB::table('conversation_user')
-            ->where('conversation_id', $conversation->id)
-            ->where('user_id', $recipientId)
-            ->where('is_deleted', true)
-            ->update(['is_deleted' => false, 'deleted_at' => null]);
+        $this->restoreForRecipient($conversation);
 
         // If the dropped-on conversation is the currently open one, append it live
         if ((int) $this->selectedConversationId === $conversation->id) {
@@ -1625,10 +1625,7 @@ class Index extends Component
 
         $conversationId = $message->conversation_id;
 
-        if ($message->file_path) {
-            Storage::disk('public')->delete($message->file_path);
-        }
-
+        $message->deleteFileIfUnused();
         $message->delete(); // soft delete
 
         // Resolve the recipient so MessageDeleted can dual-broadcast to both
@@ -1776,7 +1773,7 @@ class Index extends Component
 
         $older = $olderQuery
             ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
-            ->latest()
+            ->latest('id')
             ->take(30)
             ->get()
             ->reverse()
@@ -1857,7 +1854,7 @@ class Index extends Component
 
         $results = $messageQuery
             ->with('sender:id,name,profile_image')
-            ->latest()
+            ->latest('id')
             ->limit(30)
             ->get()
             ->map(fn($m) => [
@@ -1903,17 +1900,31 @@ class Index extends Component
 
         if (! $target) return;
 
+        // Messages this user cleared with "Delete chat" must stay hidden
+        $clearedUpTo = $this->clearedUpTo($this->selectedConversationId);
+        if ($target->id <= $clearedUpTo) return;
+
         // Load 50 messages up to and including the target
         $this->messages = Message::withTrashed()
             ->where('conversation_id', $this->selectedConversationId)
             ->where('id', '<=', $messageId)
+            ->where('id', '>', $clearedUpTo)
             ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
-            ->latest()
+            ->latest('id')
             ->take(50)
             ->get()
             ->reverse()
             ->values()
             ->all();
+
+        // Keep "load older" in step with what is now on screen, otherwise
+        // scrolling up would load messages that are already there.
+        $this->oldestLoadedMsgId = $this->messages[0]->id;
+        $this->hasMoreMessages   = Message::withTrashed()
+            ->where('conversation_id', $this->selectedConversationId)
+            ->where('id', '<', $this->oldestLoadedMsgId)
+            ->where('id', '>', $clearedUpTo)
+            ->exists();
     }
 
     /*
@@ -2122,9 +2133,10 @@ class Index extends Component
             403
         );
 
-        // C-4: Verify target conversation belongs to the user
+        // C-4: Verify target conversation belongs to the user and is accepted
         abort_unless(
             Conversation::where('id', $convId)
+                ->where('status', 'accepted')
                 ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
                 ->exists(),
             403
@@ -2139,6 +2151,7 @@ class Index extends Component
             'body'              => $extraText ?: ($original->deleted_at ? null : $original->body),
             'type'              => $original->deleted_at ? 'text' : $original->type,
             'file_path'         => $original->deleted_at ? null : $original->file_path,
+            'file_name'         => $original->deleted_at ? null : $original->file_name,
             'forwarded_from_id' => $original->id,
         ]);
 
@@ -2146,6 +2159,7 @@ class Index extends Component
 
         $conv = Conversation::findOrFail($convId);
         $conv->update(['last_message_at' => now()]);
+        $this->restoreForRecipient($conv);
         broadcast(new MessageSent($newMessage))->toOthers();
 
         if ((int) $convId === (int) $this->selectedConversationId) {
@@ -2192,21 +2206,14 @@ class Index extends Component
             'body'              => $original->deleted_at ? '' : ($original->body ?? ''),
             'type'              => $original->deleted_at ? 'text' : $original->type,
             'file_path'         => $original->deleted_at ? null : $original->file_path,
+            'file_name'         => $original->deleted_at ? null : $original->file_name,
             'forwarded_from_id' => $original->id,
         ]);
 
         $newMessage->load('sender', 'forwardedFrom.sender');
         $targetConv->update(['last_message_at' => now()]);
 
-        // Un-delete for recipient
-        $recipientId = $targetConv->user_one_id === $authId
-            ? $targetConv->user_two_id
-            : $targetConv->user_one_id;
-        DB::table('conversation_user')
-            ->where('conversation_id', $targetConv->id)
-            ->where('user_id', $recipientId)
-            ->where('is_deleted', true)
-            ->update(['is_deleted' => false, 'deleted_at' => null]);
+        $this->restoreForRecipient($targetConv);
 
         if ((int) $targetConv->id === (int) $this->selectedConversationId) {
             $this->messages[] = $newMessage;
@@ -2218,7 +2225,7 @@ class Index extends Component
 
         $this->dispatch('drop-send-success',
             conversationId: $targetConv->id,
-            fileName: $original->type !== 'text' ? basename($original->file_path ?? '') : '',
+            fileName: $original->type !== 'text' ? ($original->fileName() ?? '') : '',
             fileType: $original->type
         );
     }
@@ -2354,6 +2361,29 @@ class Index extends Component
         return Conversation::where('id', $conversationId)
             ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
             ->exists();
+    }
+
+    /** ID of the last message the signed-in user cleared with "Delete chat" (0 if none). */
+    private function clearedUpTo(int $conversationId): int
+    {
+        return (int) DB::table('conversation_user')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', auth()->id())
+            ->value('last_seen_message_id');
+    }
+
+    /** Bring the chat back for the other person if they had deleted it. */
+    private function restoreForRecipient(Conversation $conversation): void
+    {
+        $recipientId = $conversation->user_one_id === auth()->id()
+            ? $conversation->user_two_id
+            : $conversation->user_one_id;
+
+        DB::table('conversation_user')
+            ->where('conversation_id', $conversation->id)
+            ->where('user_id', $recipientId)
+            ->where('is_deleted', true)
+            ->update(['is_deleted' => false, 'deleted_at' => null]);
     }
 
     private function findConversationBetween(int $userA, int $userB): ?Conversation
