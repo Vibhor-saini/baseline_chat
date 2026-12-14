@@ -1047,6 +1047,11 @@
           </div>
         </div>
 
+        {{-- Why the picked file was rejected --}}
+        @error('attachment')
+        <p role="alert" wire:key="attachment-error" style="margin:0 0 8px;padding:8px 12px;border-radius:6px;font-size:.82rem;color:#fff;background:#c4314b;">{{ $message }}</p>
+        @enderror
+
         {{-- Attachment preview (Teams-style card, shown after upload completes) --}}
         @if($attachment)
         <div class="teams-upload-card teams-upload-card--done" wire:key="attachment-preview">

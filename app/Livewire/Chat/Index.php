@@ -8,6 +8,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use App\Models\User;
 use App\Models\Message;
 use App\Models\Conversation;
@@ -32,6 +33,12 @@ class Index extends Component
         'file',
         'max:5120', // 5 MB
         'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,zip,rar',
+    ];
+
+    /** Shown to the user when a file is rejected. */
+    private const ATTACHMENT_MESSAGES = [
+        'max'   => 'That file is too big. Files can be up to 5 MB.',
+        'mimes' => 'That file type can\'t be sent. You can send images, PDF, Word, Excel, PowerPoint, TXT, ZIP and RAR files.',
     ];
 
     /*
@@ -570,6 +577,7 @@ class Index extends Component
 
         // ── Restore draft for the new conversation ────────────────────────
         $this->body = $this->draftBodies[(string) $conversationId] ?? '';
+        $this->resetErrorBag('attachment');
 
         // Check if user has deleted this conversation before (filter old messages)
         $deletionRecord = DB::table('conversation_user')
@@ -1389,11 +1397,41 @@ class Index extends Component
     |--------------------------------------------------------------------------
     */
 
+    /** Check a picked file straight away, so the user knows before pressing Send. */
+    public function updatedAttachment(): void
+    {
+        $this->resetErrorBag('attachment');
+
+        if (! $this->attachment) return;
+
+        try {
+            $this->validate(['attachment' => self::ATTACHMENT_RULES], self::ATTACHMENT_MESSAGES);
+        } catch (ValidationException $e) {
+            $this->attachment = null;
+            throw $e;
+        }
+    }
+
+    /**
+     * Replaces Livewire's handler for an upload that failed before reaching us
+     * (for example a file over the server's own limit) with a clearer message.
+     */
+    public function _uploadErrored($name, $errorsInJson, $isMultiple)
+    {
+        $this->dispatch('upload:errored', name: $name)->self();
+
+        throw ValidationException::withMessages([
+            $name => 'That file couldn\'t be uploaded. Files can be up to 5 MB.',
+        ]);
+    }
+
     public function sendMessage(): void
     {
         if (! $this->selectedConversation) return;
         if ($this->selectedConversation->status !== 'accepted') return;
         if (trim($this->body) === '' && ! $this->attachment) return;
+
+        $this->resetErrorBag('attachment');
 
         $type     = 'text';
         $filePath = null;
@@ -1402,7 +1440,7 @@ class Index extends Component
             // Inline validation — 5 MB limit
             $this->validate([
                 'attachment' => self::ATTACHMENT_RULES,
-            ]);
+            ], self::ATTACHMENT_MESSAGES);
 
             $mime     = $this->attachment->getMimeType();
             $type     = str_starts_with($mime, 'image/') ? 'image' : 'file';
@@ -1468,7 +1506,8 @@ class Index extends Component
      */
     public $dropAttachment = null;
 
-    public function sendDroppedFile(int $conversationId): void
+    /** Returns true only when the file was really sent. */
+    public function sendDroppedFile(int $conversationId): bool
     {
         $authId = auth()->id();
 
@@ -1481,18 +1520,23 @@ class Index extends Component
 
         if (! $conversation) {
             $this->dispatch('drop-send-error', message: 'Conversation not found.');
-            return;
+            return false;
         }
 
         if (! $this->dropAttachment) {
             $this->dispatch('drop-send-error', message: 'No file received.');
-            return;
+            return false;
         }
 
         // ── Validate ───────────────────────────────────────────────────────
-        $this->validate([
-            'dropAttachment' => self::ATTACHMENT_RULES,
-        ]);
+        try {
+            $this->validate(['dropAttachment' => self::ATTACHMENT_RULES], self::ATTACHMENT_MESSAGES);
+        } catch (ValidationException $e) {
+            $this->dropAttachment = null;
+            $this->addError('dropAttachment', $e->validator->errors()->first());
+            $this->dispatch('drop-send-error', message: $e->validator->errors()->first());
+            return false;
+        }
 
         $mime     = $this->dropAttachment->getMimeType();
         $type     = str_starts_with($mime, 'image/') ? 'image' : 'file';
@@ -1532,6 +1576,8 @@ class Index extends Component
             fileName: basename($filePath),
             fileType: $type
         );
+
+        return true;
     }
 
     /**

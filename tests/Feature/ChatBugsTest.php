@@ -302,6 +302,16 @@ class ChatBugsTest extends TestCase
         }
         $this->assertSame(14, Message::where('type', 'file')->count());
 
+        // Rejected files explain why, in the page and to the drag-and-drop code
+        $big = UploadedFile::fake()->create('big.pdf', 6000);
+        $this->openChat()->set('attachment', $big)->assertSet('attachment', null)->assertSee('too big')
+            ->set('body', 'just text')->call('sendMessage')->assertHasNoErrors()->assertDontSee('too big');
+        $this->openChat()->set('attachment', $file('exe'))->assertSee('That file type');
+        $this->openChat()->set('dropAttachment', $big)->call('sendDroppedFile', $this->chat->id)
+            ->assertReturned(false)->assertDispatched('drop-send-error', message: 'That file is too big. Files can be up to 5 MB.');
+        $this->openChat()->set('dropAttachment', $file('pdf'))->call('sendDroppedFile', $this->chat->id)->assertReturned(true);
+        $this->openChat()->call('_uploadErrored', 'attachment', null, false)->assertSee('up to 5 MB');
+
         $this->openChat()->set('attachment', $file('exe'))->call('sendMessage')->assertHasErrors('attachment');
         $this->openChat()->set('dropAttachment', $file('exe'))->call('sendDroppedFile', $this->chat->id)->assertHasErrors('dropAttachment');
     }
