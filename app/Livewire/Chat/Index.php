@@ -134,11 +134,9 @@ class Index extends Component
     /** Files tab state ─────────────────── */
     public string $activeTab = 'chat';
     public array  $conversationFiles = [];
-    public array  $selectedFileIds = [];
-    
+
     /** Photos tab state ─────────────────── */
     public array  $conversationPhotos = [];
-    public array  $selectedPhotoIds = [];
 
     /** Message search within conversation ── */
     public string $msgSearch        = '';
@@ -500,7 +498,7 @@ class Index extends Component
         $conversation = $this->findConversationBetween($authId, $userId);
 
         if (! $conversation) {
-            // No new requests to suspended or disabled accounts
+            // No new requests to suspended accounts
             if (! User::whereKey($userId)->canSignIn()->exists()) {
                 $this->clearSearch();
                 return;
@@ -628,13 +626,10 @@ class Index extends Component
     }
 
     /**
-     * Set active tab and clear selections when switching
+     * Switch between the chat, files and photos tabs
      */
     public function setActiveTab(string $tab): void
     {
-        // Clear selections when switching tabs
-        $this->selectedFileIds = [];
-        $this->selectedPhotoIds = [];
         $this->activeTab = $tab;
 
         // Load data for the new tab if needed
@@ -725,94 +720,6 @@ class Index extends Component
     }
 
     /**
-     * Download selected files as a ZIP
-     */
-    public function downloadSelectedFiles(): void
-    {
-        if (empty($this->selectedFileIds)) {
-            return;
-        }
-
-        // For now, we'll just trigger individual downloads via JavaScript
-        // A proper implementation would create a ZIP file on the server
-        $this->dispatch('download-files', fileIds: $this->selectedFileIds);
-    }
-
-    /**
-     * Clear file selection
-     */
-    public function clearSelection(): void
-    {
-        $this->selectedFileIds = [];
-    }
-
-    /**
-     * Delete selected files permanently from database and storage
-     */
-    public function deleteSelectedFiles(): void
-    {
-        \Log::info('[DeleteFiles] Called with IDs:', $this->selectedFileIds);
-        
-        if (empty($this->selectedFileIds)) {
-            \Log::warning('[DeleteFiles] No files selected');
-            return;
-        }
-
-        $authId = auth()->id();
-        \Log::info('[DeleteFiles] Auth ID:', ['auth_id' => $authId]);
-
-        // Get messages that user owns
-        $messages = Message::whereIn('id', $this->selectedFileIds)
-            ->where('sender_id', $authId)
-            ->where('type', 'file')
-            ->get();
-
-        \Log::info('[DeleteFiles] Found messages:', ['count' => $messages->count()]);
-
-        if ($messages->isEmpty()) {
-            \Log::warning('[DeleteFiles] No messages found or not owned by user');
-            return;
-        }
-
-        $conversationId = $this->selectedConversationId;
-
-        // Delete each message
-        foreach ($messages as $message) {
-            \Log::info('[DeleteFiles] Deleting message:', ['id' => $message->id, 'file' => $message->file_path]);
-            
-            // Delete file from storage (kept while a forwarded copy still uses it)
-            try {
-                $message->deleteFileIfUnused();
-            } catch (\Exception $e) {
-                \Log::error('[DeleteFiles] Storage delete failed:', ['error' => $e->getMessage()]);
-            }
-
-            // Broadcast deletion
-            broadcast(new MessageDeleted(
-                $message->id,
-                $message->conversation_id,
-                $message->recipientId()
-            ))->toOthers();
-
-            // Delete from database
-            $message->forceDelete();
-            \Log::info('[DeleteFiles] Message force deleted from DB');
-        }
-
-        // Clear selection
-        $this->selectedFileIds = [];
-
-        // Reload everything
-        if ($conversationId) {
-            $this->loadConversationFiles($conversationId);
-            $this->loadConversationPhotos($conversationId);
-            $this->selectConversation($conversationId);
-        }
-        
-        \Log::info('[DeleteFiles] Completed successfully');
-    }
-
-    /**
      * Load all photos (image messages) from the selected conversation
      */
     public function loadConversationPhotos(int $conversationId): void
@@ -859,92 +766,6 @@ class Index extends Component
                 'sender_name' => $message->sender->name ?? 'Unknown',
             ];
         })->all();
-    }
-
-    /**
-     * Download selected photos
-     */
-    public function downloadSelectedPhotos(): void
-    {
-        if (empty($this->selectedPhotoIds)) {
-            return;
-        }
-
-        $this->dispatch('download-files', fileIds: $this->selectedPhotoIds);
-    }
-
-    /**
-     * Clear photo selection
-     */
-    public function clearPhotoSelection(): void
-    {
-        $this->selectedPhotoIds = [];
-    }
-
-    /**
-     * Delete selected photos permanently from database and storage
-     */
-    public function deleteSelectedPhotos(): void
-    {
-        \Log::info('[DeletePhotos] Called with IDs:', $this->selectedPhotoIds);
-        
-        if (empty($this->selectedPhotoIds)) {
-            \Log::warning('[DeletePhotos] No photos selected');
-            return;
-        }
-
-        $authId = auth()->id();
-        \Log::info('[DeletePhotos] Auth ID:', ['auth_id' => $authId]);
-
-        // Get messages that user owns
-        $messages = Message::whereIn('id', $this->selectedPhotoIds)
-            ->where('sender_id', $authId)
-            ->where('type', 'image')
-            ->get();
-
-        \Log::info('[DeletePhotos] Found messages:', ['count' => $messages->count()]);
-
-        if ($messages->isEmpty()) {
-            \Log::warning('[DeletePhotos] No messages found or not owned by user');
-            return;
-        }
-
-        $conversationId = $this->selectedConversationId;
-
-        // Delete each message
-        foreach ($messages as $message) {
-            \Log::info('[DeletePhotos] Deleting message:', ['id' => $message->id, 'file' => $message->file_path]);
-            
-            // Delete file from storage (kept while a forwarded copy still uses it)
-            try {
-                $message->deleteFileIfUnused();
-            } catch (\Exception $e) {
-                \Log::error('[DeletePhotos] Storage delete failed:', ['error' => $e->getMessage()]);
-            }
-
-            // Broadcast deletion
-            broadcast(new MessageDeleted(
-                $message->id,
-                $message->conversation_id,
-                $message->recipientId()
-            ))->toOthers();
-
-            // Delete from database
-            $message->forceDelete();
-            \Log::info('[DeletePhotos] Message force deleted from DB');
-        }
-
-        // Clear selection
-        $this->selectedPhotoIds = [];
-
-        // Reload everything
-        if ($conversationId) {
-            $this->loadConversationPhotos($conversationId);
-            $this->loadConversationFiles($conversationId);
-            $this->selectConversation($conversationId);
-        }
-        
-        \Log::info('[DeletePhotos] Completed successfully');
     }
 
     /**

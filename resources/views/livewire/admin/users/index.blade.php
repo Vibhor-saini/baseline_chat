@@ -496,7 +496,7 @@
                     </thead>
                     <tbody>
                         @forelse($users as $user)
-                        <tr style="{{ ! $user->is_active ? 'opacity:.55;' : '' }}"
+                        <tr style="{{ $user->isSuspended() ? 'opacity:.55;' : '' }}"
                             wire:key="user-{{ $user->id }}">
                             <td>
                                 <div class="user-cell">
@@ -530,7 +530,7 @@
                                 @endif
                             </td>
                             <td>
-                                @if($user->is_active)
+                                @if(! $user->isSuspended())
                                     <span class="badge badge-active">
                                         <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="12"/></svg>
                                         Active
@@ -538,7 +538,7 @@
                                 @else
                                     <span class="badge badge-inactive">
                                         <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="12"/></svg>
-                                        Disabled
+                                        Suspended
                                     </span>
                                 @endif
                             </td>
@@ -557,17 +557,17 @@
                                         <span class="act-label">Reset PW</span>
                                     </button>
                                     @if($user->id !== auth()->id())
-                                    @php $toggleType = $user->is_active ? 'disable' : 'enable'; @endphp
+                                    @php $toggleType = $user->isSuspended() ? 'activate' : 'suspend'; @endphp
                                     <button
                                         wire:click="openConfirm('toggle', {{ $user->id }}, '{{ $toggleType }}')"
-                                        class="act-btn {{ $user->is_active ? 'act-btn-disable' : 'act-btn-enable' }}"
-                                        title="{{ $user->is_active ? 'Disable account' : 'Enable account' }}">
-                                        @if($user->is_active)
+                                        class="act-btn {{ $user->isSuspended() ? 'act-btn-enable' : 'act-btn-disable' }}"
+                                        title="{{ $user->isSuspended() ? 'Activate account' : 'Suspend account' }}">
+                                        @if(! $user->isSuspended())
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-                                            <span class="act-label">Disable</span>
+                                            <span class="act-label">Suspend</span>
                                         @else
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                                            <span class="act-label">Enable</span>
+                                            <span class="act-label">Activate</span>
                                         @endif
                                     </button>
                                     @endif
@@ -604,10 +604,10 @@
     <div class="confirm-backdrop" wire:click.self="closeConfirm" role="dialog" aria-modal="true">
         <div class="confirm-box">
 
-            <div class="confirm-icon confirm-icon--{{ $confirmType === 'delete' ? 'danger' : ($confirmType === 'disable' ? 'warning' : 'info') }}">
+            <div class="confirm-icon confirm-icon--{{ $confirmType === 'delete' ? 'danger' : ($confirmType === 'suspend' ? 'warning' : 'info') }}">
                 @if($confirmType === 'delete')
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-                @elseif($confirmType === 'disable')
+                @elseif($confirmType === 'suspend')
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
                 @else
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
@@ -622,7 +622,7 @@
                     Cancel
                 </button>
                 <button type="button"
-                        class="confirm-btn confirm-btn--{{ $confirmType === 'delete' ? 'danger' : ($confirmType === 'disable' ? 'warning' : 'primary') }}"
+                        class="confirm-btn confirm-btn--{{ $confirmType === 'delete' ? 'danger' : ($confirmType === 'suspend' ? 'warning' : 'primary') }}"
                         wire:click="executeConfirm"
                         wire:loading.attr="disabled">
                     <span wire:loading.remove wire:target="executeConfirm">{{ $confirmBtnLabel }}</span>

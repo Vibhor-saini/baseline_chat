@@ -13,23 +13,12 @@ class EnsureUserIsActive
     {
         $user = Auth::user();
 
-        // Check if user account is inactive (old field)
-        if ($user && ! $user->is_active) {
+        if ($user && $user->isSuspended()) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('account.disabled');
-        }
-
-        // S-4: Check if user account is suspended (new field)
-        if ($user && $user->account_status === 'suspended') {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            return redirect()->route('login')
-                ->with('error', 'Your account has been suspended. Please contact support.');
+            return redirect()->route('account.suspended');
         }
 
         return $next($request);

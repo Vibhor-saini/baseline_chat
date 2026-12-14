@@ -17,7 +17,6 @@ class User extends Authenticatable
         'email',
         'password',
         'is_admin',
-        'is_active',
         'account_status', // S-4: active or suspended
         'last_seen',
         'profile_image',
@@ -35,7 +34,6 @@ class User extends Authenticatable
         'email_verified_at'   => 'datetime',
         'password'            => 'hashed',
         'is_admin'            => 'boolean',
-        'is_active'           => 'boolean',
         'last_seen'           => 'datetime',
         'status'              => \App\Enums\UserStatus::class,
         'status_manually_set' => 'boolean',
@@ -90,11 +88,15 @@ class User extends Authenticatable
     |--------------------------------------------------------------------------
     */
 
-    /** Scope: accounts that are neither disabled nor suspended. */
+    public function isSuspended(): bool
+    {
+        return $this->account_status === 'suspended';
+    }
+
+    /** Scope: accounts that are not suspended. */
     public function scopeCanSignIn($query)
     {
-        return $query->where('is_active', true)
-                     ->where('account_status', 'active');
+        return $query->where('account_status', 'active');
     }
 
     /**

@@ -24,7 +24,7 @@ class Index extends Component
     // ── Custom Confirm Modal ─────────────────────────────
     public bool   $showConfirm    = false;
     public string $confirmAction  = '';   // 'delete' | 'toggle'
-    public string $confirmType    = '';   // 'delete' | 'disable' | 'enable'
+    public string $confirmType    = '';   // 'delete' | 'suspend' | 'activate'
     public ?int   $confirmUserId  = null;
     public string $confirmTitle   = '';
     public string $confirmMessage = '';
@@ -58,27 +58,27 @@ class Index extends Component
         session()->flash('success', 'User deleted successfully.');
     }
 
-    // ── Toggle active/inactive ───────────────────────────
-    public function toggleActive(int $userId): void
+    // ── Suspend / activate ───────────────────────────────
+    public function toggleSuspended(int $userId): void
     {
         $user = User::findOrFail($userId);
 
         if ($user->id === auth()->id()) {
-            session()->flash('error', 'You cannot disable your own account.');
+            session()->flash('error', 'You cannot suspend your own account.');
             return;
         }
 
-        $user->update(['is_active' => ! $user->is_active]);
+        $user->update(['account_status' => $user->isSuspended() ? 'active' : 'suspended']);
 
         // Kick the user out of any open page straight away
-        if (! $user->is_active) {
+        if ($user->isSuspended()) {
             broadcast(new AccountSuspended(
                 $user->id,
-                'Your account has been disabled by an administrator'
+                'Your account has been suspended by an administrator'
             ));
         }
 
-        $status = $user->is_active ? 'enabled' : 'disabled';
+        $status = $user->isSuspended() ? 'suspended' : 'activated';
         session()->flash('success', "{$user->name}'s account has been {$status}.");
     }
 
@@ -95,14 +95,14 @@ class Index extends Component
             $this->confirmTitle    = 'Delete User?';
             $this->confirmMessage  = "This will permanently delete {$user->name}'s account and all their data. This cannot be undone.";
             $this->confirmBtnLabel = 'Delete';
-        } elseif ($type === 'disable') {
-            $this->confirmTitle    = 'Disable Account?';
-            $this->confirmMessage  = "{$user->name} will be logged out immediately and won't be able to sign in until re-enabled.";
-            $this->confirmBtnLabel = 'Disable';
+        } elseif ($type === 'suspend') {
+            $this->confirmTitle    = 'Suspend Account?';
+            $this->confirmMessage  = "{$user->name} will be logged out immediately and won't be able to sign in until you activate the account again.";
+            $this->confirmBtnLabel = 'Suspend';
         } else {
-            $this->confirmTitle    = 'Enable Account?';
+            $this->confirmTitle    = 'Activate Account?';
             $this->confirmMessage  = "{$user->name} will be able to sign in again.";
-            $this->confirmBtnLabel = 'Enable';
+            $this->confirmBtnLabel = 'Activate';
         }
 
         $this->showConfirm = true;
@@ -132,7 +132,7 @@ class Index extends Component
         if ($action === 'delete') {
             $this->delete($userId);
         } elseif ($action === 'toggle') {
-            $this->toggleActive($userId);
+            $this->toggleSuspended($userId);
         }
     }
     public function openResetModal(int $userId): void

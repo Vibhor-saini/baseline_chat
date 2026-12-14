@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Account Disabled — {{ config('app.name', 'Baseline Chat') }}</title>
+    <title>Account Suspended — {{ config('app.name', 'Baseline Chat') }}</title>
     @vite(['resources/css/app.css'])
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -131,10 +131,10 @@
             </svg>
         </div>
 
-        <h1>Account Disabled</h1>
+        <h1>Account Suspended</h1>
 
         <p>
-            Your account has been <strong>disabled by an administrator</strong>.<br>
+            Your account has been <strong>suspended by an administrator</strong>.<br>
             Please contact your admin to regain access.
         </p>
 

@@ -2079,8 +2079,12 @@
     /* ── Last-seen ping ──────────────────────────────────────────────────── */
     const _csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
 
+    // chat.js also loads on the login page, where nobody is signed in. Pinging
+    // there would answer 401 and send the page back to /login in an endless loop.
+    const _isSignedIn = () => !!document.body?.dataset.userId;
+
     function pingLastSeen() {
-        if (!_csrfToken) return;
+        if (!_csrfToken || !_isSignedIn()) return;
         fetch('/presence/ping', {
             method: 'POST',
             headers: { 'X-CSRF-TOKEN': _csrfToken, 'Accept': 'application/json' },
@@ -2094,7 +2098,7 @@
 
     // A beacon still gets through while the page is closing, but can't read the reply
     function pingOnUnload() {
-        if (!_csrfToken || !navigator.sendBeacon) return;
+        if (!_csrfToken || !_isSignedIn() || !navigator.sendBeacon) return;
         const fd = new FormData();
         fd.append('_token', _csrfToken);
         navigator.sendBeacon('/presence/ping', fd);
@@ -3648,147 +3652,6 @@
             }
         });
     });
-
-    /* ═══════════════════════════════════════════════════════════════════════
-     | MULTIPLE FILES DOWNLOAD
-     ════════════════════════════════════════════════════════════════════════*/
-
-    /**
-     * Download multiple files sequentially.
-     * Browser limitation: can't download all at once, so we queue them with delays.
-     */
-    window.addEventListener('download-files', (event) => {
-        const fileIds = event.detail.fileIds || [];
-        if (fileIds.length === 0) return;
-
-
-        // Find all file items and their download links
-        const filesToDownload = [];
-        fileIds.forEach(fileId => {
-            const fileItem = document.querySelector(`[wire\\:key="file-${fileId}"]`);
-            if (fileItem) {
-                const downloadLink = fileItem.querySelector('.file-download-btn');
-                if (downloadLink && downloadLink.href) {
-                    filesToDownload.push({
-                        id: fileId,
-                        url: downloadLink.href,
-                        name: downloadLink.download || `file-${fileId}`
-                    });
-                }
-            }
-        });
-
-        if (filesToDownload.length === 0) {
-            console.error('[Files] No valid download links found');
-            return;
-        }
-
-        // Download files sequentially with small delay to prevent browser blocking
-        let index = 0;
-        const downloadNext = () => {
-            if (index >= filesToDownload.length) {
-                return;
-            }
-
-            const file = filesToDownload[index];
-
-            // Create temporary anchor and trigger download
-            const anchor = document.createElement('a');
-            anchor.href = file.url;
-            anchor.download = file.name;
-            anchor.style.display = 'none';
-            document.body.appendChild(anchor);
-            anchor.click();
-            document.body.removeChild(anchor);
-
-            index++;
-            // Small delay between downloads (browsers may block rapid downloads)
-            setTimeout(downloadNext, 500);
-        };
-
-        downloadNext();
-    });
-
-
-/* ═══════════════════════════════════════════════════════════════════════
- | DELETE FILES & PHOTOS MODALS
- ════════════════════════════════════════════════════════════════════════*/
-
-window._openDeleteFilesModal = function(count) {
-    const overlay = document.getElementById('deleteFilesModalOverlay');
-    const countSpan = document.getElementById('deleteFilesCount');
-    if (overlay) overlay.style.display = 'flex';
-    if (countSpan) countSpan.textContent = count === 1 ? '1 file' : `${count} files`;
-};
-
-window._closeDeleteFilesModal = function() {
-    const overlay = document.getElementById('deleteFilesModalOverlay');
-    if (overlay) overlay.style.display = 'none';
-};
-
-window._confirmDeleteFiles = function() {
-    const root = document.querySelector('.teams-chat-root');
-    const el = root?.closest('[wire\\:id]') || root?.querySelector('[wire\\:id]');
-    const wireId = el?.getAttribute('wire:id');
-    const component = wireId ? Livewire.find(wireId) : null;
-    
-    if (component) {
-        component.call('deleteSelectedFiles');
-        window._closeDeleteFilesModal();
-    } else {
-        console.error('[DeleteFiles] No component found!');
-        window._closeDeleteFilesModal();
-    }
-};
-
-window._openDeletePhotosModal = function(count) {
-    const overlay = document.getElementById('deletePhotosModalOverlay');
-    const countSpan = document.getElementById('deletePhotosCount');
-    if (overlay) overlay.style.display = 'flex';
-    if (countSpan) countSpan.textContent = count === 1 ? '1 photo' : `${count} photos`;
-};
-
-window._closeDeletePhotosModal = function() {
-    const overlay = document.getElementById('deletePhotosModalOverlay');
-    if (overlay) overlay.style.display = 'none';
-};
-
-window._confirmDeletePhotos = function() {
-    const root = document.querySelector('.teams-chat-root');
-    const el = root?.closest('[wire\\:id]') || root?.querySelector('[wire\\:id]');
-    const wireId = el?.getAttribute('wire:id');
-    const component = wireId ? Livewire.find(wireId) : null;
-    
-    if (component) {
-        component.call('deleteSelectedPhotos');
-        window._closeDeletePhotosModal();
-    } else {
-        console.error('[DeletePhotos] No component found!');
-        window._closeDeletePhotosModal();
-    }
-};
-
-document.addEventListener('DOMContentLoaded', function() {
-    ['deleteFilesModalOverlay', 'deletePhotosModalOverlay'].forEach(id => {
-        const overlay = document.getElementById(id);
-        if (overlay) {
-            overlay.addEventListener('click', e => {
-                if (e.target === overlay) {
-                    id === 'deleteFilesModalOverlay' ? window._closeDeleteFilesModal() : window._closeDeletePhotosModal();
-                }
-            });
-        }
-    });
-
-    document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
-            const filesOverlay = document.getElementById('deleteFilesModalOverlay');
-            const photosOverlay = document.getElementById('deletePhotosModalOverlay');
-            if (filesOverlay?.style.display !== 'none') window._closeDeleteFilesModal();
-            if (photosOverlay?.style.display !== 'none') window._closeDeletePhotosModal();
-        }
-    });
-});
 
 
 /* ══════════════════════════════════════════════════════

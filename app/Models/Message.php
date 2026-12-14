@@ -106,18 +106,6 @@ class Message extends Model
         return 'sent';
     }
 
-    /** ID of the person this message was sent to (0 if the conversation is gone). */
-    public function recipientId(): int
-    {
-        $conversation = $this->conversation;
-
-        if (! $conversation) return 0;
-
-        return $conversation->user_one_id === $this->sender_id
-            ? $conversation->user_two_id
-            : $conversation->user_one_id;
-    }
-
     /**
      * Delete the stored file, unless another message still uses it
      * (forwarded messages share the original's file).

@@ -46,7 +46,7 @@ class SecurityTest extends TestCase
     {
         return User::create($extra + [
             'name' => $name, 'email' => uniqid() . '@example.com', 'password' => 'password',
-            'is_admin' => false, 'is_active' => true, 'account_status' => 'active',
+            'is_admin' => false, 'account_status' => 'active',
         ])->fresh();
     }
 
@@ -189,7 +189,7 @@ class SecurityTest extends TestCase
         return array_map(fn ($v) => html_entity_decode($v, ENT_QUOTES | ENT_HTML5), $m[1]);
     }
 
-    // ── 6. Suspended / disabled users ────────────────────────────────────
+    // ── 6. Suspended users ────────────────────────────────────
 
     /** Posts a real Livewire request, as an already-open chat page would. */
     private function sendFromOpenPage(array $blocked)
@@ -223,14 +223,7 @@ class SecurityTest extends TestCase
 
     public function test_suspended_user_cannot_send_from_an_open_page(): void
     {
-        $this->sendFromOpenPage(['account_status' => 'suspended'])->assertRedirect(route('login'));
-        $this->assertDatabaseMissing('messages', ['body' => 'from open page']);
-        $this->assertGuest();
-    }
-
-    public function test_disabled_user_cannot_send_from_an_open_page(): void
-    {
-        $this->sendFromOpenPage(['is_active' => false])->assertRedirect(route('account.disabled'));
+        $this->sendFromOpenPage(['account_status' => 'suspended'])->assertRedirect(route('account.suspended'));
         $this->assertDatabaseMissing('messages', ['body' => 'from open page']);
         $this->assertGuest();
     }
@@ -241,19 +234,44 @@ class SecurityTest extends TestCase
 
         $this->me->update(['account_status' => 'suspended']);
         $this->actingAs($this->me->fresh())->post('/broadcasting/auth', ['channel_name' => 'private-user.' . $this->me->id])
-            ->assertRedirect(route('login'));
+            ->assertRedirect(route('account.suspended'));
     }
 
-    public function test_disabling_a_user_kicks_them_out_live_but_enabling_does_not(): void
+    public function test_admin_can_suspend_a_user_and_activate_them_again(): void
     {
         Event::fake([AccountSuspended::class]);
-        $page = Livewire::actingAs($this->user('Admin', ['is_admin' => true]))->test(AdminUsers::class);
+        $admin = $this->user('Admin', ['is_admin' => true]);
+        $page  = Livewire::actingAs($admin)->test(AdminUsers::class);
 
-        $page->call('toggleActive', $this->me->id);
+        $page->call('openConfirm', 'toggle', $this->me->id, 'suspend')->assertSee('Suspend Account?')
+            ->call('executeConfirm')->assertSee('Suspended')->assertSee('Activate account');
         Event::assertDispatched(AccountSuspended::class, fn ($e) => $e->userId === $this->me->id);
+        $this->actingAs($this->me->fresh())->get('/chat')->assertRedirect(route('account.suspended'));
+        $this->get('/account-suspended')->assertOk()->assertSee('Account Suspended');
 
-        $page->call('toggleActive', $this->me->id);
-        Event::assertDispatchedTimes(AccountSuspended::class, 1);
+        $this->actingAs($admin);
+        $page->call('openConfirm', 'toggle', $this->me->id, 'activate')->assertSee('Activate Account?')
+            ->call('executeConfirm');
+        Event::assertDispatchedTimes(AccountSuspended::class, 1); // no kick when activating
+        $this->app['auth']->forgetGuards();
+        $this->post('/login', ['email' => $this->me->email, 'password' => 'password'])->assertRedirect('/chat');
+        $this->get('/chat')->assertOk();
+
+        $this->actingAs($admin);
+        $page->call('toggleSuspended', $admin->id);
+        $this->assertFalse($admin->fresh()->isSuspended());
+    }
+
+    public function test_previously_disabled_accounts_become_suspended(): void
+    {
+        $migration = require database_path('migrations/2026_12_14_120000_merge_disabled_into_suspended_on_users_table.php');
+        $migration->down();
+        \Illuminate\Support\Facades\DB::table('users')->where('id', $this->me->id)->update(['is_active' => false]);
+
+        $migration->up();
+
+        $this->assertTrue($this->me->fresh()->isSuspended());
+        $this->assertFalse($this->friend->fresh()->isSuspended());
     }
 
     // ── Password changes and removed admins ──────────────────────────────
@@ -350,20 +368,36 @@ class SecurityTest extends TestCase
         return $this->actingAs($admin->fresh())->withHeaders(['X-Livewire' => 'true'])
             ->postJson(Livewire::getUpdateUri(), ['_token' => csrf_token(), 'components' => [[
                 'snapshot' => $snapshot, 'updates' => [],
-                'calls' => [['path' => '', 'method' => 'toggleActive', 'params' => [$this->me->id]]],
+                'calls' => [['path' => '', 'method' => 'toggleSuspended', 'params' => [$this->me->id]]],
             ]]]);
+    }
+
+    /**
+     * chat.js pings the server (and leaves for /login on a 401) only when <body>
+     * carries the user's ID. If a signed-out page had it, that page would reload forever.
+     */
+    public function test_only_signed_in_pages_tell_chat_js_to_ping(): void
+    {
+        foreach (['/', '/login', '/forgot-password', '/reset-password/x', '/account-suspended'] as $url) {
+            $this->assertDoesNotMatchRegularExpression('/<body[^>]*data-user-id/', $this->get($url)->assertOk()->getContent(), $url);
+        }
+
+        $this->assertMatchesRegularExpression(
+            '/<body[^>]*data-user-id="' . $this->me->id . '"/',
+            $this->actingAs($this->me)->get('/chat')->assertOk()->getContent()
+        );
     }
 
     public function test_admin_can_use_an_open_admin_page(): void
     {
         $this->disableFromOpenAdminPage(isAdmin: true)->assertOk();
-        $this->assertFalse($this->me->fresh()->is_active);
+        $this->assertTrue($this->me->fresh()->isSuspended());
     }
 
     public function test_removed_admin_cannot_use_an_open_admin_page(): void
     {
         $this->disableFromOpenAdminPage(isAdmin: false)->assertRedirect(route('chat.index'));
-        $this->assertTrue($this->me->fresh()->is_active);
+        $this->assertFalse($this->me->fresh()->isSuspended());
     }
 
     // ── 7. Avatars ───────────────────────────────────────────────────────
