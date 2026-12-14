@@ -1321,6 +1321,7 @@ body.sidebar-resizing * {
 
 .msg-body-wrap {
     max-width: 66%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -1347,6 +1348,8 @@ body.sidebar-resizing * {
 }
 
 .msg-bubble {
+    /* Never wider than its column: a one-line reply quote would push it off a phone screen */
+    max-width: 100%;
     padding: 11px 16px;
     border-radius: 18px;
     font-size: .875rem;
@@ -1364,6 +1367,11 @@ body.sidebar-resizing * {
     white-space: pre-wrap;
     word-break: break-word;
     display: block;
+}
+
+/* Only messages that come with a "Read more" button are cut to 3 lines.
+   Anything else must show in full, or its ending could never be read. */
+.msg-text-wrap .msg-text {
     overflow: hidden;
     max-height: calc(1.55em * 3);
     transition: max-height 0.25s ease;
@@ -1962,6 +1970,9 @@ body.sidebar-resizing * {
         height: 0;
         /* Clip children so off-screen panels don't cause scrollbars */
         overflow: hidden;
+        /* "hidden" can still be scrolled by code: scrolling to the last message while the
+           chat slides in pushed the whole screen sideways. "clip" cannot be scrolled. */
+        overflow: clip;
     }
 
     /* â”€â”€ Sidebar â€” full screen, slides left when chat opens â”€â”€ */
@@ -1970,6 +1981,7 @@ body.sidebar-resizing * {
         inset: 0;
         z-index: 2;
         width: 100%;
+        margin-left: 0; /* the desktop gap would push the list off the right edge */
         border-radius: 14px;
         /* GPU layer â€” eliminates paint during transition */
         will-change: transform;
@@ -2021,7 +2033,7 @@ body.sidebar-resizing * {
 
     /* â”€â”€ Messages area â”€â”€ */
     .messages-area { padding: 16px 12px; }
-    .msg-body-wrap { max-width: 86%; }
+    .msg-row .msg-body-wrap { max-width: 86%; } /* .msg-row: must beat the 65% in layouts/app */
 
     /* â”€â”€ Message action bar â€” tap to show on mobile â”€â”€ */
     /* On mobile we use .mobile-actions-visible (set by tap JS) instead of hover.
@@ -2155,10 +2167,18 @@ body.sidebar-resizing * {
    RESPONSIVE â€” Small mobile  (â‰¤480px)
 â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 @media (max-width: 480px) {
+    /* Name, tabs and status are stacked here, so the header needs more height */
+    :root { --header-h: 88px; }
+    .chat-header-info > div:first-child { row-gap: 2px; }
+    .chat-header-name { flex: 0 0 100%; max-width: 100%; }
+    .chat-header-tabs { margin: 0 0 2px; }
+    /* Leave the room to the file name; tapping the card still opens the preview */
+    .msg-file-wrap .msg-file-preview-badge { display: none; }
+
     .global-search-input { font-size: .78rem; }
     .teams-topbar-wrapper { padding: 6px 6px 0; }
     .topbar-icon-btn .notif-badge { display: none; }
-    .msg-body-wrap { max-width: 90%; }
+    .msg-row .msg-body-wrap { max-width: 90%; } /* .msg-row: must beat the 65% in layouts/app */
     .chat-header { padding: 0 10px; gap: 8px; }
     .messages-area { padding: 12px 8px; }
     /* Input area slightly tighter */
@@ -3100,7 +3120,7 @@ body.sidebar-resizing * {
     text-decoration: none;
     transition: background .15s;
     color: var(--text-primary);
-    min-width: 180px;
+    min-width: min(180px, 100%);
 }
 
 .msg-file-wrap:hover {

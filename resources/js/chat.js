@@ -3690,10 +3690,9 @@
 
     function observeWrap(wrap) {
         if (wrap._rmObs) return;
-        wrap._rmObs = new ResizeObserver(() => {
-            checkWrap(wrap);
-            wrap._rmObs.disconnect();
-        });
+        // Keep watching: rotating the phone or resizing the window changes how many
+        // lines the text takes, and so whether the button is needed.
+        wrap._rmObs = new ResizeObserver(() => checkWrap(wrap));
         wrap._rmObs.observe(wrap);
     }
 
