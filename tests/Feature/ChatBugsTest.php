@@ -43,7 +43,7 @@ class ChatBugsTest extends TestCase
     {
         return User::create($extra + [
             'name' => $name, 'email' => uniqid() . '@example.com', 'password' => 'password',
-            'is_admin' => false, 'is_active' => true, 'account_status' => 'active',
+            'is_admin' => false, 'account_status' => 'active',
         ])->fresh();
     }
 
@@ -156,22 +156,15 @@ class ChatBugsTest extends TestCase
         $this->assertCount(1, $this->page($this->friend)->get('conversations'));
     }
 
-    // 10 + 13
-    public function test_bulk_delete_notifies_the_other_person_and_keeps_shared_files(): void
+    public function test_deleting_a_file_notifies_the_other_person(): void
     {
-        $target = $this->conversation($this->me, $this->other);
+        Event::fake([MessageDeleted::class]);
+        $msg = $this->fileMessage($this->me);
 
-        foreach (['file' => ['selectedFileIds', 'deleteSelectedFiles'], 'image' => ['selectedPhotoIds', 'deleteSelectedPhotos']] as $type => [$property, $action]) {
-            Event::fake([MessageDeleted::class]);
-            $msg = $this->fileMessage($this->me, $type);
+        $this->openChat()->call('deleteMessage', $msg->id)->call('setActiveTab', 'files')->assertDontSee('Invoice.pdf');
 
-            $this->openChat()->call('forwardMessageDirect', $msg->id, $target->id)
-                ->set($property, [$msg->id])->call($action);
-
-            $this->assertDatabaseMissing('messages', ['id' => $msg->id]);
-            Event::assertDispatched(MessageDeleted::class, fn ($e) => $e->recipientId === $this->friend->id);
-            Storage::disk('public')->assertExists('chat-files/abc123.pdf');
-        }
+        Event::assertDispatched(MessageDeleted::class, fn ($e) => $e->recipientId === $this->friend->id);
+        Storage::disk('public')->assertMissing('chat-files/abc123.pdf');
     }
 
     // 14
@@ -259,20 +252,15 @@ class ChatBugsTest extends TestCase
     }
 
     // 18
-    public function test_cannot_find_or_request_suspended_or_disabled_users(): void
+    public function test_cannot_find_or_request_suspended_users(): void
     {
-        $blocked = [
-            $this->user('Zed Suspended', ['account_status' => 'suspended']),
-            $this->user('Zed Disabled', ['is_active' => false]),
-        ];
+        $blocked = $this->user('Zed Suspended', ['account_status' => 'suspended']);
         $ok = $this->user('Zed Active');
 
         $found = $this->page()->set('search', 'Zed')->get('searchResults');
         $this->assertSame([$ok->id], array_column($found, 'id'));
 
-        foreach ($blocked as $user) {
-            $this->page()->call('startConversation', $user->id);
-        }
+        $this->page()->call('startConversation', $blocked->id);
         $this->assertSame(1, Conversation::count());
 
         $this->page()->call('startConversation', $ok->id);

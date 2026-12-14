@@ -17,10 +17,10 @@ Route::get('/', function () {
     return view('auth.login');
 });
 
-// ── Account disabled page (no auth required — user is logged out already) ──
-Route::get('/account-disabled', function () {
-    return view('auth.account-disabled');
-})->name('account.disabled');
+// ── Account suspended page (no auth required — user is logged out already) ──
+Route::get('/account-suspended', function () {
+    return view('auth.account-suspended');
+})->name('account.suspended');
 
 // ── Authenticated routes — check user is active on every request ──────────
 Route::middleware(['auth', 'active'])->group(function () {

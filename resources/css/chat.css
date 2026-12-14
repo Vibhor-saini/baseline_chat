@@ -6687,17 +6687,6 @@ body.sidebar-resizing * {
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    UNIFIED TOOLBAR (Files & Photos)
 â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
-.files-toolbar,
-.photos-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 16px 24px;
-    background: var(--bg-raised);
-    border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
-}
-
 .files-header {
     display: flex;
     align-items: center;
@@ -6787,77 +6776,9 @@ body.sidebar-resizing * {
     background: var(--bg-base);
 }
 
-.files-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 24px;
-    background: var(--bg-raised);
-    border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
-}
-
-.files-toolbar-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.files-selected-count {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--accent);
-}
-
 .files-count {
     font-size: 0.9375rem;
     color: var(--text-secondary);
-}
-
-.files-toolbar-btn {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    font-size: 0.875rem;
-    font-weight: 500;
-    border-radius: 6px;
-    border: 1px solid var(--border-dim);
-    background: transparent;
-    color: var(--text-primary);
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-.files-toolbar-btn:hover {
-    background: var(--bg-hover);
-    border-color: var(--border-accent);
-}
-
-.files-toolbar-btn--primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
-}
-
-.files-toolbar-btn--primary:hover {
-    background: var(--accent-bright);
-    border-color: var(--accent-bright);
-}
-
-.files-toolbar-btn--danger {
-    background: transparent;
-    border-color: var(--danger);
-    color: var(--danger);
-}
-
-.files-toolbar-btn--danger:hover {
-    background: var(--danger);
-    color: white;
-}
-
-.files-toolbar-btn svg {
-    flex-shrink: 0;
 }
 
 .files-list {
@@ -6882,51 +6803,6 @@ body.sidebar-resizing * {
 .file-item:hover {
     background: var(--bg-float);
     border-color: var(--border-dim);
-}
-
-.file-item--selected {
-    background: var(--accent-dim);
-    border-color: var(--accent);
-}
-
-.file-checkbox {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-.file-checkbox input[type="checkbox"] {
-    position: absolute;
-    opacity: 0;
-    cursor: pointer;
-}
-
-.file-checkbox-custom {
-    width: 20px;
-    height: 20px;
-    border: 2px solid var(--border-dim);
-    border-radius: 4px;
-    background: transparent;
-    transition: all 0.15s;
-    position: relative;
-}
-
-.file-checkbox input[type="checkbox"]:checked + .file-checkbox-custom {
-    background: var(--accent);
-    border-color: var(--accent);
-}
-
-.file-checkbox input[type="checkbox"]:checked + .file-checkbox-custom::after {
-    content: '';
-    position: absolute;
-    left: 6px;
-    top: 3px;
-    width: 5px;
-    height: 9px;
-    border: solid white;
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
 }
 
 .file-icon {
@@ -7049,10 +6925,6 @@ body.sidebar-resizing * {
         padding: 0 16px;
     }
     
-    .files-toolbar {
-        padding: 12px 16px;
-    }
-    
     .files-list {
         padding: 12px 16px;
     }
@@ -7091,73 +6963,9 @@ body.sidebar-resizing * {
     background: var(--bg-base);
 }
 
-.photos-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 24px;
-    background: var(--bg-raised);
-    border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
-}
-
-.photos-toolbar-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.photos-selected-count {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--accent);
-}
-
 .photos-count {
     font-size: 0.9375rem;
     color: var(--text-secondary);
-}
-
-.photos-toolbar-btn {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    font-size: 0.875rem;
-    font-weight: 500;
-    border-radius: 6px;
-    border: 1px solid var(--border-dim);
-    background: transparent;
-    color: var(--text-primary);
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-.photos-toolbar-btn:hover {
-    background: var(--bg-hover);
-    border-color: var(--border-accent);
-}
-
-.photos-toolbar-btn--primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
-}
-
-.photos-toolbar-btn--primary:hover {
-    background: var(--accent-bright);
-    border-color: var(--accent-bright);
-}
-
-.photos-toolbar-btn--danger {
-    background: transparent;
-    border-color: var(--danger);
-    color: var(--danger);
-}
-
-.photos-toolbar-btn--danger:hover {
-    background: var(--danger);
-    color: white;
 }
 
 .photos-grid {
@@ -7183,56 +6991,6 @@ body.sidebar-resizing * {
 .photo-item:hover {
     transform: scale(1.02);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.photo-item--selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-dim);
-}
-
-.photo-checkbox {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    z-index: 2;
-    cursor: pointer;
-}
-
-.photo-checkbox input[type="checkbox"] {
-    position: absolute;
-    opacity: 0;
-    cursor: pointer;
-}
-
-.photo-checkbox-custom {
-    width: 24px;
-    height: 24px;
-    border: 2px solid white;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(4px);
-    transition: all 0.15s;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.photo-checkbox input[type="checkbox"]:checked + .photo-checkbox-custom {
-    background: var(--accent);
-    border-color: var(--accent);
-}
-
-.photo-checkbox input[type="checkbox"]:checked + .photo-checkbox-custom::after {
-    content: '';
-    position: absolute;
-    left: 7px;
-    top: 4px;
-    width: 6px;
-    height: 10px;
-    border: solid white;
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
 }
 
 .photo-thumbnail {
@@ -7322,15 +7080,6 @@ body.sidebar-resizing * {
         padding: 12px 16px;
         grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
         gap: 8px;
-    }
-    
-    .photos-toolbar {
-        padding: 12px 16px;
-    }
-    
-    .photo-checkbox-custom {
-        width: 20px;
-        height: 20px;
     }
     
     .photo-info-overlay {
