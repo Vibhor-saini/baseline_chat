@@ -62,7 +62,12 @@ class Index extends Component
     public bool $showUnreadOnly = false;
 
     public ?Conversation $selectedConversation   = null;
+
+    // Locked: every message query is scoped by this ID, so the browser must never
+    // be able to set it directly. It only changes through selectConversation().
+    #[Locked]
     public ?int          $selectedConversationId = null;
+
     public               $selectedRequest        = null;
 
     /** Text body being composed */
@@ -611,7 +616,12 @@ class Index extends Component
     public function loadConversationFiles(int $conversationId): void
     {
         $authId = auth()->id();
-        
+
+        if (! $this->isParticipant($conversationId)) {
+            $this->conversationFiles = [];
+            return;
+        }
+
         // Get deletion record to filter old files (same as messages)
         $deletionRecord = DB::table('conversation_user')
             ->where('conversation_id', $conversationId)
@@ -774,7 +784,12 @@ class Index extends Component
     public function loadConversationPhotos(int $conversationId): void
     {
         $authId = auth()->id();
-        
+
+        if (! $this->isParticipant($conversationId)) {
+            $this->conversationPhotos = [];
+            return;
+        }
+
         // Get deletion record to filter old photos
         $deletionRecord = DB::table('conversation_user')
             ->where('conversation_id', $conversationId)
@@ -1371,6 +1386,15 @@ class Index extends Component
             $this->attachment = null;
         }
 
+        // replyingToMessageId is a public property the browser can change, so
+        // re-check that the quoted message belongs to this conversation.
+        $replyToId = $this->replyingToMessageId
+            ? Message::withTrashed()
+                ->where('conversation_id', $this->selectedConversation->id)
+                ->whereKey($this->replyingToMessageId)
+                ->value('id')
+            : null;
+
         $message = Message::create([
             'conversation_id' => $this->selectedConversation->id,
             'sender_id'       => auth()->id(),
@@ -1378,7 +1402,7 @@ class Index extends Component
             'type'            => $type,
             'file_path'       => $filePath,
             'file_name'       => $origName ?? null,
-            'reply_to_id'     => $this->replyingToMessageId,
+            'reply_to_id'     => $replyToId,
         ]);
 
         $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender');
@@ -1526,9 +1550,12 @@ class Index extends Component
         }
 
         // ── Active conversation: append message ────────────────────────────
+        // The payload comes from the browser, so look the message up inside the
+        // open conversation instead of trusting the conversation_id it claims.
         $message = Message::withTrashed()
             ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender'])
-            ->find($messageData['id']);
+            ->where('conversation_id', $this->selectedConversationId)
+            ->find((int) ($messageData['id'] ?? 0));
 
         if (! $message) return;
 
@@ -1973,24 +2000,24 @@ class Index extends Component
 
     public function openForwardModal(int $messageId): void
     {
+        $msg = Message::withTrashed()->with('sender')->find($messageId);
+        if (! $msg) return;
+
+        abort_unless($this->isParticipant($msg->conversation_id), 403);
+
         $this->forwardingMessageId    = $messageId;
         $this->showForwardModal       = true;
         $this->forwardSearch          = '';
         $this->forwardExtraText       = '';
         $this->forwardTargets         = [];
         $this->forwardSelectedTarget  = [];
-        $this->forwardingMessagePreview = [];
-
-        $msg = Message::withTrashed()->with('sender')->find($messageId);
-        if ($msg) {
-            $this->forwardingMessagePreview = [
-                'sender_name'    => $msg->sender->name ?? 'Unknown',
-                'sender_initial' => strtoupper(substr($msg->sender->name ?? '?', 0, 1)),
-                'body'           => $msg->deleted_at ? '' : ($msg->body ?? ''),
-                'type'           => $msg->type ?? 'text',
-                'sent_at'        => $msg->created_at->format('n/j/Y g:i A'),
-            ];
-        }
+        $this->forwardingMessagePreview = [
+            'sender_name'    => $msg->sender->name ?? 'Unknown',
+            'sender_initial' => strtoupper(substr($msg->sender->name ?? '?', 0, 1)),
+            'body'           => $msg->deleted_at ? '' : ($msg->body ?? ''),
+            'type'           => $msg->type ?? 'text',
+            'sent_at'        => $msg->created_at->format('n/j/Y g:i A'),
+        ];
         // Do NOT call loadForwardTargets() here — list is hidden until user types
     }
 
@@ -2318,6 +2345,16 @@ class Index extends Component
     | PRIVATE HELPERS
     |--------------------------------------------------------------------------
     */
+
+    /** True when the signed-in user is one of the two people in the conversation. */
+    private function isParticipant(int $conversationId): bool
+    {
+        $authId = auth()->id();
+
+        return Conversation::where('id', $conversationId)
+            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->exists();
+    }
 
     private function findConversationBetween(int $userA, int $userB): ?Conversation
     {

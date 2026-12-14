@@ -1150,7 +1150,7 @@
           @forelse($conversationFiles as $file)
             <div class="file-item" 
                  wire:key="file-{{ $file['id'] }}"
-                 onclick="@if($file['extension'] === 'pdf') window._openPdfViewer('{{ $file['url'] }}', '{{ $file['name'] }}') @else window.open('{{ $file['url'] }}', '_blank') @endif"
+                 onclick="@if($file['extension'] === 'pdf') window._openPdfViewer(@js($file['url']), @js($file['name'])) @else window.open(@js($file['url']), '_blank') @endif"
                  style="cursor: pointer;"
                  title="Click to view">
               
@@ -1250,7 +1250,7 @@
               {{-- Photo thumbnail - click to open lightbox --}}
               <div class="photo-thumbnail" 
                    style="background-image: url('{{ $photo['thumbnail_url'] }}');"
-                   onclick="window._openPhotoLightbox('{{ $photo['url'] }}', '{{ $photo['message_id'] }}', '{{ $photo['sender_name'] ?? 'Unknown' }}', '{{ $photo['sent_at'] ?? '' }}')"
+                   onclick="window._openPhotoLightbox(@js($photo['url']), @js($photo['message_id']), @js($photo['sender_name'] ?? 'Unknown'), @js($photo['sent_at'] ?? ''))"
                    title="Click to view"
                    role="button"
                    tabindex="0">

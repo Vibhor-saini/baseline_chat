@@ -198,7 +198,13 @@
                 
                 if (avatarUrl) {
                     console.log('[Typing] Using avatar image:', avatarUrl);
-                    avatar.innerHTML = `<img src="${avatarUrl}" alt="${userName}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+                    // Build the element directly: userName is user-controlled and must
+                    // never be placed inside an HTML string.
+                    const img = document.createElement('img');
+                    img.src = avatarUrl;
+                    img.alt = userName || '';
+                    img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;';
+                    avatar.appendChild(img);
                 } else {
                     const initial = userName ? userName.charAt(0).toUpperCase() : '?';
                     

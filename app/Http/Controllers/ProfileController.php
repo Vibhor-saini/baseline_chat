@@ -52,6 +52,10 @@ class ProfileController extends Controller
 
         $path = $request->file('avatar')->store('profile-images', 'public');
 
+        // Remember who uploaded this file. The profile panel only accepts this
+        // path, so a user can't claim (and later delete) someone else's photo.
+        $request->session()->put('pending_avatar_path', $path);
+
         return response()->json(['path' => $path]);
     }
 

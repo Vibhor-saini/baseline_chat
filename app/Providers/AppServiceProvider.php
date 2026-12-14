@@ -5,7 +5,9 @@ namespace App\Providers;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\URL;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\Conversation;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -20,6 +22,13 @@ class AppServiceProvider extends ServiceProvider
         if (config('app.env') === 'production') {
             URL::forceScheme('https');
         }
+
+        // Livewire actions post to /livewire/update, which skips route middleware
+        // unless it is registered here. Without this, a suspended or disabled user
+        // with a page already open could keep using it.
+        Livewire::addPersistentMiddleware([
+            EnsureUserIsActive::class,
+        ]);
 
         View::composer('*', function ($view) {
             if (auth()->check()) {

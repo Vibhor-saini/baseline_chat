@@ -21,12 +21,17 @@ return new class extends Migration
     public function up(): void
     {
         // 1. Deduplicate rows: keep only the highest-id row per (message_id, user_id) pair
+        //    (the extra derived table lets MySQL delete from the table it selects from;
+        //    this form also runs on SQLite, which the test suite uses)
         DB::statement("
-            DELETE mr1 FROM message_reactions mr1
-            INNER JOIN message_reactions mr2
-                ON mr1.message_id = mr2.message_id
-               AND mr1.user_id    = mr2.user_id
-               AND mr1.id         < mr2.id
+            DELETE FROM message_reactions
+            WHERE id NOT IN (
+                SELECT keep_id FROM (
+                    SELECT MAX(id) AS keep_id
+                    FROM message_reactions
+                    GROUP BY message_id, user_id
+                ) AS keepers
+            )
         ");
 
         Schema::table('message_reactions', function (Blueprint $table) {

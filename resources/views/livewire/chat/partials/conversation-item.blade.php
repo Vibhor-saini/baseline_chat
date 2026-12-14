@@ -132,7 +132,7 @@
   <div class="conv-menu" id="conv-menu-{{ $conversation->id }}" style="display:none">
     <button type="button" 
             class="conv-menu-item"
-            onclick="event.stopPropagation(); window._openInNewWindow({{ $conversation->id }}, '{{ $other->name }}', {{ $other->id }})"
+            onclick="event.stopPropagation(); window._openInNewWindow({{ $conversation->id }}, @js($other->name), {{ $other->id }})"
             title="Open chat in a separate window">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
@@ -180,7 +180,7 @@
     <div class="conv-menu-divider"></div>
     <button type="button" 
             class="conv-menu-item conv-menu-item--danger"
-            onclick="event.stopPropagation(); window._confirmDeleteConversation({{ $conversation->id }}, '{{ $other->name }}')"
+            onclick="event.stopPropagation(); window._confirmDeleteConversation({{ $conversation->id }}, @js($other->name))"
             title="Delete this conversation">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <polyline points="3 6 5 6 21 6"/>
