@@ -234,9 +234,10 @@ class Index extends Component
                               ->where('name', 'like', $searchTerm);
                 })
                 // Search in message content
-                ->orWhereHas('messages', function ($msgQuery) use ($searchTerm) {
+                ->orWhereHas('messages', function ($msgQuery) use ($searchTerm, $userId) {
                     $msgQuery->where('body', 'like', $searchTerm)
-                             ->whereNull('deleted_at');
+                             ->whereNull('deleted_at')
+                             ->notClearedBy($userId);
                 });
             });
         }
@@ -246,14 +247,7 @@ class Index extends Component
             ->withCount(['messages as unread_count' => function ($q) use ($userId) {
                 $q->where('sender_id', '!=', $userId)
                   ->whereNull('read_at')
-                  // Skip messages this user cleared with "Delete chat"
-                  ->whereNotExists(function ($cleared) use ($userId) {
-                      $cleared->select(DB::raw(1))
-                          ->from('conversation_user')
-                          ->whereColumn('conversation_user.conversation_id', 'messages.conversation_id')
-                          ->where('conversation_user.user_id', $userId)
-                          ->whereColumn('conversation_user.last_seen_message_id', '>=', 'messages.id');
-                  });
+                  ->notClearedBy($userId);
             }])
             ->latest('last_message_at')
             ->get()
@@ -1913,9 +1907,8 @@ class Index extends Component
                     ? \Illuminate\Support\Facades\Storage::url($m->sender->profile_image)
                     : '',
                 'avatar_color' => \App\Helpers\AvatarColor::gradient($m->sender_id), // Add avatar color
+                // UTC: chat.js shows it in the user's own timezone
                 'raw_date'    => $m->created_at->toISOString(),
-                'created_at'  => $m->created_at->setTimezone('Asia/Kolkata')->format('M j, g:i A'),
-                'date_short'  => $m->created_at->setTimezone('Asia/Kolkata')->format('d-m'),
             ])
             ->values()
             ->all();
@@ -2337,14 +2330,6 @@ class Index extends Component
             : $this->selectedConversation->user_one_id;
 
         $avatarColor = \App\Helpers\AvatarColor::gradient(auth()->id());
-        
-        // Debug log
-        \Illuminate\Support\Facades\Log::info('[Typing] Broadcasting with color:', [
-            'userId' => auth()->id(),
-            'userName' => auth()->user()->name,
-            'avatarColor' => $avatarColor,
-            'isTyping' => $isTyping,
-        ]);
 
         broadcast(new UserTyping(
             $this->selectedConversation->id,

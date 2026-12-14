@@ -3,9 +3,11 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\ResetPasswordNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
@@ -27,7 +29,7 @@ class PasswordResetTest extends TestCase
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class);
+        Notification::assertSentTo($user, ResetPasswordNotification::class);
     }
 
     public function test_reset_password_screen_can_be_rendered(): void
@@ -38,7 +40,7 @@ class PasswordResetTest extends TestCase
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
+        Notification::assertSentTo($user, ResetPasswordNotification::class, function ($notification) {
             $response = $this->get('/reset-password/'.$notification->token);
 
             $response->assertStatus(200);
@@ -55,12 +57,12 @@ class PasswordResetTest extends TestCase
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+        Notification::assertSentTo($user, ResetPasswordNotification::class, function ($notification) use ($user) {
             $response = $this->post('/reset-password', [
                 'token' => $notification->token,
                 'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
+                'password' => 'new-password',
+                'password_confirmation' => 'new-password',
             ]);
 
             $response
@@ -69,5 +71,46 @@ class PasswordResetTest extends TestCase
 
             return true;
         });
+    }
+
+    private function reset(User $user, string $token, string $password)
+    {
+        return $this->from('/reset-password/x')->post('/reset-password', [
+            'token' => $token, 'email' => $user->email,
+            'password' => $password, 'password_confirmation' => $password,
+        ]);
+    }
+
+    public function test_reset_page_cannot_be_used_to_guess_a_password(): void
+    {
+        $user = User::factory()->create();
+
+        $this->reset($user, 'fake-token', 'password')->assertSessionHasErrors('email')->assertSessionDoesntHaveErrors('password');
+        $right = session('errors')->all();
+
+        $this->reset($user, 'fake-token', 'wrong-guess');
+        $this->assertSame($right, session('errors')->all()); // same answer either way
+
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+    }
+
+    public function test_real_reset_link_still_refuses_the_current_password(): void
+    {
+        $user  = User::factory()->create();
+        $token = Password::createToken($user);
+
+        $this->reset($user, $token, 'password')->assertSessionHasErrors('password');
+        $this->reset($user, $token, 'new-password')->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
+    }
+
+    public function test_reset_attempts_are_limited(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (range(1, 6) as $i) {
+            $this->reset($user, 'fake-token', "guess-number-$i")->assertRedirect();
+        }
+        $this->reset($user, 'fake-token', 'guess-number-7')->assertTooManyRequests();
     }
 }

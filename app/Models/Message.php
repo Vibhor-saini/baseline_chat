@@ -71,6 +71,24 @@ class Message extends Model
 
     /*
     |--------------------------------------------------------------------------
+    | SCOPES
+    |--------------------------------------------------------------------------
+    */
+
+    /** Scope: leave out messages this user cleared with "Delete chat". */
+    public function scopeNotClearedBy($query, int $userId)
+    {
+        return $query->whereNotExists(function ($cleared) use ($userId) {
+            $cleared->selectRaw('1')
+                ->from('conversation_user')
+                ->whereColumn('conversation_user.conversation_id', 'messages.conversation_id')
+                ->where('conversation_user.user_id', $userId)
+                ->whereColumn('conversation_user.last_seen_message_id', '>=', 'messages.id');
+        });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | HELPERS
     |--------------------------------------------------------------------------
     */

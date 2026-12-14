@@ -32,14 +32,18 @@ class NewPasswordController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'token'    => ['required'],
+            'token'    => ['required', 'string'],
             'email'    => ['required', 'email'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        // Check new password is not same as old password
+        // Check new password is not same as old password — but only for someone
+        // holding a valid reset link, otherwise the reply would let anyone test
+        // password guesses. A bad token falls through to Password::reset() below.
         $user = User::where('email', $request->email)->first();
-        if ($user && Hash::check($request->password, $user->password)) {
+        if ($user
+            && Password::tokenExists($user, (string) $request->token)
+            && Hash::check($request->password, $user->password)) {
             return redirect()
                 ->route('password.reset', ['token' => $request->token])
                 ->withInput($request->only('email'))
