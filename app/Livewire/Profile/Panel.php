@@ -127,10 +127,20 @@ class Panel extends Component
      */
     public function setAvatarPath(string $path): void
     {
-        // Validate path is inside the expected directory
-        if (str_starts_with($path, 'profile-images/') && Storage::disk('public')->exists($path)) {
+        if ($this->isOwnPendingAvatar($path)) {
             $this->avatarPath = $path;
         }
+    }
+
+    /**
+     * True only for the file this user just uploaded via /profile/avatar
+     * (ProfileController::uploadAvatar stores its path in the session).
+     */
+    private function isOwnPendingAvatar(string $path): bool
+    {
+        return $path !== ''
+            && $path === session('pending_avatar_path')
+            && Storage::disk('public')->exists($path);
     }
 
     /**
@@ -241,8 +251,9 @@ class Panel extends Component
         try {
             DB::transaction(function () use ($user, $oldPath, &$newPath) {
 
-                // Use pre-uploaded avatar path if one was set
-                if ($this->avatarPath !== '' && Storage::disk('public')->exists($this->avatarPath)) {
+                // Use pre-uploaded avatar path if one was set. Checked again here
+                // because avatarPath is a public property the browser can change.
+                if ($this->isOwnPendingAvatar($this->avatarPath)) {
                     $newPath = $this->avatarPath;
                 }
 
@@ -276,6 +287,10 @@ class Panel extends Component
 
         $avatarUrl = $newPath ? Storage::url($newPath) : '';
         broadcast(new UserProfileUpdated(auth()->id(), $avatarUrl, $this->status, $this->name, $this->statusQuote));
+
+        if ($newPath !== $oldPath) {
+            session()->forget('pending_avatar_path');
+        }
 
         $this->avatarPath     = '';
         $this->successMessage = 'Profile saved!';

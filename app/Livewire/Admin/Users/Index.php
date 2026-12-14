@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Users;
 
+use App\Events\AccountSuspended;
 use App\Models\User;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -68,6 +69,14 @@ class Index extends Component
         }
 
         $user->update(['is_active' => ! $user->is_active]);
+
+        // Kick the user out of any open page straight away
+        if (! $user->is_active) {
+            broadcast(new AccountSuspended(
+                $user->id,
+                'Your account has been disabled by an administrator'
+            ));
+        }
 
         $status = $user->is_active ? 'enabled' : 'disabled';
         session()->flash('success', "{$user->name}'s account has been {$status}.");
