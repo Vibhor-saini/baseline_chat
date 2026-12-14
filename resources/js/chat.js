@@ -2125,22 +2125,29 @@
 
     function pingLastSeen() {
         if (!_csrfToken) return;
-        navigator.sendBeacon
-            ? navigator.sendBeacon('/presence/ping', (() => {
-                  const fd = new FormData();
-                  fd.append('_token', _csrfToken);
-                  return fd;
-              })())
-            : fetch('/presence/ping', {
-                  method: 'POST',
-                  headers: { 'X-CSRF-TOKEN': _csrfToken, 'Accept': 'application/json' },
-              }).catch(() => {});
+        fetch('/presence/ping', {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': _csrfToken, 'Accept': 'application/json' },
+        }).then((res) => {
+            // This session was ended on the server (password changed elsewhere,
+            // account suspended…) — leave the page so live messages stop too.
+            if (res.status === 401)  window.location.href = '/login';
+            else if (res.redirected) window.location.href = res.url;
+        }).catch(() => {});
+    }
+
+    // A beacon still gets through while the page is closing, but can't read the reply
+    function pingOnUnload() {
+        if (!_csrfToken || !navigator.sendBeacon) return;
+        const fd = new FormData();
+        fd.append('_token', _csrfToken);
+        navigator.sendBeacon('/presence/ping', fd);
     }
 
     document.addEventListener('DOMContentLoaded', pingLastSeen);
     setInterval(() => { if (document.visibilityState === 'visible') pingLastSeen(); }, 60_000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pingLastSeen(); });
-    window.addEventListener('beforeunload', pingLastSeen);
+    window.addEventListener('beforeunload', pingOnUnload);
 
     /* ── Live timestamps ─────────────────────────────────────────────────── */
     function formatLiveTime(isoString) {
@@ -4586,17 +4593,21 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!$wire) throw new Error('Component not found');
 
             // Step 1: upload file to Livewire's temp storage via dropAttachment
-            await $wire.upload('dropAttachment', file, () => {}, () => { throw new Error('Upload failed'); });
+            // ($wire.upload reports back through callbacks, so wrap it to really wait)
+            await new Promise((resolve, reject) => {
+                $wire.upload('dropAttachment', file, resolve, () => reject(new Error('Upload failed')));
+            });
 
             // Step 2: call the Livewire method to store + send
-            await $wire.call('sendDroppedFile', convId);
+            const sent = await $wire.call('sendDroppedFile', convId);
 
             if (toastEl) { toastEl.classList.add('dd-toast--leaving'); setTimeout(() => toastEl.remove(), 220); }
-            showToast(`Sent to ${convName}!`, 'success');
+            // When it was rejected, the 'drop-send-error' event shows the reason
+            if (sent) showToast(`Sent to ${convName}!`, 'success');
 
         } catch (err) {
             if (toastEl) { toastEl.classList.add('dd-toast--leaving'); setTimeout(() => toastEl.remove(), 220); }
-            showToast('Failed to send. Try again.', 'error');
+            showToast('Couldn\'t upload that file. Files can be up to 5 MB.', 'error');
             console.error('[DD] OS file send failed:', err);
         }
     }

@@ -26,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Request::HEADER_X_FORWARDED_AWS_ELB
         );
 
+        // Log out every other session when an account's password changes.
+        // Runs in the 'web' group, so it also covers Livewire and broadcast auth.
+        $middleware->authenticateSessions();
+
         $middleware->alias([
             'admin'  => \App\Http\Middleware\AdminMiddleware::class,
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,

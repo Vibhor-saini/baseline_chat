@@ -344,7 +344,8 @@ class Panel extends Component
             'password' => \Illuminate\Support\Facades\Hash::make($this->newPasswordField),
         ]);
 
-        // Broadcast so other sessions are logged out / notified in real-time
+        // Other sessions are logged out by the AuthenticateSession middleware
+        // (see bootstrap/app.php) the next time they contact the server.
         $avatarUrl = $user->profile_image ? \Illuminate\Support\Facades\Storage::url($user->profile_image) : '';
         broadcast(new UserProfileUpdated(
             $user->id,

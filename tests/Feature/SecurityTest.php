@@ -256,6 +256,116 @@ class SecurityTest extends TestCase
         Event::assertDispatchedTimes(AccountSuspended::class, 1);
     }
 
+    // ── Password changes and removed admins ──────────────────────────────
+
+    /** Logs in through the real login form and returns that browser's cookies. */
+    private function logInAsNewBrowser(bool $remember = false): array
+    {
+        $this->useBrowser([]);
+        $response = $this->post('/login', [
+            'email' => $this->me->email, 'password' => 'password', 'remember' => $remember,
+        ])->assertRedirect();
+
+        return collect($response->headers->getCookies())
+            ->filter(fn ($c) => $c->getValue())
+            ->mapWithKeys(fn ($c) => [$c->getName() => $c->getValue()])->all();
+    }
+
+    private function useBrowser(array $cookies): void
+    {
+        $this->app['session']->driver()->flush();
+        $this->app->forgetInstance('session');
+        $this->app->forgetInstance('session.store');
+        $this->app->forgetInstance(\Illuminate\Session\Middleware\StartSession::class);
+        \Illuminate\Support\Facades\Facade::clearResolvedInstances();
+        $this->app['auth']->forgetGuards();
+        $this->unencryptedCookies = $cookies;
+        $this->withCredentials = true; // send cookies with JSON requests too
+        $this->defaultCookies = [];
+    }
+
+    /** Uses the real profile panel on the chat page, as the current browser. */
+    private function changePasswordInProfilePanel(string $current, string $new): void
+    {
+        preg_match_all('/wire:snapshot="([^"]*)"/', $this->get('/chat')->assertOk()->getContent(), $m);
+        $snapshot = collect($m[1])->map(fn ($s) => html_entity_decode($s, ENT_QUOTES))
+            ->first(fn ($s) => array_key_exists('newPasswordField', json_decode($s, true)['data']));
+
+        $this->withHeaders(['X-Livewire' => 'true'])->postJson(Livewire::getUpdateUri(), ['components' => [[
+            'snapshot' => $snapshot,
+            'updates'  => ['currentPassword' => $current, 'newPasswordField' => $new, 'confirmPasswordField' => $new],
+            'calls'    => [['path' => '', 'method' => 'changePassword', 'params' => []]],
+        ]]])->assertOk();
+        $this->flushHeaders();
+    }
+
+    public function test_changing_password_logs_out_other_sessions_only(): void
+    {
+        config(['session.driver' => 'file', 'session.files' => $dir = sys_get_temp_dir() . '/chat-sessions-' . uniqid()]);
+        mkdir($dir);
+
+        try {
+            $mine       = $this->logInAsNewBrowser();
+            $other      = $this->logInAsNewBrowser();
+            $remembered = $this->logInAsNewBrowser(remember: true);
+
+            foreach ([$mine, $other, $remembered] as $browser) {
+                $this->useBrowser($browser);
+                $this->postJson('/presence/ping')->assertOk();
+            }
+
+            $this->useBrowser($mine);
+            $this->changePasswordInProfilePanel('password', 'new-password');
+            $this->assertTrue(\Illuminate\Support\Facades\Hash::check('new-password', $this->me->fresh()->password));
+
+            $this->useBrowser($other);
+            $this->postJson('/presence/ping')->assertUnauthorized();
+            $this->useBrowser($other);
+            $this->get('/chat')->assertRedirect(route('login'));
+
+            // A "remember me" cookie must not get the old session back in either
+            $this->useBrowser(array_filter($remembered, fn ($k) => str_starts_with($k, 'remember_'), ARRAY_FILTER_USE_KEY));
+            $this->postJson('/presence/ping')->assertUnauthorized();
+
+            $this->useBrowser($mine);
+            $this->postJson('/presence/ping')->assertOk();
+        } finally {
+            \Illuminate\Support\Facades\File::deleteDirectory($dir);
+        }
+    }
+
+    /** Clicks "Disable" on an admin page opened before the admin's role was set to $isAdmin. */
+    private function disableFromOpenAdminPage(bool $isAdmin)
+    {
+        $admin = $this->user('Admin', ['is_admin' => true]);
+        $html  = $this->actingAs($admin)->get('/users')->assertOk()->getContent();
+
+        preg_match_all('/wire:snapshot="([^"]*)"/', $html, $m);
+        $snapshot = collect($m[1])->map(fn ($s) => html_entity_decode($s, ENT_QUOTES))
+            ->first(fn ($s) => array_key_exists('resetUserId', json_decode($s, true)['data']));
+
+        $admin->update(['is_admin' => $isAdmin]);
+        $this->app['auth']->forgetGuards();
+
+        return $this->actingAs($admin->fresh())->withHeaders(['X-Livewire' => 'true'])
+            ->postJson(Livewire::getUpdateUri(), ['_token' => csrf_token(), 'components' => [[
+                'snapshot' => $snapshot, 'updates' => [],
+                'calls' => [['path' => '', 'method' => 'toggleActive', 'params' => [$this->me->id]]],
+            ]]]);
+    }
+
+    public function test_admin_can_use_an_open_admin_page(): void
+    {
+        $this->disableFromOpenAdminPage(isAdmin: true)->assertOk();
+        $this->assertFalse($this->me->fresh()->is_active);
+    }
+
+    public function test_removed_admin_cannot_use_an_open_admin_page(): void
+    {
+        $this->disableFromOpenAdminPage(isAdmin: false)->assertRedirect(route('chat.index'));
+        $this->assertTrue($this->me->fresh()->is_active);
+    }
+
     // ── 7. Avatars ───────────────────────────────────────────────────────
 
     public function test_user_cannot_claim_someone_elses_avatar_file(): void
