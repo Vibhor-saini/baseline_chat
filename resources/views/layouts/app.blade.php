@@ -344,7 +344,7 @@
             background: rgba(0,0,0,.15);
             border-radius: 8px;
             text-decoration: none; color: inherit;
-            min-width: 180px;
+            min-width: min(180px, 100%);
         }
         .msg-file-icon { flex-shrink: 0; opacity: .8; }
         .msg-file-name { flex: 1; font-size: .82rem; word-break: break-all; }

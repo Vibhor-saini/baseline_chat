@@ -142,6 +142,13 @@
             white-space: nowrap;
         }
 
+        @media (max-width: 640px) {
+            .hd-profile { flex-wrap: wrap; row-gap: 12px; padding: 18px; }
+            .hd-info { flex: 1 1 calc(100% - 72px); min-width: 0; }
+            .hd-info h1 { font-size: 1.15rem; overflow-wrap: anywhere; }
+            .hd-badge { margin-left: 72px; } /* own line, under the name */
+        }
+
         /* ── Section label ── */
         .section-label {
             font-size: .68rem;

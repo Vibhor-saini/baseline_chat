@@ -418,15 +418,34 @@
 
         /* Responsive: hide some cols on small screens */
         @media (max-width: 640px) {
-            .col-email, .col-joined { display: none; }
+            /* Each user becomes a small card, so nothing needs sideways scrolling */
+            .data-table thead, .col-email, .col-joined { display: none; }
+            .data-table, .data-table tbody { display: block; }
+            .data-table tbody tr {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 14px;
+                border-bottom: 1px solid rgba(53,53,74,.6);
+            }
+            .data-table tbody tr:last-child { border-bottom: none; }
+            .data-table td { padding: 0; border-bottom: none; }
+            .data-table td:first-child, .data-table td:last-child { flex: 0 0 100%; min-width: 0; }
+            .user-name { min-width: 0; overflow-wrap: anywhere; }
 
-            /* Actions: wrap buttons and show icon-only */
-            .actions-cell { flex-wrap: wrap; gap: 6px; }
-            .act-btn span.act-label { display: none; }   /* hide text labels */
-            .act-btn { padding: 8px; min-width: 36px; min-height: 36px; justify-content: center; }
-
-            /* Also hide Role column to give more room */
-            .col-role { display: none; }
+            /* Actions: equal-width buttons, icon above its label */
+            .actions-cell { gap: 6px; }
+            .act-btn {
+                flex: 1 1 0;
+                min-width: 0;
+                min-height: 44px;
+                flex-direction: column;
+                justify-content: center;
+                gap: 3px;
+                padding: 6px 2px;
+                font-size: .68rem;
+                white-space: nowrap;
+            }
         }
     </style>
 
