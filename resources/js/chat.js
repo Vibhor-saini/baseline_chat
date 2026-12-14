@@ -185,7 +185,6 @@
     let _activeConvIdForTyping = null;
 
     function showTypingIndicator(userName, conversationId, avatarUrl, avatarColor) {
-        console.log('[Typing] Received:', { userName, conversationId, avatarUrl, avatarColor });
         
         _activeConvIdForTyping = String(conversationId);
         const row    = document.getElementById('typing-indicator-row');
@@ -197,7 +196,6 @@
                 avatar.innerHTML = '';
                 
                 if (avatarUrl) {
-                    console.log('[Typing] Using avatar image:', avatarUrl);
                     // Build the element directly: userName is user-controlled and must
                     // never be placed inside an HTML string.
                     const img = document.createElement('img');
@@ -216,7 +214,6 @@
                     const headerAvatar = document.querySelector('.chat-header-avatar[data-user-avatar-gradient]');
                     if (headerAvatar) {
                         userGradient = headerAvatar.getAttribute('data-user-avatar-gradient');
-                        console.log('[Typing] Got gradient from header:', userGradient);
                     }
                     
                     // If not found in header, try sidebar conversation item
@@ -224,13 +221,11 @@
                         const convItem = document.querySelector(`.conv-item[data-user-avatar-gradient]`);
                         if (convItem) {
                             userGradient = convItem.getAttribute('data-user-avatar-gradient');
-                            console.log('[Typing] Got gradient from sidebar:', userGradient);
                         }
                     }
                     
                     // Use the gradient or fallback
                     const finalBg = userGradient || avatarColor || 'linear-gradient(135deg, #6264A7 0%, #8b5cf6 100%)';
-                    console.log('[Typing] Final gradient:', finalBg);
                     
                     avatar.innerHTML = `<div style="width:28px;height:28px;border-radius:50%;background:${finalBg};color:#fff;font-weight:700;font-size:.68rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${initial}</div>`;
                 }
@@ -399,12 +394,10 @@
 
     /* ── Apply an edited message body to DOM ────────────────────────────── */
     function applyEditedMessageInDOM(messageId, newBody) {
-        console.log('[applyEditedMessageInDOM] Attempting to update message:', messageId, 'with body:', newBody);
         
         const textEl   = document.getElementById(`msg-text-${messageId}`);
         const editedEl = document.getElementById(`msg-edited-${messageId}`);
 
-        console.log('[applyEditedMessageInDOM] Elements found:', { textEl, editedEl });
 
         if (textEl) {
             // Re-render body with link highlighting (same logic as blade)
@@ -414,14 +407,12 @@
                 (url) => `<a class="msg-link" href="${url}" data-href="${url}" onclick="window._openLinkMenu(event, this)">${url}</a>`
             );
             textEl.innerHTML = linked;
-            console.log('[applyEditedMessageInDOM] Updated textEl.innerHTML to:', linked);
         } else {
             console.warn('[applyEditedMessageInDOM] msg-text element NOT FOUND for message:', messageId);
         }
         
         if (editedEl) {
             editedEl.style.display = '';
-            console.log('[applyEditedMessageInDOM] Showed edited label');
         } else {
             console.warn('[applyEditedMessageInDOM] msg-edited element NOT FOUND for message:', messageId);
         }
@@ -1227,11 +1218,9 @@
             });
         }
 
-        console.log('[Chat] Joining presence channel: presence.chat');
 
         Echo.join('presence.chat')
             .here((members) => {
-                console.log('[Presence] here:', members);
                 onlineUserIds.clear();
                 members.forEach(m => {
                     onlineUserIds.add(String(m.id));
@@ -1246,7 +1235,6 @@
                 setTimeout(() => window._checkAndMarkDelivered && window._checkAndMarkDelivered(), 500);
             })
             .joining((member) => {
-                console.log('[Presence] joining:', member);
                 onlineUserIds.add(String(member.id));
                 if (member.status) userStatusMap.set(String(member.id), member.status);
                 // Apply the joining member's actual status + avatar everywhere
@@ -1255,7 +1243,6 @@
                 setTimeout(() => window._checkAndMarkDelivered && window._checkAndMarkDelivered(), 200);
             })
             .leaving((member) => {
-                console.log('[Presence] leaving:', member);
                 onlineUserIds.delete(String(member.id));
                 // Keep data-last-seen sensible so the offline label is correct
                 const headerStatus = document.getElementById('chat-header-status');
@@ -1348,16 +1335,13 @@
                 Echo.leave(currentConversationChannel);
                 hideTypingIndicator();
                 stopTypingNow();
-                console.log('[Chat] Left channel:', currentConversationChannel);
             }
 
             currentConversationChannel = `chat.${conversationId}`;
             currentConversationId      = conversationId;
-            console.log('[Chat] Joined channel:', currentConversationChannel);
 
             Echo.private(currentConversationChannel)
                 .listen('.message.sent', (event) => {
-                    console.log('[Chat] message.sent received:', event);
                     hideTypingIndicator();
                     const incomingConvId = String(event.message.conversation_id);
                     if (incomingConvId === String(currentConversationId)) {
@@ -1382,12 +1366,10 @@
                     }
                 })
                 .listen('.message.delivered', (event) => {
-                    console.log('[Chat] message.delivered:', event);
                     updateTickDOM(event.messageId, 'delivered');
                     updateSidebarTick(currentConversationId, 'delivered');
                 })
                 .listen('.message.read', (event) => {
-                    console.log('[Chat] message.read:', event);
                     // Only mark ticks as read if this event is for the currently open conversation
                     if (String(event.conversationId) === String(currentConversationId)) {
                         document.querySelectorAll(`[id^="tick-"]`).forEach(el => {
@@ -1399,24 +1381,20 @@
                     if (component) component.call('markConversationRead', event.conversationId, event.readAt);
                 })
                 .listen('.message.deleted', (event) => {
-                    console.log('[Chat] message.deleted:', event);
                     markDeletedInDOM(event.messageId);
                     updateSidebarForDeletedMessage(event.conversationId);
                     const component = getChatComponent();
                     if (component) component.call('handleRemoteDelete', event.messageId);
                 })
                 .listen('.message.edited', (event) => {
-                    console.log('[Chat] message.edited:', event);
                     applyEditedMessageInDOM(event.messageId, event.newBody);
                     // ALWAYS update sidebar preview, even if this chat is open
                     updateSidebarForEditedMessage(event.conversationId, event.newBody);
                 })
                 .listen('.reaction.updated', (event) => {
-                    console.log('[Chat] reaction.updated:', event);
                     updateReactionsInDOM(event.messageId, event.reactions);
                 })
                 .listen('.user.typing', (event) => {
-                    console.log('[Chat] user.typing received:', event);
                     clearTimeout(_remoteTypingTimer);
                     if (event.isTyping) {
                         showTypingIndicator(event.userName, currentConversationId, event.avatarUrl || '', event.avatarColor || '');
@@ -1448,7 +1426,6 @@
                         if (!convNow || convNow === '' || convNow === 'null') {
                             Echo.leave(currentConversationChannel);
                             hideTypingIndicator();
-                            console.log('[Chat] Left channel (conversation closed):', currentConversationChannel);
                             currentConversationChannel = null;
                             currentConversationId      = null;
                         }
@@ -1572,23 +1549,19 @@
             return;
         }
 
-        console.log(`[Chat] Subscribing to private channel: user.${userId}`);
 
         Echo.private(`user.${userId}`)
             .listen('.conversation.updated', (event) => {
-                console.log('[Chat] conversation.updated:', event);
                 const component = getChatComponent();
                 if (component) component.call('refreshConversationData');
                 refreshPendingCountBadge();
             })
             .listen('.pending.request.updated', (event) => {
-                console.log('[Chat] pending.request.updated:', event);
                 const component = getChatComponent();
                 if (component) component.call('refreshPendingData');
                 refreshPendingCountBadge();
             })
             .listen('.message.sent', (event) => {
-                console.log('[Chat] message.sent (user channel):', event);
                 const incomingConvId = String(event.message.conversation_id);
                 if (incomingConvId === String(currentConversationId)) return;
                 // Update sidebar preview text instantly (no waiting for Livewire)
@@ -1598,14 +1571,12 @@
                 if (component) component.call('refreshSidebarForConv', parseInt(incomingConvId, 10));
             })
             .listen('.message.delivered', (event) => {
-                console.log('[Chat] message.delivered (user channel):', event);
                 // If this conversation is open, Subscription A (chat channel) already handled it.
                 if (String(event.conversationId) === String(currentConversationId)) return;
                 updateTickDOM(event.messageId, 'delivered');
                 updateSidebarTick(event.conversationId, 'delivered');
             })
             .listen('.message.read', (event) => {
-                console.log('[Chat] message.read (user channel):', event);
                 // If this conversation is open, Subscription A (chat channel) already handled it.
                 if (String(event.conversationId) === String(currentConversationId)) return;
                 updateSidebarTick(event.conversationId, 'read');
@@ -1613,7 +1584,6 @@
                 if (component) component.call('markConversationRead', event.conversationId, event.readAt);
             })
             .listen('.message.deleted', (event) => {
-                console.log('[Chat] message.deleted (user channel):', event);
                 // Recipient has a different chat open — update sidebar preview
                 // so deleted message doesn't linger as the last preview text.
                 markDeletedInDOM(event.messageId);
@@ -1622,14 +1592,12 @@
                 if (component) component.call('handleRemoteDelete', event.messageId);
             })
             .listen('.message.edited', (event) => {
-                console.log('[Chat] message.edited (user channel):', event);
                 // If this conversation is open, chat channel already handled it.
                 if (String(event.conversationId) === String(currentConversationId)) return;
                 // Update sidebar preview with edited text for real-time sync
                 updateSidebarForEditedMessage(event.conversationId, event.newBody);
             })
             .listen('.profile.updated', (event) => {
-                console.log('[Chat] profile.updated (user channel):', event);
 
                 // 'offline' is a logout sentinel — remove from presence and
                 // update UI immediately without waiting for the WS leave timeout.
@@ -1648,13 +1616,11 @@
                 applyPresence();
             })
             .listen('.account.suspended', (event) => {
-                console.log('[Chat] account.suspended - User account has been suspended:', event);
                 
                 // S-4: Instant disconnect on account suspension
                 // 1. Disconnect WebSocket
                 if (window.Echo) {
                     Echo.disconnect();
-                    console.log('[Chat] WebSocket disconnected due to suspension');
                 }
                 
                 // 2. Show suspension message
@@ -1676,7 +1642,6 @@
                 });
             })
             .listen('.user.typing', (event) => {
-                console.log('[Chat] user.typing (user channel):', event);
                 if (String(event.conversationId) === String(currentConversationId)) return;
                 const convId  = event.conversationId;
                 const preview = document.getElementById(`conv-preview-${convId}`);
@@ -2028,7 +1993,6 @@
     document.addEventListener('livewire:init', () => {
         // Listen for browser event
         window.addEventListener('profile-avatar-removed', (event) => {
-            console.log('[Avatar] Removal event received:', event.detail);
             
             const detail = event.detail[0] || event.detail;
             const userId = String(detail.userId || '');
@@ -2037,22 +2001,18 @@
             
             if (!userId) return;
 
-            console.log('[Avatar] Removing avatar for user:', userId, userName);
 
             // 1. Update profile panel avatar
             const previewWrap = document.getElementById('avatarPreviewWrap');
             if (previewWrap) {
-                console.log('[Avatar] Updating preview wrap');
                 const existingImg = previewWrap.querySelector('img.pp-avatar-img');
                 if (existingImg) {
-                    console.log('[Avatar] Removing existing image');
                     existingImg.remove();
                 }
 
                 // Check if initials div exists
                 let initialsDiv = previewWrap.querySelector('.pp-avatar-initials');
                 if (!initialsDiv) {
-                    console.log('[Avatar] Creating initials div');
                     // Create initials div with gradient color
                     initialsDiv = document.createElement('div');
                     initialsDiv.className = 'pp-avatar-initials';
@@ -2075,14 +2035,12 @@
             // 2. Hide remove button
             const removeBtn = document.querySelector('.pp-remove-avatar-btn');
             if (removeBtn) {
-                console.log('[Avatar] Hiding remove button');
                 removeBtn.style.display = 'none';
             }
 
             // 3. Update topbar avatar
             const topbarImg = document.getElementById('topbarAvatarImg');
             if (topbarImg) {
-                console.log('[Avatar] Updating topbar avatar');
                 const parent = topbarImg.parentElement;
                 topbarImg.remove();
                 
@@ -2097,7 +2055,6 @@
             // 4. Update nav rail avatar
             const navRailImg = document.getElementById('navRailAvatarImg');
             if (navRailImg) {
-                console.log('[Avatar] Updating nav rail avatar');
                 const span = document.createElement('span');
                 span.id = 'navRailAvatarInitials';
                 span.dataset.userId = userId;
@@ -2105,7 +2062,6 @@
                 navRailImg.replaceWith(span);
             }
 
-            console.log('[Avatar] Avatar removal complete');
         });
     });
 
@@ -2173,6 +2129,8 @@
             const iso = el.dataset.timestamp;
             if (!iso) return;
             el.textContent = formatLiveTime(iso);
+            // Full date on hover, in the user's own timezone
+            el.title = new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
         });
     }
 
@@ -2318,7 +2276,7 @@
         let currentMonth = null;
         results.forEach(r => {
             const d     = new Date(r.raw_date);
-            const month = d.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+            const month = d.toLocaleString([], { month: 'long', year: 'numeric' });
             if (month !== currentMonth) {
                 currentMonth = month;
                 html += `<div class="fic-month-label">${month}</div>`;
@@ -2343,7 +2301,7 @@
                   <div class="fic-result-content">
                     <div class="fic-result-meta">
                       <span class="fic-result-sender">${r.is_mine ? 'You' : r.sender_name.replace(/</g,'&lt;')}</span>
-                      <span class="fic-result-date">${r.date_short}</span>
+                      <span class="fic-result-date">${d.toLocaleDateString([], { day: '2-digit', month: '2-digit' })}</span>
                     </div>
                     <p class="fic-result-body">${highlighted}</p>
                   </div>
@@ -3635,7 +3593,6 @@
             return;
         }
 
-        console.log('[Delete] Deleting conversation:', _pendingDeleteConversationId);
 
         // Find the Livewire component
         const root = document.querySelector('.teams-chat-root');
@@ -3653,11 +3610,9 @@
         }
 
         const wireId = el.getAttribute('wire:id');
-        console.log('[Delete] Found Livewire component:', wireId);
 
         const component = Livewire.find(wireId);
         if (component) {
-            console.log('[Delete] Calling deleteConversation...');
             component.call('deleteConversation', _pendingDeleteConversationId);
             window._closeDeleteModal();
         } else {
@@ -3706,7 +3661,6 @@
         const fileIds = event.detail.fileIds || [];
         if (fileIds.length === 0) return;
 
-        console.log('[Files] Downloading files:', fileIds);
 
         // Find all file items and their download links
         const filesToDownload = [];
@@ -3733,12 +3687,10 @@
         let index = 0;
         const downloadNext = () => {
             if (index >= filesToDownload.length) {
-                console.log('[Files] All downloads initiated');
                 return;
             }
 
             const file = filesToDownload[index];
-            console.log(`[Files] Downloading ${index + 1}/${filesToDownload.length}: ${file.name}`);
 
             // Create temporary anchor and trigger download
             const anchor = document.createElement('a');
@@ -3775,18 +3727,12 @@ window._closeDeleteFilesModal = function() {
 };
 
 window._confirmDeleteFiles = function() {
-    console.log('[DeleteFiles] Confirming delete...');
     const root = document.querySelector('.teams-chat-root');
-    console.log('[DeleteFiles] Root found:', !!root);
     const el = root?.closest('[wire\\:id]') || root?.querySelector('[wire\\:id]');
-    console.log('[DeleteFiles] Livewire element found:', !!el);
     const wireId = el?.getAttribute('wire:id');
-    console.log('[DeleteFiles] Wire ID:', wireId);
     const component = wireId ? Livewire.find(wireId) : null;
-    console.log('[DeleteFiles] Component found:', !!component);
     
     if (component) {
-        console.log('[DeleteFiles] Calling deleteSelectedFiles...');
         component.call('deleteSelectedFiles');
         window._closeDeleteFilesModal();
     } else {
@@ -3808,18 +3754,12 @@ window._closeDeletePhotosModal = function() {
 };
 
 window._confirmDeletePhotos = function() {
-    console.log('[DeletePhotos] Confirming delete...');
     const root = document.querySelector('.teams-chat-root');
-    console.log('[DeletePhotos] Root found:', !!root);
     const el = root?.closest('[wire\\:id]') || root?.querySelector('[wire\\:id]');
-    console.log('[DeletePhotos] Livewire element found:', !!el);
     const wireId = el?.getAttribute('wire:id');
-    console.log('[DeletePhotos] Wire ID:', wireId);
     const component = wireId ? Livewire.find(wireId) : null;
-    console.log('[DeletePhotos] Component found:', !!component);
     
     if (component) {
-        console.log('[DeletePhotos] Calling deleteSelectedPhotos...');
         component.call('deleteSelectedPhotos');
         window._closeDeletePhotosModal();
     } else {

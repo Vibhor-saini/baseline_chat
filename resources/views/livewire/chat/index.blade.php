@@ -812,7 +812,7 @@
                   @endif
                   <span class="msg-time"
                         data-timestamp="{{ $message->created_at->toISOString() }}"
-                        title="{{ $message->created_at->setTimezone('Asia/Kolkata')->format('M j, Y  g:i A') }}">{{ $message->created_at->setTimezone('Asia/Kolkata')->format('g:i A') }}</span>
+                        title="{{ $message->created_at->format('M j, Y  g:i A') }}">{{ $message->created_at->format('g:i A') }}</span>
                   @if($isMine)
                     <span class="msg-tick" id="tick-{{ $message->id }}">
                       @include('livewire.chat.partials.tick', ['status' => $message->deliveryStatus()])

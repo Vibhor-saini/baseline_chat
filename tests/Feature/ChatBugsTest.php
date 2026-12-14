@@ -227,6 +227,29 @@ class ChatBugsTest extends TestCase
         $this->assertSame([$new->id], $this->ids($page));
     }
 
+    public function test_sidebar_search_ignores_messages_cleared_by_delete_chat(): void
+    {
+        $this->message($this->friend, ['body' => 'old pineapple']);
+        $this->page()->call('deleteConversation', $this->chat->id);
+        $this->openChat($this->friend)->set('body', 'fresh mango')->call('sendMessage');
+
+        $found = fn (User $as, string $term) => count($this->page($as)->set('conversationSearch', $term)->get('conversations'));
+
+        $this->assertSame(0, $found($this->me, 'pineapple'));
+        $this->assertSame(1, $found($this->me, 'mango'));
+        $this->assertSame(1, $found($this->friend, 'pineapple')); // only cleared for me
+    }
+
+    public function test_search_results_send_the_time_in_utc_for_the_browser_to_convert(): void
+    {
+        $msg = $this->message($this->friend, ['body' => 'find me']);
+
+        $result = $this->openChat()->set('msgSearch', 'find me')->get('msgSearchResults')[0];
+
+        $this->assertSame($msg->created_at->toISOString(), $result['raw_date']);
+        $this->assertArrayNotHasKey('date_short', $result);
+    }
+
     // 17
     public function test_cannot_start_chat_with_yourself(): void
     {
