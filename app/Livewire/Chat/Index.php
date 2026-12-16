@@ -6,6 +6,7 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
+use Livewire\Attributes\Computed;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ use App\Events\MessageReactionUpdated;
 use App\Events\ConversationUpdated;
 use App\Events\PendingRequestUpdated;
 use App\Events\UserTyping;
+use App\Events\MessagePinned;
 
 class Index extends Component
 {
@@ -145,6 +147,8 @@ class Index extends Component
     /** Load more messages ── */
     public bool $hasMoreMessages    = false;
     public ?int $oldestLoadedMsgId  = null;
+    /** True after jumping to an old message: newer messages exist below what is loaded. */
+    public bool $hasNewerMessages   = false;
 
     public string $search       = '';
     public bool   $showRequests = false;
@@ -571,47 +575,7 @@ class Index extends Component
         $this->body = $this->draftBodies[(string) $conversationId] ?? '';
         $this->resetErrorBag('attachment');
 
-        // Check if user has deleted this conversation before (filter old messages)
-        $deletionRecord = DB::table('conversation_user')
-            ->where('conversation_id', $conversationId)
-            ->where('user_id', $authId)
-            ->whereNotNull('last_seen_message_id') // ← Check if there was a deletion, regardless of current status
-            ->first();
-
-        $messageQuery = Message::withTrashed()
-            ->where('conversation_id', $conversationId);
-
-        // If user had deleted conversation, only show messages AFTER deletion
-        if ($deletionRecord && $deletionRecord->last_seen_message_id) {
-            $messageQuery->where('id', '>', $deletionRecord->last_seen_message_id);
-        }
-
-        $this->messages = $messageQuery
-            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
-            ->latest('id')
-            ->take(50)
-            ->get()
-            ->reverse()
-            ->values()
-            ->all();          // <── plain array
-
-        // Track whether older messages exist for "load more" trigger
-        $this->oldestLoadedMsgId = ! empty($this->messages) ? $this->messages[0]->id : null;
-        
-        if ($this->oldestLoadedMsgId) {
-            $hasMoreQuery = Message::withTrashed()
-                ->where('conversation_id', $conversationId)
-                ->where('id', '<', $this->oldestLoadedMsgId);
-            
-            // If user had deleted conversation, don't count messages before deletion
-            if ($deletionRecord && $deletionRecord->last_seen_message_id) {
-                $hasMoreQuery->where('id', '>', $deletionRecord->last_seen_message_id);
-            }
-            
-            $this->hasMoreMessages = $hasMoreQuery->exists();
-        } else {
-            $this->hasMoreMessages = false;
-        }
+        $this->loadLatestMessages($conversationId);
 
         $this->selectedRequest = null;
         $this->showRequests    = false;
@@ -1286,7 +1250,7 @@ class Index extends Component
 
         $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender');
 
-        $this->messages[] = $message;
+        $this->addOwnMessage($message);
 
         $this->selectedConversation->update(['last_message_at' => now()]);
 
@@ -1377,7 +1341,7 @@ class Index extends Component
 
         // If the dropped-on conversation is the currently open one, append it live
         if ((int) $this->selectedConversationId === $conversation->id) {
-            $this->messages[] = $message;
+            $this->addOwnMessage($message);
             if ($type === 'image') $this->loadConversationPhotos($conversation->id);
             if ($type !== 'text')  $this->loadConversationFiles($conversation->id);
             $this->dispatch('message-sent');
@@ -1424,7 +1388,11 @@ class Index extends Component
             if ($existing->id === $message->id) return; // deduplicate
         }
 
-        $this->messages[] = $message;                                                                                         
+        // While an old part of the chat is shown, the newest messages are not
+        // loaded, so adding this one would leave a gap; it shows on "Go to latest".
+        if (! $this->hasNewerMessages) {
+            $this->messages[] = $message;
+        }                                                                                         
 
         $now = now();
 
@@ -1469,7 +1437,7 @@ class Index extends Component
             $this->loadConversationFiles($incomingConvId);
         }
 
-        $this->dispatch('scroll-to-bottom');
+        if (! $this->hasNewerMessages) $this->dispatch('scroll-to-bottom');
     }
 
     /*
@@ -1477,6 +1445,18 @@ class Index extends Component
     | DELETE MESSAGE
     |--------------------------------------------------------------------------
     */
+
+    /** Show a message the user just sent; after a jump, go back to the latest first. */
+    private function addOwnMessage(Message $message): void
+    {
+        if ($this->hasNewerMessages) {
+            $this->loadLatestMessages($message->conversation_id);
+            $this->dispatch('scroll-to-bottom');
+            return;
+        }
+
+        $this->messages[] = $message;
+    }
 
     public function deleteMessage(int $messageId): void
     {
@@ -1488,6 +1468,14 @@ class Index extends Component
 
         $message->deleteFileIfUnused();
         $message->delete(); // soft delete
+
+        // A deleted message cannot stay pinned
+        $unpinned = Conversation::where('id', $message->conversation_id)
+            ->where('pinned_message_id', $messageId)
+            ->update(['pinned_message_id' => null, 'pinned_by' => null]);
+        if ($unpinned) {
+            broadcast(new MessagePinned($message->conversation_id))->toOthers();
+        }
 
         // Resolve the recipient so MessageDeleted can dual-broadcast to both
         // chat.{id} (active conversation) and user.{id} (any other screen).
@@ -1602,6 +1590,70 @@ class Index extends Component
     | LOAD MORE (older messages)
     |--------------------------------------------------------------------------
     */
+
+    /** Load the newest 50 messages of a chat (after anything this user cleared). */
+    private function loadLatestMessages(int $conversationId): void
+    {
+        $clearedUpTo = $this->clearedUpTo($conversationId);
+
+        $this->messages = Message::withTrashed()
+            ->where('conversation_id', $conversationId)
+            ->where('id', '>', $clearedUpTo)
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
+            ->latest('id')
+            ->take(50)
+            ->get()
+            ->reverse()
+            ->values()
+            ->all();
+
+        $this->oldestLoadedMsgId = ! empty($this->messages) ? $this->messages[0]->id : null;
+        $this->hasMoreMessages   = $this->oldestLoadedMsgId && Message::withTrashed()
+            ->where('conversation_id', $conversationId)
+            ->where('id', '<', $this->oldestLoadedMsgId)
+            ->where('id', '>', $clearedUpTo)
+            ->exists();
+        $this->hasNewerMessages  = false;
+    }
+
+    /** Whether messages newer than the last loaded one exist. */
+    private function newerMessagesExist(): bool
+    {
+        $last = end($this->messages);
+
+        return $last && Message::withTrashed()
+            ->where('conversation_id', $this->selectedConversationId)
+            ->where('id', '>', $last->id)
+            ->exists();
+    }
+
+    /** Scrolling down after a jump to an old message: load the next ones. */
+    public function loadNewerMessages(): void
+    {
+        if (! $this->selectedConversationId || ! $this->hasNewerMessages) return;
+
+        $last  = end($this->messages);
+        $newer = Message::withTrashed()
+            ->where('conversation_id', $this->selectedConversationId)
+            ->where('id', '>', $last ? $last->id : 0)
+            ->where('id', '>', $this->clearedUpTo($this->selectedConversationId))
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
+            ->oldest('id')
+            ->take(30)
+            ->get();
+
+        $this->messages         = array_merge($this->messages, $newer->all());
+        $this->hasNewerMessages = $this->newerMessagesExist();
+    }
+
+    /** "Go to latest" after a jump: show the newest messages again. */
+    public function jumpToLatest(): void
+    {
+        if (! $this->selectedConversationId) return;
+
+        $this->loadLatestMessages($this->selectedConversationId);
+        $this->dispatch('scroll-to-bottom');
+    }
 
     /**
      * Called from JS IntersectionObserver when the top sentinel enters view.
@@ -1764,18 +1816,27 @@ class Index extends Component
         $clearedUpTo = $this->clearedUpTo($this->selectedConversationId);
         if ($target->id <= $clearedUpTo) return;
 
-        // Load 50 messages up to and including the target
-        $this->messages = Message::withTrashed()
+        // Load 40 messages up to and including the target, and 20 after it
+        $with   = ['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'];
+        $before = Message::withTrashed()
             ->where('conversation_id', $this->selectedConversationId)
             ->where('id', '<=', $messageId)
             ->where('id', '>', $clearedUpTo)
-            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
+            ->with($with)
             ->latest('id')
-            ->take(50)
+            ->take(40)
             ->get()
-            ->reverse()
-            ->values()
-            ->all();
+            ->reverse();
+        $after = Message::withTrashed()
+            ->where('conversation_id', $this->selectedConversationId)
+            ->where('id', '>', $messageId)
+            ->with($with)
+            ->oldest('id')
+            ->take(20)
+            ->get();
+
+        $this->messages         = $before->concat($after)->values()->all();
+        $this->hasNewerMessages = $this->newerMessagesExist();
 
         // Keep "load older" in step with what is now on screen, otherwise
         // scrolling up would load messages that are already there.
@@ -2023,7 +2084,7 @@ class Index extends Component
         broadcast(new MessageSent($newMessage))->toOthers();
 
         if ((int) $convId === (int) $this->selectedConversationId) {
-            $this->messages[] = $newMessage;
+            $this->addOwnMessage($newMessage);
         }
 
         $this->loadConversations();
@@ -2076,7 +2137,7 @@ class Index extends Component
         $this->restoreForRecipient($targetConv);
 
         if ((int) $targetConv->id === (int) $this->selectedConversationId) {
-            $this->messages[] = $newMessage;
+            $this->addOwnMessage($newMessage);
             $this->dispatch('message-sent');
         }
 
@@ -2123,6 +2184,70 @@ class Index extends Component
                     : ($message->type === 'file'
                         ? '📎 ' . $message->fileName()
                         : \Illuminate\Support\Str::limit($message->body, 80))),
+        ];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | PINNED MESSAGE — one per chat, shared by both people
+    |--------------------------------------------------------------------------
+    */
+
+    /** Pin a message of the open chat. It replaces any message pinned before. */
+    public function pinMessage(int $messageId): void
+    {
+        $conversationId = $this->selectedConversationId;
+        if (! $conversationId || ! $this->isParticipant($conversationId)) return;
+
+        $message = Message::where('conversation_id', $conversationId)->find($messageId);
+        if (! $message || $message->id <= $this->clearedUpTo($conversationId)) return;
+
+        Conversation::whereKey($conversationId)
+            ->where('status', 'accepted')
+            ->update(['pinned_message_id' => $message->id, 'pinned_by' => auth()->id()]);
+
+        broadcast(new MessagePinned($conversationId))->toOthers();
+    }
+
+    public function unpinMessage(): void
+    {
+        $conversationId = $this->selectedConversationId;
+        if (! $conversationId || ! $this->isParticipant($conversationId)) return;
+
+        Conversation::whereKey($conversationId)
+            ->update(['pinned_message_id' => null, 'pinned_by' => null]);
+
+        broadcast(new MessagePinned($conversationId))->toOthers();
+    }
+
+    /** Called from JS when the other person pins or unpins: re-renders the banner. */
+    public function refreshPin(): void
+    {
+    }
+
+    /**
+     * The open chat's pinned message, as the banner shows it, or null.
+     * Read fresh on every render, so a pin from the other person shows up.
+     */
+    #[Computed]
+    public function pinned(): ?array
+    {
+        if (! $this->selectedConversationId) return null;
+
+        $conversation = Conversation::with('pinnedMessage.sender:id,name')->find($this->selectedConversationId);
+        $message      = $conversation?->pinnedMessage;
+
+        // Not shown for messages this user cleared with "Delete chat"
+        if (! $message || $message->id <= $this->clearedUpTo($conversation->id)) return null;
+
+        return [
+            'id'     => $message->id,
+            'sender' => $message->sender?->name ?? 'Unknown',
+            'body'   => match ($message->type) {
+                'image' => '📷 Photo',
+                'file'  => '📎 ' . $message->fileName(),
+                default => \Illuminate\Support\Str::limit($message->body, 120),
+            },
         ];
     }
 
