@@ -145,6 +145,29 @@
         </div>
     </div>
 
+    {{-- ── Notifications (kept in this browser; filled in by notifications.js) ── --}}
+    <div class="pp-section pp-section--notify" id="bcNotifySettings" wire:ignore>
+        <div class="pp-section-label">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            Notifications
+        </div>
+        <label class="pp-switch-row">
+            <span>
+                <span class="pp-switch-title">Desktop notifications</span>
+                <span class="pp-switch-hint">When this tab is in the background</span>
+            </span>
+            <input type="checkbox" id="bcNotifyDesktop" class="pp-switch">
+        </label>
+        <label class="pp-switch-row">
+            <span>
+                <span class="pp-switch-title">Message sound</span>
+                <span class="pp-switch-hint">For chats you are not looking at</span>
+            </span>
+            <input type="checkbox" id="bcNotifySound" class="pp-switch">
+        </label>
+        <p class="pp-switch-note" id="bcNotifyNote" hidden></p>
+    </div>
+
     {{-- ── Profile Form ────────────────────────────────────────────────── --}}
     <div class="pp-section pp-section--form">
         <div class="pp-section-label">

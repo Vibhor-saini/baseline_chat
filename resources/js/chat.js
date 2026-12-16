@@ -1395,6 +1395,7 @@
                         }
                         // Also update sidebar preview immediately (don't wait for Livewire re-render)
                         updateSidebarForNewMessage(event.message);
+                        window._bcNotifyIncoming?.(event.message, true);
                     } else {
                         updateSidebarForNewMessage(event.message);
                     }
@@ -1605,6 +1606,7 @@
                 if (incomingConvId === String(currentConversationId)) return;
                 // Update sidebar preview text instantly (no waiting for Livewire)
                 updateSidebarForNewMessage(event.message);
+                window._bcNotifyIncoming?.(event.message, false);
                 // Trigger Livewire re-render so the unread badge count is accurate from DB
                 const component = getChatComponent();
                 if (component) component.call('refreshSidebarForConv', parseInt(incomingConvId, 10));
