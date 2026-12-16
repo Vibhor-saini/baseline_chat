@@ -465,8 +465,27 @@
 
       {{-- Chat Content (Messages) --}}
       @if($activeTab === 'chat')
+      {{-- Pinned message banner --}}
+      @if($this->pinned)
+      <div class="pinned-bar" wire:key="pinned-bar-{{ $this->pinned['id'] }}">
+        <button type="button" class="pinned-bar-main"
+                onclick="window._jumpToPinned({{ $this->pinned['id'] }})"
+                aria-label="Go to pinned message">
+          <span class="pinned-bar-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
+          <span class="pinned-bar-text">
+            <span class="pinned-bar-label">Pinned · {{ $this->pinned['sender'] }}</span>
+            <span class="pinned-bar-body">{{ $this->pinned['body'] }}</span>
+          </span>
+        </button>
+        <button type="button" class="pinned-bar-close" wire:click="unpinMessage"
+                title="Unpin" aria-label="Unpin message">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      @endif
       {{-- Messages Area --}}
-      <div class="messages-area" id="messages-container" role="log" aria-live="polite" aria-label="Messages">
+      <div class="messages-area" id="messages-container" role="log" aria-live="polite" aria-label="Messages"
+           data-has-newer="{{ $hasNewerMessages ? 'true' : 'false' }}">
 
         {{-- â”€â”€ Load More sentinel â€” IntersectionObserver watches this â”€â”€ --}}
         <div id="load-more-sentinel" class="load-more-sentinel" aria-hidden="true"
@@ -930,6 +949,15 @@
                             onclick="window._copyMessageText({{ json_encode($message->body) }}); window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                       Copy
+                    </button>
+                    @endif
+                    @if(!$message->deleted_at)
+                    @php $isPinned = ($this->pinned['id'] ?? null) === $message->id; @endphp
+                    <button type="button" class="msg-more-item" role="menuitem"
+                            wire:click="{{ $isPinned ? 'unpinMessage' : 'pinMessage(' . $message->id . ')' }}"
+                            onclick="window._closeAllMsgMenus()">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                      {{ $isPinned ? 'Unpin' : 'Pin' }}
                     </button>
                     @endif
                     @if($isMine)

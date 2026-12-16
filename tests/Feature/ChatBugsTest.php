@@ -189,8 +189,9 @@ class ChatBugsTest extends TestCase
         $all = collect(range(1, 120))->map(fn () => $this->message($this->friend)->id)->all();
 
         $page = $this->openChat()->call('loadMessageContext', $all[59])->call('loadOlderMessages');
+        // The jump shows 40 messages up to the target and 20 after it
 
-        $this->assertSame(array_slice($all, 0, 60), $this->ids($page));
+        $this->assertSame(array_slice($all, 0, 80), $this->ids($page));
         $page->assertSet('hasMoreMessages', false);
     }
 

@@ -78,9 +78,32 @@
         anchor.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'end' });
     }
 
+    /* ── Jump to a message (pinned banner) ────────────────────────────────
+       Loads the messages around it first when it is too old to be on screen. */
+    window._jumpToPinned = function (messageId) {
+        const show = () => {
+            const el = document.getElementById(`msg-${messageId}`);
+            if (!el) return false;
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('msg-highlight');
+            setTimeout(() => el.classList.remove('msg-highlight'), 1500);
+            return true;
+        };
+        if (show()) return;
+        const component = getChatComponent();
+        if (component) component.call('loadMessageContext', messageId).then(() => setTimeout(show, 250));
+    };
+
     /* ── Scroll-to-bottom button ─────────────────────────────────────────── */
     window._scrollToBottom = function(smooth = true) {
-        scrollToBottom(smooth);
+        // After a jump to an old message the newest ones are not loaded yet
+        const container = document.getElementById('messages-container');
+        if (container?.dataset.hasNewer === 'true') {
+            const component = getChatComponent();
+            if (component) component.call('jumpToLatest');
+        } else {
+            scrollToBottom(smooth);
+        }
         // Hide button immediately
         const btn = document.getElementById('scrollToBottomBtn');
         const badge = document.getElementById('scrollToBottomBadge');
@@ -105,7 +128,18 @@
             requestAnimationFrame(() => {
                 ticking = false;
                 const distFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
-                if (distFromBottom > 120) {
+                const hasNewer = container.dataset.hasNewer === 'true';
+
+                // After a jump to an old message: load the next ones on reaching the bottom
+                if (hasNewer && distFromBottom < 200 && !container._loadingNewer) {
+                    const component = getChatComponent();
+                    if (component) {
+                        container._loadingNewer = true;
+                        component.call('loadNewerMessages').finally(() => { container._loadingNewer = false; });
+                    }
+                }
+
+                if (distFromBottom > 120 || hasNewer) {
                     btn.style.display = 'flex';
                 } else {
                     btn.style.display = 'none';
@@ -1393,6 +1427,11 @@
                 })
                 .listen('.reaction.updated', (event) => {
                     updateReactionsInDOM(event.messageId, event.reactions);
+                })
+                .listen('.message.pinned', () => {
+                    // The other person pinned or unpinned: redraw the banner
+                    const component = getChatComponent();
+                    if (component) component.call('refreshPin');
                 })
                 .listen('.user.typing', (event) => {
                     clearTimeout(_remoteTypingTimer);
@@ -2791,8 +2830,14 @@
             window._closeAllMsgMenus();
             mepClose();
             if (menu && !isOpen) {
+                menu.classList.remove('msg-more-menu--up');
                 menu.classList.add('is-open');
                 moreBtn.setAttribute('aria-expanded', 'true');
+                // Near the bottom of the chat, open upwards so no option is cut off
+                const area = menu.closest('.messages-area');
+                if (area && menu.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom) {
+                    menu.classList.add('msg-more-menu--up');
+                }
             }
             return;
         }

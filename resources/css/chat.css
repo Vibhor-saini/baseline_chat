@@ -4455,6 +4455,7 @@ body.sidebar-resizing * {
 }
 
 .msg-more-menu.is-open { display: block; }
+.msg-more-menu.msg-more-menu--up { top: auto; bottom: calc(100% + 6px); }
 
 .msg-more-item {
     display: flex;
@@ -7574,3 +7575,62 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
 @media (max-width: 900px) {
     #convHoverPreview { display: none !important; }
 }
+
+/* ── Pinned message banner (under the chat header) ───────────────── */
+.pinned-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px 6px 16px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    animation: slideDownIn .15s ease;
+}
+.pinned-bar-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+}
+.pinned-bar-main:hover { background: var(--bg-hover); }
+.pinned-bar-icon { color: var(--accent-bright); display: flex; flex-shrink: 0; }
+.pinned-bar-text { min-width: 0; display: flex; flex-direction: column; }
+.pinned-bar-label {
+    font-size: .7rem;
+    font-weight: 700;
+    color: var(--accent-bright);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pinned-bar-body {
+    font-size: .8rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pinned-bar-close {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.pinned-bar-close:hover { background: var(--bg-hover); color: var(--text-primary); }
