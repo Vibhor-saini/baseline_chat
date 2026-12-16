@@ -1,5 +1,6 @@
 import './bootstrap';
 import './chat';
+import './notifications';
 
 // Suppress the browser's "Changes you made may not be saved" dialog.
 // In this chat app all state is server-persisted — there is no local-only
