@@ -53,3 +53,13 @@ Broadcast::channel('chat.{conversationId}', function ($user, $conversationId) {
         })
         ->exists();
 });
+/*
+|--------------------------------------------------------------------------
+| ANNOUNCEMENTS CHANNEL
+| Every active user hears when an admin posts or removes an announcement.
+|--------------------------------------------------------------------------
+*/
+
+Broadcast::channel('announcements', function ($user) {
+    return ! $user->isSuspended();
+});

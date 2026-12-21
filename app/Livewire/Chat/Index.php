@@ -24,6 +24,8 @@ use App\Events\ConversationUpdated;
 use App\Events\PendingRequestUpdated;
 use App\Events\UserTyping;
 use App\Events\MessagePinned;
+use App\Events\AnnouncementsChanged;
+use App\Models\Announcement;
 
 class Index extends Component
 {
@@ -61,6 +63,12 @@ class Index extends Component
     public array $favorites       = [];
     public array $favoriteConvIds = [];  // plain int[] — survives Livewire dehydration
     public array $mutedConvIds    = [];  // chats this user has muted (plain int[])
+    /**
+     * Unread count per chat (conversation id => count). Kept apart from the
+     * conversation models because a "withCount" value is lost when Livewire
+     * rebuilds the models on the next request, which hid every badge.
+     */
+    public array $unreadCounts    = [];
 
     /** How long "Mute" lasts; "always" is stored as a far-future date. */
     private const MUTE_OPTIONS = ['8h' => '+8 hours', '1w' => '+1 week', 'always' => '9999-12-31 00:00:00'];
@@ -157,7 +165,11 @@ class Index extends Component
     public string $search       = '';
     public bool   $showRequests = false;
 
-    /** 'empty' | 'chat' | 'request-preview' | 'sent-requests' */
+    /** Announcements: unread count for the sidebar, and the admin's draft. */
+    public int $unreadAnnouncements = 0;
+    public string $announcementBody = '';
+
+    /** 'empty' | 'chat' | 'request-preview' | 'sent-requests' | 'announcements' | 'starred' */
     public string $activeScreen = 'empty';
 
     /*
@@ -184,6 +196,12 @@ class Index extends Component
         $this->loadConversations();
         $this->loadPendingRequests();
         $this->loadSentRequests();
+        $this->loadUnreadAnnouncements();
+
+        // Opened from an announcement notification
+        if (request()->boolean('announcements')) {
+            $this->openAnnouncements();
+        }
 
         // Auto-open conversation if conversation ID is in URL (for popup windows)
         if (request()->has('conversation')) {
@@ -258,6 +276,11 @@ class Index extends Component
             ->latest('last_message_at')
             ->get()
             ->all();          // <── plain array, never Collection
+
+        $this->unreadCounts = [];
+        foreach ($allConversations as $conv) {
+            $this->unreadCounts[$conv->id] = (int) $conv->unread_count;
+        }
 
         // Load favorite IDs and sort_order for this user — both as plain scalar arrays
         // so they survive Livewire dehydration/rehydration without being wiped by find().
@@ -2360,6 +2383,160 @@ class Index extends Component
     public function closeChatView(): void
     {
         $this->activeScreen = 'empty';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ANNOUNCEMENTS — admins post to everyone; everyone reads
+    |--------------------------------------------------------------------------
+    */
+
+    private function loadUnreadAnnouncements(): void
+    {
+        $this->unreadAnnouncements = Announcement::unreadBy(auth()->user())->count();
+    }
+
+    /** Everything up to the newest announcement counts as read. */
+    private function markAnnouncementsRead(): void
+    {
+        $newest = Announcement::max('id');
+        if ($newest) {
+            auth()->user()->forceFill(['last_read_announcement_id' => $newest])->saveQuietly();
+        }
+        $this->unreadAnnouncements = 0;
+    }
+
+    #[Computed]
+    public function announcements(): array
+    {
+        return Announcement::with('author')->latest('id')->take(100)->get()->all();
+    }
+
+    public function openAnnouncements(): void
+    {
+        $this->selectedConversation = null;
+        $this->selectedRequest      = null;
+        $this->activeScreen         = 'announcements';
+        $this->markAnnouncementsRead();
+    }
+
+    /** Called from JS when an announcement is posted or removed. */
+    public function refreshAnnouncements(): void
+    {
+        unset($this->announcements);
+
+        if ($this->activeScreen === 'announcements') {
+            $this->markAnnouncementsRead();
+        } else {
+            $this->loadUnreadAnnouncements();
+        }
+    }
+
+    public function postAnnouncement(): void
+    {
+        if (! auth()->user()->is_admin) return;
+
+        $this->validate(
+            ['announcementBody' => 'required|string|max:2000'],
+            ['announcementBody.required' => 'Write something to announce.',
+             'announcementBody.max'      => 'Keep it under 2000 characters.']
+        );
+
+        $announcement = Announcement::create([
+            'user_id' => auth()->id(),
+            'body'    => trim($this->announcementBody),
+        ]);
+
+        $this->announcementBody = '';
+        unset($this->announcements);
+        $this->markAnnouncementsRead();
+
+        broadcast(new AnnouncementsChanged('posted', $announcement))->toOthers();
+    }
+
+    public function deleteAnnouncement(int $announcementId): void
+    {
+        if (! auth()->user()->is_admin) return;
+
+        $announcement = Announcement::find($announcementId);
+        if (! $announcement) return;
+
+        $announcement->delete();
+        unset($this->announcements);
+
+        broadcast(new AnnouncementsChanged('removed', $announcement))->toOthers();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | STARRED MESSAGES — private bookmarks, one list across all chats
+    |--------------------------------------------------------------------------
+    */
+
+    /** Star or unstar a message in one of this user's chats. */
+    public function toggleStar(int $messageId): void
+    {
+        $authId  = auth()->id();
+        $message = Message::find($messageId); // deleted messages cannot be starred
+        if (! $message || ! $this->isParticipant($message->conversation_id)) return;
+        if ($message->id <= $this->clearedUpTo($message->conversation_id)) return;
+
+        $existing = DB::table('starred_messages')
+            ->where('user_id', $authId)->where('message_id', $messageId);
+
+        if ($existing->exists()) {
+            $existing->delete();
+        } else {
+            DB::table('starred_messages')->insert([
+                'user_id' => $authId, 'message_id' => $messageId,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        unset($this->starredInChat, $this->starredMessages);
+    }
+
+    /** Ids of the messages this user starred in the open chat. */
+    #[Computed]
+    public function starredInChat(): array
+    {
+        if (! $this->selectedConversationId) return [];
+
+        return DB::table('starred_messages')
+            ->join('messages', 'messages.id', '=', 'starred_messages.message_id')
+            ->where('starred_messages.user_id', auth()->id())
+            ->where('messages.conversation_id', $this->selectedConversationId)
+            ->pluck('messages.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** Everything this user starred, newest star first. */
+    #[Computed]
+    public function starredMessages(): array
+    {
+        $authId = auth()->id();
+
+        return Message::query()
+            ->join('starred_messages', 'starred_messages.message_id', '=', 'messages.id')
+            ->where('starred_messages.user_id', $authId)
+            ->whereHas('conversation', fn ($q) => $q->where(fn ($q) => $q
+                ->where('user_one_id', $authId)->orWhere('user_two_id', $authId)))
+            ->notClearedBy($authId)                 // hidden after "Delete chat"
+            ->with(['sender:id,name', 'conversation.userOne:id,name', 'conversation.userTwo:id,name'])
+            ->orderByDesc('starred_messages.created_at')
+            ->select('messages.*', 'starred_messages.created_at as starred_at')
+            ->take(200)
+            ->get()
+            ->all();
+    }
+
+    public function openStarred(): void
+    {
+        unset($this->starredMessages);
+        $this->selectedConversation = null;
+        $this->selectedRequest      = null;
+        $this->activeScreen         = 'starred';
     }
 
     public function openSentRequests(): void

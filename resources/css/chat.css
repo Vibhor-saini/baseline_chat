@@ -7729,3 +7729,148 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
 .conv-mute-toggle[aria-expanded="true"] .conv-mute-chevron { transform: rotate(180deg); }
 .conv-mute-options { padding: 0 0 2px 28px; }
 .conv-menu-item.conv-mute-option { padding: 7px 12px; font-size: .8rem; color: var(--text-secondary); }
+
+/* ── Announcements ──────────────────────────────────────────────────────── */
+.announce-banner { padding: 8px 10px 2px; flex-shrink: 0; }
+.announce-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    background: rgba(255,181,71,.07);
+    border: 1px solid rgba(255,181,71,.25);
+    border-radius: 10px;
+    cursor: pointer;
+    color: #ffc773;
+    font-size: .8rem;
+    font-weight: 600;
+    transition: background .15s, border-color .15s;
+}
+.announce-btn:hover { background: rgba(255,181,71,.13); }
+.announce-btn-active { background: rgba(255,181,71,.16); border-color: rgba(255,181,71,.5); }
+.announce-btn-left { display: flex; align-items: center; gap: 8px; }
+.announce-badge {
+    min-width: 20px; height: 20px; padding: 0 6px;
+    border-radius: 999px;
+    background: #ffb547; color: #241a05;
+    font-size: .66rem; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+
+.announce-page { flex: 1; overflow-y: auto; padding: 28px 28px 40px; }
+.announce-page-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.announce-page .pending-page-icon { color: #ffc773; background: rgba(255,181,71,.1); border-color: rgba(255,181,71,.3); }
+
+.announce-compose {
+    background: var(--bg-float);
+    border: 1px solid var(--border-dim);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 22px;
+    max-width: 760px;
+}
+.announce-input {
+    width: 100%;
+    resize: vertical;
+    min-height: 74px;
+    background: rgba(255,255,255,.03);
+    border: 1px solid var(--border-dim);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: .86rem;
+    line-height: 1.5;
+}
+.announce-input:focus { outline: none; border-color: var(--border-accent); }
+.announce-input--error { border-color: var(--danger); }
+.announce-error { color: var(--danger); font-size: .75rem; margin: 6px 2px 0; }
+.announce-compose-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.announce-hint { font-size: .72rem; color: var(--text-muted); }
+.announce-post-btn {
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 9px;
+    padding: 8px 16px;
+    background: linear-gradient(135deg, var(--accent), #5e3de8);
+    color: #fff;
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.announce-post-btn:disabled { opacity: .6; cursor: wait; }
+
+.announce-list { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.announce-card {
+    background: var(--bg-float);
+    border: 1px solid var(--border-dim);
+    border-left: 3px solid #ffb547;
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+.announce-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.announce-author { font-weight: 700; font-size: .82rem; color: var(--text-primary); }
+.announce-time { font-size: .72rem; color: var(--text-muted); }
+.announce-delete {
+    margin-left: auto;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    padding: 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+}
+.announce-delete:hover { color: var(--danger); background: var(--danger-dim); }
+.announce-body {
+    margin: 0;
+    font-size: .88rem;
+    line-height: 1.55;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+    .announce-page { padding: 16px 14px 32px; }
+    .announce-compose-row { flex-direction: column; align-items: stretch; }
+    .announce-post-btn { width: 100%; padding: 10px; }
+}
+
+/* ── Starred messages ───────────────────────────────────────────────────── */
+.side-shortcuts { display: flex; gap: 6px; }
+.side-shortcuts .announce-btn { flex: 1; min-width: 0; }
+.side-shortcuts .announce-btn-left span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.starred-btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border-dim);
+    border-radius: 10px;
+    color: var(--text-secondary);
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+}
+.starred-btn svg { color: #ffd166; }
+.starred-btn:hover { background: rgba(255,255,255,.08); color: var(--text-primary); }
+.starred-btn-active { background: rgba(255,209,102,.12); border-color: rgba(255,209,102,.45); color: var(--text-primary); }
+
+.starred-page .starred-page-icon { color: #ffd166; background: rgba(255,209,102,.1); border-color: rgba(255,209,102,.3); }
+.starred-card { border-left-color: #ffd166; cursor: pointer; transition: background .15s, border-color .15s; }
+.starred-card:hover { background: var(--bg-hover); }
+.starred-card:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
+.starred-chat { font-size: .72rem; color: var(--text-muted); }
+.announce-delete.starred-unstar { color: #ffd166; }
+.announce-delete.starred-unstar:hover { color: var(--text-muted); background: rgba(255,255,255,.06); }
+
+/* small star next to the time on a starred message */
+.msg-star { color: #ffd166; font-size: .7rem; line-height: 1; margin-right: 3px; }
+
+@media (max-width: 768px) {
+    .starred-chat { display: none; }
+}

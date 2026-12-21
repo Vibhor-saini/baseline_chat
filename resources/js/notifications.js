@@ -149,6 +149,50 @@
         if (away && setting(KEY_DESKTOP)) showDesktop(message);
     };
 
+    /**
+     * Called by chat.js when an admin posts an announcement.
+     * @param {object} a  { id, authorId, author, preview }
+     */
+    window._bcNotifyAnnouncement = function (a) {
+        if (!a || String(a.authorId) === myId()) return;
+        if (isDoNotDisturb()) return;
+
+        const away = userIsAway();
+        const reading = !away && document.querySelector('.announce-btn-active');
+        if (reading) return; // the announcements screen is open in front of them
+
+        if (away) { unseen++; showCount(); }
+        try {
+            const last = parseInt(localStorage.getItem('bc_notify_last_ann') || '0', 10);
+            if (a.id <= last) return;
+            localStorage.setItem('bc_notify_last_ann', String(a.id));
+        } catch (e) { /* no storage: just notify */ }
+
+        if (setting(KEY_SOUND)) playSound();
+        if (away && setting(KEY_DESKTOP) && supported && Notification.permission === 'granted') {
+            try {
+                const n = new Notification('📢 Announcement from ' + (a.author || 'Admin'), {
+                    body: a.preview || '',
+                    icon: document.body.dataset.notifyIcon || undefined,
+                    tag:  'announcement',
+                    renotify: true,
+                });
+                n.onclick = () => {
+                    window.focus();
+                    const component = window._getChatComponent && window._getChatComponent();
+                    if (component && document.body.classList.contains('is-chat-page')) {
+                        component.call('openAnnouncements');
+                        window._setConversationOpen?.(true);
+                    } else {
+                        window.location.href = (document.body.dataset.chatUrl || '/chat') + '?announcements=1';
+                    }
+                    n.close();
+                };
+                setTimeout(() => n.close(), 8000);
+            } catch (e) { /* notifications not allowed here */ }
+        }
+    };
+
     /* ── Settings in the profile panel ───────────────────────────────── */
     function permissionNote() {
         if (!supported) return 'This browser does not support notifications.';
