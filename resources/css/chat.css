@@ -7930,3 +7930,10 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
 }
 .pp-blocked-unblock:hover { color: var(--text-primary); border-color: var(--border-accent); }
 .pp-blocked-empty { font-size: .8rem; color: var(--text-muted); }
+
+/* ── A file dragged over the open chat ─────────────────────────────────── */
+#teamsMain.dd-chat-target {
+    outline: 2px dashed var(--border-accent, #7c5cfc);
+    outline-offset: -6px;
+}
+#teamsMain.dd-chat-target .messages-container { opacity: .7; }
