@@ -60,6 +60,10 @@ class Index extends Component
     public array $conversations   = [];
     public array $favorites       = [];
     public array $favoriteConvIds = [];  // plain int[] — survives Livewire dehydration
+    public array $mutedConvIds    = [];  // chats this user has muted (plain int[])
+
+    /** How long "Mute" lasts; "always" is stored as a far-future date. */
+    private const MUTE_OPTIONS = ['8h' => '+8 hours', '1w' => '+1 week', 'always' => '9999-12-31 00:00:00'];
     
     // Section toggle states
     public bool $showFavorites = true;
@@ -259,7 +263,15 @@ class Index extends Component
         // so they survive Livewire dehydration/rehydration without being wiped by find().
         $pivotRows = DB::table('conversation_user')
             ->where('user_id', $userId)
-            ->get(['conversation_id', 'is_favorite', 'sort_order']);
+            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until']);
+
+        $now = now();
+        $this->mutedConvIds = $pivotRows
+            ->filter(fn ($row) => $row->muted_until && $now->lt($row->muted_until))
+            ->pluck('conversation_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
 
         $this->favoriteConvIds = $pivotRows
             ->where('is_favorite', true)
@@ -826,6 +838,40 @@ class Index extends Component
         $this->loadConversations();
 
         // Close the menu
+        $this->dispatch('close-conv-menu', conversationId: $conversationId);
+    }
+
+    /**
+     * Mute a chat for this user: no sound or notification for its messages.
+     * Unread counts still show, the same as before.
+     */
+    public function muteConversation(int $conversationId, string $for): void
+    {
+        $authId = auth()->id();
+        if (! isset(self::MUTE_OPTIONS[$for])) return;
+
+        $isParticipant = Conversation::whereKey($conversationId)
+            ->where(fn ($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->exists();
+        if (! $isParticipant) return;
+
+        DB::table('conversation_user')->updateOrInsert(
+            ['conversation_id' => $conversationId, 'user_id' => $authId],
+            ['muted_until' => \Illuminate\Support\Carbon::parse(self::MUTE_OPTIONS[$for]), 'updated_at' => now()]
+        );
+
+        $this->loadConversations();
+        $this->dispatch('close-conv-menu', conversationId: $conversationId);
+    }
+
+    public function unmuteConversation(int $conversationId): void
+    {
+        DB::table('conversation_user')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', auth()->id())
+            ->update(['muted_until' => null, 'updated_at' => now()]);
+
+        $this->loadConversations();
         $this->dispatch('close-conv-menu', conversationId: $conversationId);
     }
 

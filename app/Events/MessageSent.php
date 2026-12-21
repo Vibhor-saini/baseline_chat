@@ -9,6 +9,7 @@ use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 
 class MessageSent implements ShouldBroadcastNow
 {
@@ -68,6 +69,14 @@ class MessageSent implements ShouldBroadcastNow
                 ? $conversation->user_two_id
                 : $conversation->user_one_id)
             : 0;
+
+        // Lets the recipient's browser skip the sound and notification for a
+        // chat they muted. Only the recipient hears about this message.
+        $this->message['recipient_muted'] = $this->recipientUserId > 0 && DB::table('conversation_user')
+            ->where('conversation_id', $message->conversation_id)
+            ->where('user_id', $this->recipientUserId)
+            ->where('muted_until', '>', now())
+            ->exists();
     }
 
     public function broadcastOn(): array

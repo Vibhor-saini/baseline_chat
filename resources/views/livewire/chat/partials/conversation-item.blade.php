@@ -19,6 +19,7 @@
   }
   $hoverSenderName = $latest ? ($latest->sender_id === auth()->id() ? 'You' : $latest->sender->name ?? '') : '';
   $hoverTime = $latest ? $latest->created_at->format('g:i A') : '';
+  $isMuted   = in_array($conversation->id, $mutedConvIds ?? [], true);
 @endphp
 <div wire:click="selectConversation({{ $conversation->id }})"
      class="conv-item {{ ($selectedConversation && $selectedConversation->id === $conversation->id) ? 'conv-active' : '' }}"
@@ -62,6 +63,11 @@
     <div class="conv-info-top">
       <span class="conv-name">{{ $other->name }}</span>
       <div class="conv-top-right">
+        @if($isMuted)
+        <span class="conv-muted-icon" title="Muted" aria-label="Muted">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        </span>
+        @endif
         <span class="conv-time">{{ $conversation->last_message_at?->diffForHumans(short:true) ?? '' }}</span>
         <button type="button" 
                 class="conv-menu-btn" 
@@ -119,7 +125,7 @@
         $showUnread   = !$isActive && $unread > 0;
       @endphp
       @if($showUnread)
-      <span class="unread-badge"
+      <span class="unread-badge {{ $isMuted ? 'unread-badge--muted' : '' }}"
             wire:key="badge-{{ $conversation->id }}"
             id="unread-{{ $conversation->id }}">
         {{ $unread > 99 ? '99+' : $unread }}
@@ -177,6 +183,36 @@
       </svg>
       <span>Mark as Unread</span>
     </button>
+
+    @if($isMuted)
+    <button type="button"
+            class="conv-menu-item"
+            wire:click="unmuteConversation({{ $conversation->id }})"
+            onclick="event.stopPropagation();"
+            title="Get sound and notifications for this chat again">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      </svg>
+      <span>Unmute</span>
+    </button>
+    @else
+    <button type="button"
+            class="conv-menu-item conv-mute-toggle"
+            onclick="event.stopPropagation(); this.nextElementSibling.hidden = !this.nextElementSibling.hidden; this.setAttribute('aria-expanded', String(!this.nextElementSibling.hidden));"
+            aria-expanded="false"
+            title="No sound or notifications for this chat">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+      <span>Mute</span>
+      <svg class="conv-mute-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="conv-mute-options" hidden>
+      <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, '8h')" onclick="event.stopPropagation();">For 8 hours</button>
+      <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, '1w')" onclick="event.stopPropagation();">For 1 week</button>
+      <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, 'always')" onclick="event.stopPropagation();">Always</button>
+    </div>
+    @endif
     <div class="conv-menu-divider"></div>
     <button type="button" 
             class="conv-menu-item conv-menu-item--danger"
