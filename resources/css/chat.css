@@ -7711,3 +7711,21 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
     /* stay above the mobile bottom nav */
     .bc-notify-prompt { right: 12px; bottom: calc(var(--mobile-nav-h, 64px) + 12px); }
 }
+
+/* ── Muted chats ────────────────────────────────────────────────────────── */
+.conv-muted-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-secondary);
+    opacity: .75;
+    margin-right: 4px;
+}
+.unread-badge.unread-badge--muted {
+    background: #5d5d6e;
+    color: rgba(255,255,255,.85);
+    box-shadow: none;
+}
+.conv-mute-chevron { margin-left: auto; transition: transform .15s; }
+.conv-mute-toggle[aria-expanded="true"] .conv-mute-chevron { transform: rotate(180deg); }
+.conv-mute-options { padding: 0 0 2px 28px; }
+.conv-menu-item.conv-mute-option { padding: 7px 12px; font-size: .8rem; color: var(--text-secondary); }

@@ -136,6 +136,7 @@
      */
     window._bcNotifyIncoming = function (message, isOpenChat) {
         if (!message || String(message.sender_id) === myId()) return;
+        if (message.recipient_muted) return; // the user muted this chat
         if (isDoNotDisturb()) return;
 
         const away = userIsAway();
