@@ -4343,7 +4343,9 @@
         const name  = document.getElementById('ddGhostName');
         const hint  = document.getElementById('ddGhostHint');
         if (name) name.textContent = fileName || 'file';
-        if (hint) hint.textContent = 'Drop on a conversation to send';
+        if (hint) hint.textContent = document.getElementById('messageInput')
+            ? 'Drop here to attach, or on a conversation to send'
+            : 'Drop on a conversation to send';
         if (icon) {
             icon.style.color = isImage ? '#a78bfa' : '#7c5cfc';
             icon.innerHTML = isImage
@@ -4423,6 +4425,7 @@
     function clearAll() {
         if (_ddOverItem) unhighlightItem(_ddOverItem);
         document.querySelectorAll('.conv-item.dd-over').forEach(el => el.classList.remove('dd-over'));
+        document.getElementById('teamsMain')?.classList.remove('dd-chat-target');
         hideOverlay();
         document.body.classList.remove('dd-dragging-file');
         _isOsDrag   = false;
@@ -4473,11 +4476,19 @@
         const file = e.dataTransfer.files?.[0];
         if (!file) { clearAll(); return; }
         _ddFile = file;
+        const count = e.dataTransfer.files.length;
         // Check if dropped on a conv-item
         const item = e.target.closest('.conv-item[data-conv-id]');
+        const onOpenChat = !item && isOverOpenChat(e.target);
         clearAll();
         if (item) handleOsFileDrop(file, item);
+        else if (onOpenChat) window._attachFileToOpenChat(file, count);
     }, true);
+
+    /** True when the pointer is over the open chat and it has a message box. */
+    function isOverOpenChat(target) {
+        return !!(target?.closest?.('#teamsMain') && document.getElementById('messageInput'));
+    }
 
     async function handleOsFileDrop(file, convItem) {
         const convId = parseInt(convItem.dataset.convId, 10);
@@ -4561,12 +4572,23 @@
     document.addEventListener('dragover', (e) => {
         if (!_isOsDrag && !_isMsgDrag) return;
         const item = e.target.closest('.conv-item[data-conv-id]');
+        const main = document.getElementById('teamsMain');
         if (item) {
             e.preventDefault();
             e.dataTransfer.dropEffect = _isOsDrag ? 'copy' : 'copy';
+            main?.classList.remove('dd-chat-target');
             highlightItem(item);
+        } else if (_isOsDrag && isOverOpenChat(e.target)) {
+            // A file over the open chat: it will be attached there
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            if (_ddOverItem) unhighlightItem(_ddOverItem);
+            main?.classList.add('dd-chat-target');
+            const hint = document.getElementById('ddGhostHint');
+            if (hint) hint.textContent = 'Drop to attach to this chat';
         } else {
             if (_ddOverItem) unhighlightItem(_ddOverItem);
+            main?.classList.remove('dd-chat-target');
             updateOverlayTarget('');
         }
     });
@@ -4759,3 +4781,56 @@
         // Hide when Livewire re-renders the list
         document.addEventListener('livewire:updated', hidePopup);
     })();
+
+/* ══════════════════════════════════════════════════════
+   ATTACH TO THE OPEN CHAT — dropped on the chat, or pasted with Ctrl+V.
+   The file goes into the message box like one picked with 📎, so the
+   same checks apply and a caption can be added before sending.
+══════════════════════════════════════════════════════ */
+(function () {
+    'use strict';
+
+    function toast(message) {
+        // Reuse the drag & drop toast style through its error event
+        if (window.Livewire) Livewire.dispatch('drop-send-error', { message });
+    }
+
+    /** Screenshots arrive as "image.png": give them a name worth keeping. */
+    function named(file) {
+        if (!/^image\.(png|jpe?g|gif|webp)$/i.test(file.name || '')) return file;
+        const d   = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const ext = file.name.split('.').pop();
+        const nice = `Pasted image ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${ext}`;
+        try { return new File([file], nice, { type: file.type }); } catch (_) { return file; }
+    }
+
+    /** Puts the file into the open chat's message box. False when no chat can take it. */
+    window._attachFileToOpenChat = function (file, count = 1) {
+        const $wire = window._getChatComponent?.();
+        if (!file || !$wire || !document.getElementById('messageInput')) return false;
+
+        if (count > 1) toast('Only one file can be attached at a time. Added the first one.');
+
+        // A rejected file shows its reason above the message box, as with 📎
+        $wire.upload('attachment', named(file), () => {}, () => {});
+        document.getElementById('messageInput')?.focus();
+        return true;
+    };
+
+    document.addEventListener('paste', (e) => {
+        const files = Array.from(e.clipboardData?.files || []);
+        if (!files.length || !document.getElementById('messageInput')) return;
+
+        // Pasting into some other box (search, editing a message) stays as it is
+        const field = e.target.closest?.('input, textarea, [contenteditable="true"]');
+        if (field && field.id !== 'messageInput') return;
+
+        // Cells copied from Excel or Word carry a picture of the text as well:
+        // when there is text, paste the text.
+        if ((e.clipboardData.getData('text/plain') || '').trim()) return;
+
+        e.preventDefault();
+        window._attachFileToOpenChat(files[0], files.length);
+    });
+})();
