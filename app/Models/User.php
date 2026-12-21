@@ -88,6 +88,22 @@ class User extends Authenticatable
     |--------------------------------------------------------------------------
     */
 
+    /** People this user has blocked. */
+    public function blockedUsers()
+    {
+        return $this->belongsToMany(User::class, 'user_blocks', 'blocker_id', 'blocked_id')->withTimestamps();
+    }
+
+    /** True when either of the two has blocked the other. */
+    public static function blockedBetween(int $a, int $b): bool
+    {
+        return \Illuminate\Support\Facades\DB::table('user_blocks')
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('blocker_id', $a)->where('blocked_id', $b))
+                ->orWhere(fn ($q) => $q->where('blocker_id', $b)->where('blocked_id', $a)))
+            ->exists();
+    }
+
     public function isSuspended(): bool
     {
         return $this->account_status === 'suspended';

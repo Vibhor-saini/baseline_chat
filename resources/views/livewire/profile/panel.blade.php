@@ -145,6 +145,26 @@
         </div>
     </div>
 
+    {{-- ── Blocked people ── --}}
+    <div class="pp-section">
+        <div class="pp-section-label">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+            Blocked
+        </div>
+        @if(count($this->blockedPeople))
+        <div class="pp-blocked-list">
+            @foreach($this->blockedPeople as $person)
+            <div class="pp-blocked-row" wire:key="blocked-{{ $person['id'] }}">
+                <span>{{ $person['name'] }}</span>
+                <button type="button" class="pp-blocked-unblock" wire:click="unblock({{ $person['id'] }})">Unblock</button>
+            </div>
+            @endforeach
+        </div>
+        @else
+        <p class="pp-blocked-empty">You haven't blocked anyone.</p>
+        @endif
+    </div>
+
     {{-- ── Notifications (kept in this browser; filled in by notifications.js) ── --}}
     <div class="pp-section pp-section--notify" id="bcNotifySettings" wire:ignore>
         <div class="pp-section-label">

@@ -7,6 +7,7 @@ use Livewire\WithFileUploads;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -167,6 +168,9 @@ class Index extends Component
 
     /** Announcements: unread count for the sidebar, and the admin's draft. */
     public int $unreadAnnouncements = 0;
+
+    /** Ids of the people this user has blocked (for the Block / Unblock labels). */
+    public array $blockedUserIds = [];
     public string $announcementBody = '';
 
     /** 'empty' | 'chat' | 'request-preview' | 'sent-requests' | 'announcements' | 'starred' */
@@ -197,6 +201,7 @@ class Index extends Component
         $this->loadPendingRequests();
         $this->loadSentRequests();
         $this->loadUnreadAnnouncements();
+        $this->loadBlockedUserIds();
 
         // Opened from an announcement notification
         if (request()->boolean('announcements')) {
@@ -374,6 +379,7 @@ class Index extends Component
         $this->pendingRequests = Conversation::query()
             ->where('status', 'pending')
             ->where('user_two_id', auth()->id())
+            ->whereNotIn('user_one_id', $this->blockedUserIds ?: [0])   // hidden while blocked
             ->with(['userOne'])
             ->latest()
             ->get()
@@ -406,6 +412,7 @@ class Index extends Component
 
     public function refreshConversationData(): void
     {
+        unset($this->blockState);           // the other person may have blocked / unblocked
         $this->loadConversations();
         $this->loadPendingRequests();
         $this->loadSentRequests();
@@ -540,6 +547,13 @@ class Index extends Component
             // No new requests to suspended accounts
             if (! User::whereKey($userId)->canSignIn()->exists()) {
                 $this->clearSearch();
+                return;
+            }
+
+            // No new requests between people where one blocked the other
+            if (User::blockedBetween($authId, $userId)) {
+                $this->clearSearch();
+                $this->dispatch('drop-send-error', message: "You can't start a chat with this person.");
                 return;
             }
 
@@ -1201,6 +1215,7 @@ class Index extends Component
         // Authorization: only the recipient (user_two_id) can accept
         $conversation = Conversation::findOrFail($conversationId);
         abort_unless($conversation->user_two_id === auth()->id(), 403);
+        if ($this->isBlockedConversation($conversation)) return;
 
         // Set last_message_at so this conversation sorts to the top of the
         // sidebar (loadConversations orders by latest('last_message_at')).
@@ -1277,6 +1292,7 @@ class Index extends Component
     {
         if (! $this->selectedConversation) return;
         if ($this->selectedConversation->status !== 'accepted') return;
+        if ($this->isBlockedConversation($this->selectedConversation)) return;
         if (trim($this->body) === '' && ! $this->attachment) return;
 
         $this->resetErrorBag('attachment');
@@ -1368,6 +1384,11 @@ class Index extends Component
 
         if (! $conversation) {
             $this->dispatch('drop-send-error', message: 'Conversation not found.');
+            return false;
+        }
+
+        if ($this->isBlockedConversation($conversation)) {
+            $this->dispatch('drop-send-error', message: "You can't send messages to this chat.");
             return false;
         }
 
@@ -1609,6 +1630,11 @@ class Index extends Component
             ->where('type', 'text')
             ->whereNull('deleted_at')
             ->firstOrFail();
+
+        if ($this->isBlockedConversation(Conversation::find($message->conversation_id))) {
+            $this->cancelEdit();
+            return;
+        }
 
         $newBody = trim($this->editBody);
         if ($newBody === '') return; // don't allow empty
@@ -1932,6 +1958,7 @@ class Index extends Component
     public function toggleReaction(int $messageId, string $emoji): void
     {
         if (! $this->selectedConversationId) return;
+        if ($this->isBlockedConversation($this->selectedConversation)) return;
 
         // C-6: Verify message belongs to the currently open conversation
         abort_unless(
@@ -2089,7 +2116,10 @@ class Index extends Component
               ->orWhereHas('userTwo', fn($sq) => $sq->where('id', '!=', $userId)->where('name', 'like', $term));
         });
 
-        $this->forwardTargets = $query->limit(10)->get()->map(function ($conv) {
+        $this->forwardTargets = $query->limit(30)->get()
+            ->reject(fn ($conv) => $this->isBlockedConversation($conv))
+            ->take(10)->values()
+            ->map(function ($conv) {
             $other = $conv->otherUser();
             return [
                 'id'            => $conv->id,
@@ -2122,6 +2152,11 @@ class Index extends Component
                 ->exists(),
             403
         );
+
+        if ($this->isBlockedConversation(Conversation::find($convId))) {
+            $this->dispatch('drop-send-error', message: "You can't send messages to this chat.");
+            return;
+        }
 
         // C-4: Verify target conversation belongs to the user and is accepted
         abort_unless(
@@ -2187,6 +2222,11 @@ class Index extends Component
 
         if (! $targetConv) {
             $this->dispatch('drop-send-error', message: 'Conversation not found.');
+            return;
+        }
+
+        if ($this->isBlockedConversation($targetConv)) {
+            $this->dispatch('drop-send-error', message: "You can't send messages to this chat.");
             return;
         }
 
@@ -2339,6 +2379,7 @@ class Index extends Component
     public function broadcastTyping(bool $isTyping): void
     {
         if (! $this->selectedConversation) return;
+        if ($this->isBlockedConversation($this->selectedConversation)) return;
 
         $recipientId = $this->selectedConversation->user_one_id === auth()->id()
             ? $this->selectedConversation->user_two_id
@@ -2537,6 +2578,100 @@ class Index extends Component
         $this->selectedConversation = null;
         $this->selectedRequest      = null;
         $this->activeScreen         = 'starred';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | BLOCKING — a block stops messages, reactions, typing and new requests
+    | both ways. The chat history stays; only the blocker can lift it.
+    |--------------------------------------------------------------------------
+    */
+
+    public function blockUser(int $userId): void
+    {
+        $authId = auth()->id();
+        if ($userId === $authId || ! User::whereKey($userId)->exists()) return;
+
+        DB::table('user_blocks')->insertOrIgnore([
+            'blocker_id' => $authId, 'blocked_id' => $userId,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->afterBlockChange($userId);
+    }
+
+    public function unblockUser(int $userId): void
+    {
+        DB::table('user_blocks')
+            ->where('blocker_id', auth()->id())->where('blocked_id', $userId)
+            ->delete();
+
+        $this->afterBlockChange($userId);
+    }
+
+    /** Unblocked from the profile panel. */
+    #[On('blocks-changed')]
+    public function blocksChanged(): void
+    {
+        $this->loadBlockedUserIds();
+        $this->loadPendingRequests();
+        unset($this->blockState);
+    }
+
+    /**
+     * 'by-me' when this user blocked the person in the open chat,
+     * 'by-them' when that person blocked this user, otherwise null.
+     */
+    #[Computed]
+    public function blockState(): ?string
+    {
+        if (! $this->selectedConversation) return null;
+
+        $authId  = auth()->id();
+        $otherId = $this->selectedConversation->user_one_id === $authId
+            ? $this->selectedConversation->user_two_id
+            : $this->selectedConversation->user_one_id;
+
+        $blockers = DB::table('user_blocks')
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('blocker_id', $authId)->where('blocked_id', $otherId))
+                ->orWhere(fn ($q) => $q->where('blocker_id', $otherId)->where('blocked_id', $authId)))
+            ->pluck('blocker_id')
+            ->map(fn ($id) => (int) $id);
+
+        if ($blockers->contains($authId))  return 'by-me';
+        if ($blockers->contains($otherId)) return 'by-them';
+        return null;
+    }
+
+    private function loadBlockedUserIds(): void
+    {
+        $this->blockedUserIds = DB::table('user_blocks')
+            ->where('blocker_id', auth()->id())
+            ->pluck('blocked_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    private function afterBlockChange(int $otherUserId): void
+    {
+        $this->loadBlockedUserIds();
+        $this->loadPendingRequests();
+        unset($this->blockState);
+
+        // Let the other person's open chat update (message box, typing)
+        $conversation = $this->findConversationBetween(auth()->id(), $otherUserId);
+        if ($conversation) $this->broadcastConversationUpdate($conversation, $otherUserId);
+
+        // Keep the profile panel's blocked list in step
+        $this->dispatch('blocked-list-changed');
+    }
+
+    /** True when either person in the conversation blocked the other. */
+    private function isBlockedConversation(?Conversation $conversation): bool
+    {
+        if (! $conversation) return false;
+        return User::blockedBetween($conversation->user_one_id, $conversation->user_two_id);
     }
 
     public function openSentRequests(): void
