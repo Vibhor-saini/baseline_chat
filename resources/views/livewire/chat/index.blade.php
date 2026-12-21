@@ -154,6 +154,26 @@
       <div class="sidebar-title-row"><h2 class="sidebar-title">Chat</h2></div>
     </div>
 
+    {{-- Announcements and starred messages --}}
+    <div class="announce-banner side-shortcuts">
+      <button type="button" wire:click="openAnnouncements"
+              class="announce-btn {{ $activeScreen === 'announcements' ? 'announce-btn-active' : '' }}">
+        <span class="announce-btn-left">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <span>Announcements</span>
+        </span>
+        @if($unreadAnnouncements > 0)
+          <span class="announce-badge" aria-label="{{ $unreadAnnouncements }} new">{{ $unreadAnnouncements > 99 ? '99+' : $unreadAnnouncements }}</span>
+        @endif
+      </button>
+      <button type="button" wire:click="openStarred"
+              class="starred-btn {{ $activeScreen === 'starred' ? 'starred-btn-active' : '' }}"
+              title="Messages you starred">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Starred</span>
+      </button>
+    </div>
+
     {{-- Sent Requests --}}
     @if($sentRequests && count($sentRequests) > 0)
     <div class="sent-requests-banner">
@@ -265,7 +285,7 @@
             @php
               $other        = $conversation->otherUser();
               $latest       = $conversation->latestMessage;
-              $unread       = $conversation->unread_count ?? 0;
+              $unread       = $unreadCounts[$conversation->id] ?? 0;
               $isMineLatest = $latest && $latest->sender_id === auth()->id();
             @endphp
             @include('livewire.chat.partials.conversation-item', ['conversation' => $conversation, 'other' => $other, 'latest' => $latest, 'unread' => $unread, 'isMineLatest' => $isMineLatest])
@@ -297,7 +317,7 @@
           @php
             $other        = $conversation->otherUser();
             $latest       = $conversation->latestMessage;
-            $unread       = $conversation->unread_count ?? 0;
+            $unread       = $unreadCounts[$conversation->id] ?? 0;
             $isMineLatest = $latest && $latest->sender_id === auth()->id();
           @endphp
           @include('livewire.chat.partials.conversation-item', ['conversation' => $conversation, 'other' => $other, 'latest' => $latest, 'unread' => $unread, 'isMineLatest' => $isMineLatest])
@@ -522,6 +542,7 @@
           $prevMsgTime   = null;
           $groupGapSecs  = 120; // new sender group if > 2 min gap
         @endphp
+        @php $starredSet = array_flip($this->starredInChat); @endphp
         @forelse($messages as $message)
           @php
             $isMine      = $message->sender_id === auth()->id();
@@ -829,6 +850,9 @@
                   @else
                     <span class="msg-edited-label" id="msg-edited-{{ $message->id }}" style="display:none">edited</span>
                   @endif
+                  @if(isset($starredSet[$message->id]))
+                    <span class="msg-star" title="Starred" aria-label="Starred">★</span>
+                  @endif
                   <span class="msg-time"
                         data-timestamp="{{ $message->created_at->toISOString() }}"
                         title="{{ $message->created_at->format('M j, Y  g:i A') }}">{{ $message->created_at->format('g:i A') }}</span>
@@ -958,6 +982,13 @@
                             onclick="window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
                       {{ $isPinned ? 'Unpin' : 'Pin' }}
+                    </button>
+                    @php $isStarred = isset($starredSet[$message->id]); @endphp
+                    <button type="button" class="msg-more-item" role="menuitem"
+                            wire:click="toggleStar({{ $message->id }})"
+                            onclick="window._closeAllMsgMenus()">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                      {{ $isStarred ? 'Unstar' : 'Star' }}
                     </button>
                     @endif
                     @if($isMine)
@@ -1414,6 +1445,113 @@
       </div>
 
     {{-- â•â• EMPTY STATE â•â• --}}
+    {{-- == ANNOUNCEMENTS == --}}
+    @elseif($activeScreen === 'announcements')
+      <div class="announce-page">
+        <div class="announce-page-header">
+          <button class="mobile-back-btn" id="mobileBackBtn" title="Back" aria-label="Back to conversations">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+          </button>
+          <div class="pending-page-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></div>
+          <div>
+            <h2 class="pending-page-title">Announcements</h2>
+            <p class="pending-page-subtitle">{{ auth()->user()->is_admin ? 'What you post here reaches every user' : 'News for everyone from the admins' }}</p>
+          </div>
+        </div>
+
+        @if(auth()->user()->is_admin)
+        <form class="announce-compose" wire:submit="postAnnouncement">
+          <textarea wire:model="announcementBody"
+                    class="announce-input {{ $errors->has('announcementBody') ? 'announce-input--error' : '' }}"
+                    rows="3" maxlength="2000"
+                    placeholder="Write an announcement for everyone… e.g. The office is closed tomorrow."
+                    aria-label="New announcement"></textarea>
+          @error('announcementBody')<p class="announce-error" role="alert">{{ $message }}</p>@enderror
+          <div class="announce-compose-row">
+            <span class="announce-hint">Everyone gets it here, with a notification.</span>
+            <button type="submit" class="announce-post-btn" wire:loading.attr="disabled" wire:target="postAnnouncement">
+              <span wire:loading.remove wire:target="postAnnouncement">Post to everyone</span>
+              <span wire:loading wire:target="postAnnouncement">Posting…</span>
+            </button>
+          </div>
+        </form>
+        @endif
+
+        <div class="announce-list">
+          @forelse($this->announcements as $announcement)
+          <article class="announce-card" wire:key="announcement-{{ $announcement->id }}">
+            <header class="announce-card-head">
+              <span class="announce-author">{{ $announcement->author?->name ?? 'Admin' }}</span>
+              <time class="announce-time" datetime="{{ $announcement->created_at->toIso8601String() }}"
+                    title="{{ $announcement->created_at->format('j M Y, g:i A') }}">{{ $announcement->created_at->diffForHumans() }}</time>
+              @if(auth()->user()->is_admin)
+              <button type="button" class="announce-delete"
+                      wire:click="deleteAnnouncement({{ $announcement->id }})"
+                      wire:confirm="Remove this announcement for everyone?"
+                      title="Remove for everyone" aria-label="Remove announcement">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>
+              @endif
+            </header>
+            <p class="announce-body">{!! nl2br(e($announcement->body)) !!}</p>
+          </article>
+          @empty
+          <div class="pending-empty"><h3>No announcements yet</h3><p>{{ auth()->user()->is_admin ? 'Post the first one above.' : 'When an admin posts news, it will show up here.' }}</p></div>
+          @endforelse
+        </div>
+      </div>
+
+    {{-- == STARRED MESSAGES == --}}
+    @elseif($activeScreen === 'starred')
+      <div class="announce-page starred-page">
+        <div class="announce-page-header">
+          <button class="mobile-back-btn" id="mobileBackBtn" title="Back" aria-label="Back to conversations">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+          </button>
+          <div class="pending-page-icon starred-page-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
+          <div>
+            <h2 class="pending-page-title">Starred messages</h2>
+            <p class="pending-page-subtitle">Only you can see what you starred. Click one to open it in its chat.</p>
+          </div>
+        </div>
+
+        <div class="announce-list">
+          @forelse($this->starredMessages as $starred)
+          @php
+            $chatWith = $starred->conversation->user_one_id === auth()->id()
+                ? $starred->conversation->userTwo : $starred->conversation->userOne;
+            $fromMe   = $starred->sender_id === auth()->id();
+          @endphp
+          <article class="announce-card starred-card" wire:key="starred-{{ $starred->id }}"
+                   role="button" tabindex="0"
+                   onclick="window._openStarred({{ $starred->conversation_id }}, {{ $starred->id }})"
+                   onkeydown="if(event.key==='Enter'){window._openStarred({{ $starred->conversation_id }}, {{ $starred->id }})}"
+                   title="Open in chat">
+            <header class="announce-card-head">
+              <span class="announce-author">{{ $fromMe ? 'You' : ($starred->sender?->name ?? 'Unknown') }}</span>
+              <span class="starred-chat">in chat with {{ $chatWith?->name ?? 'Unknown' }}</span>
+              <time class="announce-time" datetime="{{ $starred->created_at->toIso8601String() }}"
+                    title="{{ $starred->created_at->format('j M Y, g:i A') }}">{{ $starred->created_at->format('j M, g:i A') }}</time>
+              <button type="button" class="announce-delete starred-unstar"
+                      wire:click.stop="toggleStar({{ $starred->id }})"
+                      onclick="event.stopPropagation()"
+                      title="Unstar" aria-label="Unstar message">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
+            </header>
+            <p class="announce-body">
+              @if($starred->type === 'image') 📷 Photo
+              @elseif($starred->type === 'file') 📎 {{ $starred->fileName() }}
+              @else {!! nl2br(e(\Illuminate\Support\Str::limit($starred->body, 400))) !!}
+              @endif
+            </p>
+          </article>
+          @empty
+          <div class="pending-empty"><h3>No starred messages</h3><p>Open a message's ⋯ menu and choose Star to keep it here.</p></div>
+          @endforelse
+        </div>
+      </div>
+
     @else
       <div class="empty-state" role="status">
         <div class="empty-state-icon"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>

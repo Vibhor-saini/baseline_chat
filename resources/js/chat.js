@@ -81,17 +81,50 @@
     /* ── Jump to a message (pinned banner) ────────────────────────────────
        Loads the messages around it first when it is too old to be on screen. */
     window._jumpToPinned = function (messageId) {
-        const show = () => {
+        // While jumping, don't auto-load newer messages: the chat may still be
+        // scrolled to the bottom, and loading more would pull it away again.
+        const container = document.getElementById('messages-container');
+        if (container) container._jumpUntil = Date.now() + 1500;
+
+        const show = (smooth = true) => {
             const el = document.getElementById(`msg-${messageId}`);
             if (!el) return false;
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            // Hold off loading newer messages until this scroll has settled
+            const box = document.getElementById('messages-container');
+            if (box) box._jumpUntil = Date.now() + 1500;
+            el.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'center' });
             el.classList.add('msg-highlight');
             setTimeout(() => el.classList.remove('msg-highlight'), 1500);
             return true;
         };
         if (show()) return;
         const component = getChatComponent();
-        if (component) component.call('loadMessageContext', messageId).then(() => setTimeout(show, 250));
+        if (!component) return;
+        // The page can take a moment to draw the loaded messages: keep looking
+        // for the message for up to 3 seconds instead of giving up at once.
+        component.call('loadMessageContext', messageId).then(() => {
+            let tries = 0;
+            const retry = () => {
+                // Right after the swap Livewire is still changing the list, which
+                // would cut a smooth scroll short: jump straight there, then check
+                // once more after the page settles.
+                if (show(false)) { setTimeout(() => show(false), 300); return; }
+                if (++tries > 20) return;
+                if (container) container._jumpUntil = Date.now() + 1500;
+                setTimeout(retry, 150);
+            };
+            retry();
+        });
+    };
+
+    /* ── Open a starred message in its chat ───────────────────────────────── */
+    window._openStarred = function (conversationId, messageId) {
+        const component = getChatComponent();
+        if (!component) return;
+        window._setConversationOpen?.(true);
+        component.call('selectConversation', conversationId)
+            // let "scroll to bottom" for the newly opened chat finish first
+            .then(() => setTimeout(() => window._jumpToPinned(messageId), 450));
     };
 
     /* ── Scroll-to-bottom button ─────────────────────────────────────────── */
@@ -131,7 +164,8 @@
                 const hasNewer = container.dataset.hasNewer === 'true';
 
                 // After a jump to an old message: load the next ones on reaching the bottom
-                if (hasNewer && distFromBottom < 200 && !container._loadingNewer) {
+                const jumping = (container._jumpUntil || 0) > Date.now();
+                if (hasNewer && distFromBottom < 200 && !container._loadingNewer && !jumping) {
                     const component = getChatComponent();
                     if (component) {
                         container._loadingNewer = true;
@@ -1590,6 +1624,14 @@
         }
 
 
+        // Announcements from admins reach every signed-in user
+        Echo.private('announcements')
+            .listen('.announcements.changed', (event) => {
+                const component = getChatComponent();
+                if (component) component.call('refreshAnnouncements');
+                if (event.action === 'posted') window._bcNotifyAnnouncement?.(event);
+            });
+
         Echo.private(`user.${userId}`)
             .listen('.conversation.updated', (event) => {
                 const component = getChatComponent();
@@ -1855,6 +1897,13 @@
         _conversationOpen = open;
         _applyConversationOpenClass();
     }
+    window._setConversationOpen = setConversationOpen;
+
+    // Opened straight on the announcements screen (?announcements=1): on a
+    // phone, show that screen instead of the chat list.
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.querySelector('.announce-page')) setConversationOpen(true);
+    });
 
     /**
      * Single source of truth for applying / removing the class.
@@ -1889,7 +1938,7 @@
     document.addEventListener('livewire:commit',       _guardMorphClass);
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle')) {
+        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn')) {
             setConversationOpen(true);
         }
         if (e.target.closest('#mobileBackBtn')) {
