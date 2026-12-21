@@ -20,6 +20,7 @@
   $hoverSenderName = $latest ? ($latest->sender_id === auth()->id() ? 'You' : $latest->sender->name ?? '') : '';
   $hoverTime = $latest ? $latest->created_at->format('g:i A') : '';
   $isMuted   = in_array($conversation->id, $mutedConvIds ?? [], true);
+  $isBlocked = in_array($other->id, $blockedUserIds ?? [], true);
 @endphp
 <div wire:click="selectConversation({{ $conversation->id }})"
      class="conv-item {{ ($selectedConversation && $selectedConversation->id === $conversation->id) ? 'conv-active' : '' }}"
@@ -214,6 +215,26 @@
     </div>
     @endif
     <div class="conv-menu-divider"></div>
+    @if($isBlocked)
+    <button type="button"
+            class="conv-menu-item"
+            wire:click="unblockUser({{ $other->id }})"
+            onclick="event.stopPropagation();"
+            title="Let {{ $other->name }} message you again">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+      <span>Unblock</span>
+    </button>
+    @else
+    <button type="button"
+            class="conv-menu-item conv-menu-item--danger"
+            wire:click="blockUser({{ $other->id }})"
+            wire:confirm="Block {{ $other->name }}? Neither of you will be able to send messages in this chat until you unblock."
+            onclick="event.stopPropagation();"
+            title="Stop messages from {{ $other->name }}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+      <span>Block</span>
+    </button>
+    @endif
     <button type="button" 
             class="conv-menu-item conv-menu-item--danger"
             onclick="event.stopPropagation(); window._confirmDeleteConversation({{ $conversation->id }}, @js($other->name))"

@@ -7,6 +7,7 @@ use App\Events\UserProfileUpdated;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -360,6 +361,47 @@ class Panel extends Component
         $this->confirmPasswordField = '';
         $this->showPasswordSection  = false;
         $this->passwordSuccess      = 'Password changed successfully!';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | BLOCKED PEOPLE
+    |--------------------------------------------------------------------------
+    */
+
+    /** People this user blocked, newest first: [['id' => …, 'name' => …], …] */
+    #[Computed]
+    public function blockedPeople(): array
+    {
+        return auth()->user()->blockedUsers()
+            ->orderByDesc('user_blocks.created_at')
+            ->get(['users.id', 'users.name'])
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])
+            ->all();
+    }
+
+    public function unblock(int $userId): void
+    {
+        DB::table('user_blocks')
+            ->where('blocker_id', auth()->id())->where('blocked_id', $userId)
+            ->delete();
+
+        unset($this->blockedPeople);
+
+        // Let the chat screen and the other person's open chat catch up
+        $this->dispatch('blocks-changed');
+        $conversation = \App\Models\Conversation::query()
+            ->where(fn ($q) => $q->where('user_one_id', auth()->id())->where('user_two_id', $userId))
+            ->orWhere(fn ($q) => $q->where('user_one_id', $userId)->where('user_two_id', auth()->id()))
+            ->first();
+        if ($conversation) broadcast(new \App\Events\ConversationUpdated($conversation, $userId));
+    }
+
+    /** Blocked or unblocked from the chat screen. */
+    #[On('blocked-list-changed')]
+    public function refreshBlocked(): void
+    {
+        unset($this->blockedPeople);
     }
 
     /*
