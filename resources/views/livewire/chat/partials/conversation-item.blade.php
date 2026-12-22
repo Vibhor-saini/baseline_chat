@@ -21,6 +21,7 @@
   $hoverTime = $latest ? $latest->created_at->format('g:i A') : '';
   $isMuted   = in_array($conversation->id, $mutedConvIds ?? [], true);
   $isBlocked = in_array($other->id, $blockedUserIds ?? [], true);
+  $isArchived = $isArchived ?? false;
 @endphp
 <div wire:click="selectConversation({{ $conversation->id }})"
      class="conv-item {{ ($selectedConversation && $selectedConversation->id === $conversation->id) ? 'conv-active' : '' }}"
@@ -33,7 +34,7 @@
      data-hover-msg="{{ $hoverPreviewText }}"
      data-hover-sender="{{ $hoverSenderName }}"
      data-hover-time="{{ $hoverTime }}"
-     draggable="true"
+     draggable="{{ $isArchived ? 'false' : 'true' }}"
      wire:key="conv-{{ $conversation->id }}">
   <div class="conv-avatar-wrap" wire:ignore>
       <button type="button"
@@ -149,7 +150,9 @@
       <span>Open in New Window</span>
     </button>
     
-    @if(in_array($conversation->id, $favoriteConvIds ?? [], true))
+    @if($isArchived)
+    {{-- An archived chat is not shown as a favourite, so no Favourite item here --}}
+    @elseif(in_array($conversation->id, $favoriteConvIds ?? [], true))
     <button type="button" 
             class="conv-menu-item"
             wire:click="toggleFavorite({{ $conversation->id }})"
@@ -213,6 +216,29 @@
       <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, '1w')" onclick="event.stopPropagation();">For 1 week</button>
       <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, 'always')" onclick="event.stopPropagation();">Always</button>
     </div>
+    @endif
+    @if($isArchived)
+    <button type="button"
+            class="conv-menu-item"
+            wire:click="unarchiveConversation({{ $conversation->id }})"
+            onclick="event.stopPropagation();"
+            title="Move this chat back to the main list">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><polyline points="9 15 12 12 15 15"/><line x1="12" y1="12" x2="12" y2="18"/>
+      </svg>
+      <span>Unarchive</span>
+    </button>
+    @else
+    <button type="button"
+            class="conv-menu-item"
+            wire:click="archiveConversation({{ $conversation->id }})"
+            onclick="event.stopPropagation();"
+            title="Hide this chat from the main list; nothing is deleted">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>
+      </svg>
+      <span>Archive</span>
+    </button>
     @endif
     <div class="conv-menu-divider"></div>
     @if($isBlocked)

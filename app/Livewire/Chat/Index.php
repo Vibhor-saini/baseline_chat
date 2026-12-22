@@ -64,6 +64,8 @@ class Index extends Component
     public array $favorites       = [];
     public array $favoriteConvIds = [];  // plain int[] — survives Livewire dehydration
     public array $mutedConvIds    = [];  // chats this user has muted (plain int[])
+    public array $archived        = [];  // chats this user moved into "Archived"
+    public array $archivedConvIds = [];  // plain int[] of those chats
     /**
      * Unread count per chat (conversation id => count). Kept apart from the
      * conversation models because a "withCount" value is lost when Livewire
@@ -77,6 +79,7 @@ class Index extends Component
     // Section toggle states
     public bool $showFavorites = true;
     public bool $showChats = true;
+    public bool $showArchived = false;
     
     #[Locked]
     public array $messages        = [];
@@ -291,7 +294,7 @@ class Index extends Component
         // so they survive Livewire dehydration/rehydration without being wiped by find().
         $pivotRows = DB::table('conversation_user')
             ->where('user_id', $userId)
-            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until', 'draft']);
+            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until', 'draft', 'is_archived']);
 
         // Unsent drafts, kept in the database so they survive a page reload
         $this->draftBodies = $pivotRows
@@ -302,6 +305,13 @@ class Index extends Component
         $now = now();
         $this->mutedConvIds = $pivotRows
             ->filter(fn ($row) => $row->muted_until && $now->lt($row->muted_until))
+            ->pluck('conversation_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
+        $this->archivedConvIds = $pivotRows
+            ->filter(fn ($row) => (bool) $row->is_archived)
             ->pluck('conversation_id')
             ->map(fn ($id) => (int) $id)
             ->values()
@@ -322,10 +332,13 @@ class Index extends Component
         // Separate favorites and regular chats
         $favorites = [];
         $regular   = [];
+        $archived  = [];   // newest first, from the query order
 
         foreach ($allConversations as $conv) {
             $conv->_sort_order = $sortOrderMap[$conv->id] ?? null;
-            if (in_array($conv->id, $this->favoriteConvIds, true)) {
+            if (in_array($conv->id, $this->archivedConvIds, true)) {
+                $archived[] = $conv;
+            } elseif (in_array($conv->id, $this->favoriteConvIds, true)) {
                 $favorites[] = $conv;
             } else {
                 $regular[] = $conv;
@@ -351,6 +364,7 @@ class Index extends Component
 
         $this->favorites = $favorites;
         $this->conversations = $regular;
+        $this->archived = $archived;
 
         // Filter by unread if checkbox is checked
         if ($this->showUnreadOnly) {
@@ -360,11 +374,14 @@ class Index extends Component
             $this->conversations = array_values(array_filter($this->conversations, function ($conv) {
                 return isset($conv->unread_count) && $conv->unread_count > 0;
             }));
+            $this->archived = array_values(array_filter($this->archived, function ($conv) {
+                return isset($conv->unread_count) && $conv->unread_count > 0;
+            }));
         }
 
         // Post-process: Hide latestMessage if it's before the user's deletion point
         // Single bulk query instead of one query per conversation (fixes N+1)
-        $allConvIds   = array_column(array_merge($this->favorites, $this->conversations), 'id');
+        $allConvIds   = array_column(array_merge($this->favorites, $this->conversations, $this->archived), 'id');
         $deletionMap  = DB::table('conversation_user')
             ->where('user_id', $userId)
             ->whereIn('conversation_id', $allConvIds)
@@ -372,7 +389,7 @@ class Index extends Component
             ->pluck('last_seen_message_id', 'conversation_id')
             ->all();
 
-        foreach (array_merge($this->favorites, $this->conversations) as $conv) {
+        foreach (array_merge($this->favorites, $this->conversations, $this->archived) as $conv) {
             $lastSeenId = $deletionMap[$conv->id] ?? null;
             if ($lastSeenId && $conv->latestMessage && $conv->latestMessage->id <= $lastSeenId) {
                 $conv->setRelation('latestMessage', null);
@@ -862,6 +879,7 @@ class Index extends Component
                 'is_deleted' => true,
                 'deleted_at' => now(),
                 'last_seen_message_id' => $lastMessageId, // Store last message ID
+                'is_archived' => false,   // a chat that comes back starts in the main list
                 'updated_at' => now(),
             ]
         );
@@ -914,6 +932,38 @@ class Index extends Component
             ->where('conversation_id', $conversationId)
             ->where('user_id', auth()->id())
             ->update(['muted_until' => null, 'updated_at' => now()]);
+
+        $this->loadConversations();
+        $this->dispatch('close-conv-menu', conversationId: $conversationId);
+    }
+
+    /**
+     * Move a chat out of the main list into "Archived" for this user only.
+     * New messages keep it there (with its unread count) until it is unarchived.
+     */
+    public function archiveConversation(int $conversationId): void
+    {
+        if (! $this->isParticipant($conversationId)) return;
+
+        DB::table('conversation_user')->updateOrInsert(
+            ['conversation_id' => $conversationId, 'user_id' => auth()->id()],
+            ['is_archived' => true, 'is_favorite' => false, 'updated_at' => now()]
+        );
+
+        $this->loadConversations();
+        $this->dispatch('close-conv-menu', conversationId: $conversationId);
+    }
+
+    public function unarchiveConversation(int $conversationId): void
+    {
+        DB::table('conversation_user')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', auth()->id())
+            ->update(['is_archived' => false, 'updated_at' => now()]);
+
+        if (empty($this->archivedConvIds) || $this->archivedConvIds === [$conversationId]) {
+            $this->showArchived = false;
+        }
 
         $this->loadConversations();
         $this->dispatch('close-conv-menu', conversationId: $conversationId);

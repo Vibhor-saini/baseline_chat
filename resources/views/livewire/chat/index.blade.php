@@ -322,7 +322,7 @@
           @endphp
           @include('livewire.chat.partials.conversation-item', ['conversation' => $conversation, 'other' => $other, 'latest' => $latest, 'unread' => $unread, 'isMineLatest' => $isMineLatest])
         @empty
-          @if(count($favorites) === 0)
+          @if(count($favorites) === 0 && count($archived) === 0)
           <div class="empty-list" role="status">
             @if($conversationSearch)
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".4">
@@ -337,6 +337,41 @@
           @endif
         @endforelse
         </div>{{-- /conv-section-content regular --}}
+      @endif
+
+      {{-- Archived Section: chats moved out of the main list --}}
+      @if(count($archived) > 0)
+        @php $archivedUnread = collect($archived)->sum(fn ($c) => $unreadCounts[$c->id] ?? 0); @endphp
+        <button type="button"
+                class="conv-section-header conv-section-toggle conv-archived-toggle"
+                wire:click="$toggle('showArchived')"
+                aria-expanded="{{ $showArchived ? 'true' : 'false' }}">
+          <svg class="section-chevron {{ $showArchived ? 'chevron-down' : 'chevron-right' }}"
+               width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>
+          </svg>
+          <span>Archived ({{ count($archived) }})</span>
+          @if($archivedUnread > 0)
+            <span class="conv-archived-unread" aria-label="{{ $archivedUnread }} unread">{{ $archivedUnread > 99 ? '99+' : $archivedUnread }}</span>
+          @endif
+        </button>
+
+        @if($showArchived)
+        <div class="conv-archived-content" id="convSectionArchived">
+          @foreach($archived as $conversation)
+            @php
+              $other        = $conversation->otherUser();
+              $latest       = $conversation->latestMessage;
+              $unread       = $unreadCounts[$conversation->id] ?? 0;
+              $isMineLatest = $latest && $latest->sender_id === auth()->id();
+            @endphp
+            @include('livewire.chat.partials.conversation-item', ['conversation' => $conversation, 'other' => $other, 'latest' => $latest, 'unread' => $unread, 'isMineLatest' => $isMineLatest, 'isArchived' => true])
+          @endforeach
+        </div>
+        @endif
       @endif
     </div>
 
