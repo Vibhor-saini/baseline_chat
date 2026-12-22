@@ -145,6 +145,9 @@ class Index extends Component
     /** Per-conversation draft bodies — keyed by conversation ID */
     public array $draftBodies = [];
 
+    /** "Message info" panel for one of my messages: sent / delivered / read times. Empty = closed. */
+    public array $messageInfo = [];
+
     /** Edit message state ─────────────────── */
     public ?int   $editingMessageId = null;
     public string $editBody         = '';
@@ -604,6 +607,8 @@ class Index extends Component
 
     public function selectConversation(int $conversationId): void
     {
+        $this->messageInfo = [];   // info panel belongs to the chat that was open
+
         // ── Authorization: user must be a participant ──────────────────────
         $authId       = auth()->id();
         $conversation = Conversation::where('id', $conversationId)
@@ -1248,6 +1253,9 @@ class Index extends Component
                 $this->messages[$i]->read_at = $readAt;
             }
         }
+
+        // Keep an open "Message info" panel up to date
+        $this->refreshMessageInfo();
     }
 
     /*
@@ -2738,6 +2746,61 @@ class Index extends Component
     */
 
     /** Called from the browser shortly after typing stops in the open chat. */
+    /**
+     * Open "Message info" for one of my own messages in the open chat:
+     * when it was sent, delivered (reached their device) and read.
+     */
+    public function showMessageInfo(int $messageId): void
+    {
+        $this->messageInfo = [];
+        if (! $this->selectedConversationId) return;
+
+        $msg = Message::where('conversation_id', $this->selectedConversationId)
+            ->where('sender_id', auth()->id())
+            ->where('id', '>', $this->clearedUpTo($this->selectedConversationId))
+            ->find($messageId);
+        if (! $msg) return;
+
+        $preview = match ($msg->type) {
+            'image' => '📷 Photo',
+            'file'  => '📎 ' . ($msg->fileName() ?? 'File'),
+            default => \Illuminate\Support\Str::limit((string) $msg->body, 160),
+        };
+
+        $this->messageInfo = [
+            'id'        => $msg->id,
+            'preview'   => $preview,
+            'sent'      => $this->infoTime($msg->created_at),
+            'delivered' => $this->infoTime($msg->delivered_at ?? $msg->read_at),
+            'read'      => $this->infoTime($msg->read_at),
+            'edited'    => $this->infoTime($msg->edited_at),
+        ];
+    }
+
+    /** Reload the open panel, e.g. after the other person reads the message. */
+    public function refreshMessageInfo(): void
+    {
+        if (! empty($this->messageInfo['id'])) {
+            $this->showMessageInfo((int) $this->messageInfo['id']);
+        }
+    }
+
+    public function closeMessageInfo(): void
+    {
+        $this->messageInfo = [];
+    }
+
+    /** "Today, 3:45 PM", "Yesterday, 9:02 AM", "18 Dec, 11:30 AM" or "18 Dec 2025, 11:30 AM". */
+    private function infoTime($time): ?string
+    {
+        if (! $time) return null;
+        $time = \Illuminate\Support\Carbon::parse($time);
+
+        if ($time->isToday())     return 'Today, ' . $time->format('g:i A');
+        if ($time->isYesterday()) return 'Yesterday, ' . $time->format('g:i A');
+        return $time->format($time->isCurrentYear() ? 'j M, g:i A' : 'j M Y, g:i A');
+    }
+
     public function saveDraft(): void
     {
         $this->skipRender();   // don't redraw the page while someone is typing

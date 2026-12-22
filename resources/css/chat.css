@@ -7969,3 +7969,43 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
 .conv-archived-content .conv-item.conv-active {
     opacity: 1;
 }
+
+/* ── Message info panel ─────────────────────────────────── */
+.msg-info-box { max-width: 400px; }
+.msg-info-preview {
+    margin: 0 22px 14px;
+    padding: 10px 14px;
+    border-radius: 12px 12px 4px 12px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-size: .86rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 120px;
+    overflow-y: auto;
+}
+.msg-info-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 22px 20px;
+}
+.msg-info-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+}
+.msg-info-row--read svg { color: #4fc3f7; }
+.msg-info-label {
+    color: var(--text-primary);
+    font-size: .86rem;
+    font-weight: 600;
+}
+.msg-info-time {
+    margin-left: auto;
+    font-size: .8rem;
+    text-align: right;
+}
