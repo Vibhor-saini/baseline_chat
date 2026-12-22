@@ -1464,6 +1464,10 @@
                 .listen('.reaction.updated', (event) => {
                     updateReactionsInDOM(event.messageId, event.reactions);
                 })
+                .listen('.link.preview', (event) => {
+                    // A link card was fetched for a message here: redraw that message
+                    window._refreshLinkCard?.(event.messageId);
+                })
                 .listen('.message.pinned', () => {
                     // The other person pinned or unpinned: redraw the banner
                     const component = getChatComponent();
@@ -4883,3 +4887,38 @@
         }
     };
 })();
+
+/* ── Link cards: fetched as a separate request after a message with a link is sent ── */
+// Redraw one message with its card; if the chat was scrolled to the end, keep it
+// there so the new card is not left hidden below the fold.
+window._refreshLinkCard = function (messageId) {
+    const component = window._getChatComponent?.();
+    if (!component) return;
+    const area = document.getElementById('messages-container');
+    const atEnd = () => area && area.scrollHeight - area.scrollTop - area.clientHeight < 160;
+    const wasAtEnd = atEnd();
+    const toEnd = () => { if (area && wasAtEnd) area.scrollTop = area.scrollHeight; };
+
+    Promise.resolve(component.call('refreshLinkPreview', Number(messageId))).then(() => {
+        requestAnimationFrame(toEnd);
+        const img = document.querySelector(`#msg-link-card-${Number(messageId)} img`);
+        if (img && !img.complete) img.addEventListener('load', toEnd, { once: true });
+    });
+};
+document.addEventListener('livewire:init', () => {
+    Livewire.on('link-preview-needed', ({ messageId }) => {
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+        if (!token || !messageId) return;
+
+        const headers = { 'X-CSRF-TOKEN': token, 'Accept': 'application/json' };
+        const socketId = window.Echo?.socketId?.();
+        if (socketId) headers['X-Socket-ID'] = socketId;   // the other person is told; we redraw ourselves
+
+        fetch(`/chat/messages/${encodeURIComponent(messageId)}/link-preview`, { method: 'POST', headers })
+            .then((res) => res.ok ? res.json() : null)
+            .then((data) => {
+                if (data && data.changed) window._refreshLinkCard(messageId);
+            })
+            .catch(() => {});
+    });
+});
