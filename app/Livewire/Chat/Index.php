@@ -11,6 +11,8 @@ use Livewire\Attributes\On;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Validator;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use App\Models\User;
 use App\Models\Message;
 use App\Models\Conversation;
@@ -50,6 +52,9 @@ class Index extends Component
         'mimetypes:audio/webm,audio/ogg,audio/mp4,audio/x-m4a,audio/aac,audio/mpeg,audio/wav,audio/x-wav,video/webm,video/mp4,application/ogg',
     ];
     public const VOICE_MAX_SECONDS = 300;   // 5 minutes
+
+    /** How many files can wait in the message box to be sent together. */
+    public const MAX_ATTACHMENTS = 10;
 
     private const ATTACHMENT_MESSAGES = [
         'max'   => 'That file is too big. Files can be up to 5 MB.',
@@ -116,8 +121,11 @@ class Index extends Component
     /** Text body being composed */
     public string $body = '';
 
-    /** Livewire temp-upload file */
-    public $attachment = null;
+    /** Files waiting in the message box; each one is sent as its own message. */
+    public array $attachments = [];
+
+    /** Upload target: chat.js uploads picked, dropped or pasted files here one at a time. */
+    public $incoming = null;
 
     /** Voice message recorded in the browser, uploaded just before sendVoiceNote(). */
     public $voiceNote = null;
@@ -660,7 +668,7 @@ class Index extends Component
 
         // ── Restore draft for the new conversation ────────────────────────
         $this->body = $this->draftBodies[(string) $conversationId] ?? '';
-        $this->resetErrorBag('attachment');
+        $this->resetErrorBag('attachments');
 
         $this->loadLatestMessages($conversationId);
 
@@ -1338,19 +1346,57 @@ class Index extends Component
     |--------------------------------------------------------------------------
     */
 
-    /** Check a picked file straight away, so the user knows before pressing Send. */
-    public function updatedAttachment(): void
+    /**
+     * A file arrived in $incoming: check it straight away and add it to the
+     * files waiting in the message box, so the user knows before pressing Send.
+     */
+    public function updatedIncoming(): void
     {
-        $this->resetErrorBag('attachment');
+        $files = array_values(array_filter(is_array($this->incoming) ? $this->incoming : [$this->incoming]));
+        $this->incoming = null;
 
-        if (! $this->attachment) return;
+        $problems = [];
+        foreach ($files as $file) {
+            if (! $file instanceof TemporaryUploadedFile) continue;
 
-        try {
-            $this->validate(['attachment' => self::ATTACHMENT_RULES], self::ATTACHMENT_MESSAGES);
-        } catch (ValidationException $e) {
-            $this->attachment = null;
-            throw $e;
+            if (count($this->attachments) >= self::MAX_ATTACHMENTS) {
+                $problems['limit'] = 'You can send up to ' . self::MAX_ATTACHMENTS . ' files at a time.';
+                continue;
+            }
+            if ($why = $this->attachmentProblem($file)) {
+                $problems[] = $file->getClientOriginalName() . ': ' . $why;
+                continue;
+            }
+            $this->attachments[] = $file;
         }
+
+        if ($problems) {
+            // Keep any reason already shown for an earlier file of the same pick
+            $shown = $this->getErrorBag()->first('attachments');
+            $this->resetErrorBag('attachments');
+            $this->addError('attachments', trim($shown . ' ' . implode(' ', array_unique($problems))));
+        }
+    }
+
+    /** Take one waiting file out of the message box. */
+    public function removeAttachment(int $index): void
+    {
+        unset($this->attachments[$index]);
+        $this->attachments = array_values($this->attachments);
+        $this->resetErrorBag('attachments');
+    }
+
+    /** Why this file can't be sent, or null when it is fine. */
+    private function attachmentProblem($file): ?string
+    {
+        if (! $file instanceof TemporaryUploadedFile) return 'That file couldn\'t be uploaded.';
+
+        $check = Validator::make(['file' => $file], ['file' => self::ATTACHMENT_RULES], [
+            'file.max'   => self::ATTACHMENT_MESSAGES['max'],
+            'file.mimes' => self::ATTACHMENT_MESSAGES['mimes'],
+        ]);
+
+        return $check->fails() ? $check->errors()->first('file') : null;
     }
 
     /**
@@ -1362,7 +1408,7 @@ class Index extends Component
         $this->dispatch('upload:errored', name: $name)->self();
 
         throw ValidationException::withMessages([
-            $name => 'That file couldn\'t be uploaded. Files can be up to 5 MB.',
+            ($name === 'incoming' ? 'attachments' : $name) => 'That file couldn\'t be uploaded. Files can be up to 5 MB.',
         ]);
     }
 
@@ -1371,25 +1417,24 @@ class Index extends Component
         if (! $this->selectedConversation) return;
         if ($this->selectedConversation->status !== 'accepted') return;
         if ($this->isBlockedConversation($this->selectedConversation)) return;
-        if (trim($this->body) === '' && ! $this->attachment) return;
 
-        $this->resetErrorBag('attachment');
+        $files = array_values(array_filter($this->attachments));
+        if (trim($this->body) === '' && ! $files) return;
 
-        $type     = 'text';
-        $filePath = null;
+        $this->mustRender();
 
-        if ($this->attachment) {
-            // Inline validation — 5 MB limit
-            $this->validate([
-                'attachment' => self::ATTACHMENT_RULES,
-            ], self::ATTACHMENT_MESSAGES);
+        $this->resetErrorBag('attachments');
 
-            $mime     = $this->attachment->getMimeType();
-            $type     = str_starts_with($mime, 'image/') ? 'image' : 'file';
-            $origName = $this->attachment->getClientOriginalName();
-
-            $filePath         = $this->attachment->store('chat-files', 'public');
-            $this->attachment = null;
+        // Check every file again: the list is a public property the browser can change
+        if (count($files) > self::MAX_ATTACHMENTS) {
+            throw ValidationException::withMessages(['attachments' => 'You can send up to ' . self::MAX_ATTACHMENTS . ' files at a time.']);
+        }
+        foreach ($files as $file) {
+            if ($why = $this->attachmentProblem($file)) {
+                throw ValidationException::withMessages([
+                    'attachments' => ($file instanceof TemporaryUploadedFile ? $file->getClientOriginalName() . ': ' : '') . $why,
+                ]);
+            }
         }
 
         // replyingToMessageId is a public property the browser can change, so
@@ -1401,29 +1446,41 @@ class Index extends Component
                 ->value('id')
             : null;
 
-        $message = Message::create([
-            'conversation_id' => $this->selectedConversation->id,
-            'sender_id'       => auth()->id(),
-            'body'            => trim($this->body),
-            'type'            => $type,
-            'file_path'       => $filePath,
-            'file_name'       => $origName ?? null,
-            'reply_to_id'     => $replyToId,
-        ]);
+        // One message per file, in the order they were added. The text goes with
+        // the first one as its caption (or on its own when there are no files),
+        // and so does the reply.
+        $rows = [];
+        foreach ($files as $file) {
+            $rows[] = [
+                'type'      => str_starts_with((string) $file->getMimeType(), 'image/') ? 'image' : 'file',
+                'file_path' => $file->store('chat-files', 'public'),
+                'file_name' => $file->getClientOriginalName(),
+            ];
+        }
+        if (! $rows) $rows[] = ['type' => 'text', 'file_path' => null, 'file_name' => null];
 
-        $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
+        $this->attachments = [];
 
-        $this->addOwnMessage($message);
+        $sentTypes = [];
+        foreach ($rows as $i => $row) {
+            $message = Message::create($row + [
+                'conversation_id' => $this->selectedConversation->id,
+                'sender_id'       => auth()->id(),
+                'body'            => $i === 0 ? trim($this->body) : '',
+                'reply_to_id'     => $i === 0 ? $replyToId : null,
+            ]);
+            $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
+
+            $this->addOwnMessage($message);
+            broadcast(new MessageSent($message))->toOthers();
+            if ($i === 0) $this->queueLinkPreview($message);
+
+            $sentTypes[$row['type']] = true;
+        }
 
         $this->selectedConversation->update(['last_message_at' => now()]);
-
         $this->restoreForRecipient($this->selectedConversation);
-
         $this->loadConversations();
-
-        broadcast(new MessageSent($message))->toOthers();
-
-        $this->queueLinkPreview($message);
 
         $this->body = '';
         $this->cancelReply();
@@ -1432,10 +1489,10 @@ class Index extends Component
         $this->storeDraft($this->selectedConversation->id, '');
 
         // Refresh files and photos list if image/file was sent
-        if ($type === 'image') {
+        if (isset($sentTypes['image'])) {
             $this->loadConversationPhotos($this->selectedConversation->id);
         }
-        if ($type === 'file' || $type === 'image') {
+        if (isset($sentTypes['file']) || isset($sentTypes['image'])) {
             $this->loadConversationFiles($this->selectedConversation->id);
         }
 
@@ -1463,6 +1520,7 @@ class Index extends Component
         if ($this->isBlockedConversation($conversation)) { $this->voiceNote = null; return; }
         if (! $this->voiceNote) return;
 
+        $this->mustRender();
         $this->resetErrorBag('voiceNote');
         try {
             $this->validate(['voiceNote' => self::VOICE_RULES], [
@@ -2914,6 +2972,18 @@ class Index extends Component
         if ($time->isToday())     return 'Today, ' . $time->format('g:i A');
         if ($time->isYesterday()) return 'Yesterday, ' . $time->format('g:i A');
         return $time->format($time->isCurrentYear() ? 'j M, g:i A' : 'j M Y, g:i A');
+    }
+
+    /**
+     * A sent message has to appear. saveDraft() skips the redraw, and when the
+     * browser sends it in the same request as a send (it fires shortly after
+     * typing stops, and waits if a request is already running), that would
+     * hide the new message. This undoes such a skip and blocks later ones.
+     */
+    private function mustRender(): void
+    {
+        \Livewire\store($this)->set('skipRender', false);
+        $this->forceRender();
     }
 
     public function saveDraft(): void
