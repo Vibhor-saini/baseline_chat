@@ -7937,3 +7937,35 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
     outline-offset: -6px;
 }
 #teamsMain.dd-chat-target .messages-container { opacity: .7; }
+
+/* ── Archived chats section ─────────────────────────────── */
+.conv-archived-toggle {
+    margin-top: 6px;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0 0 6px 6px;
+}
+.conv-archived-unread {
+    margin-left: auto;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--text-muted);
+    color: var(--bg-deepest);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.conv-archived-content {
+    animation: sectionSlideIn .2s ease;
+}
+.conv-archived-content .conv-item {
+    opacity: .85;
+}
+.conv-archived-content .conv-item:hover,
+.conv-archived-content .conv-item.conv-active {
+    opacity: 1;
+}
