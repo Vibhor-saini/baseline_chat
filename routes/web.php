@@ -9,6 +9,7 @@ use App\Livewire\Admin\Users\Edit as UsersEdit;
 use App\Livewire\Chat\Index as ChatIndex;
 
 use App\Http\Controllers\PresenceController;
+use App\Http\Controllers\LinkPreviewController;
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -27,6 +28,12 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // Presence ping — updates last_seen, called by chat.js
     Route::post('/presence/ping', [PresenceController::class, 'ping'])->name('presence.ping');
+
+    // Card (title, picture) for the first link in a chat message
+    Route::post('/chat/messages/{message}/link-preview', [LinkPreviewController::class, 'store'])
+        ->whereNumber('message')
+        ->middleware('throttle:30,1')
+        ->name('chat.link-preview');
 
     // ── Admin routes ──────────────────────────────────────────────────────
     Route::middleware('admin')->group(function () {

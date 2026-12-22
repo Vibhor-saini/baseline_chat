@@ -50,6 +50,12 @@ class Message extends Model
         return $this->belongsTo(User::class, 'sender_id');
     }
 
+    /** Card for the first link in the message (title, description, picture). */
+    public function linkPreview()
+    {
+        return $this->belongsTo(LinkPreview::class);
+    }
+
     public function forwardedFrom()
     {
         return $this->belongsTo(Message::class, 'forwarded_from_id')->withTrashed();

@@ -25,6 +25,7 @@ use App\Events\ConversationUpdated;
 use App\Events\PendingRequestUpdated;
 use App\Events\UserTyping;
 use App\Events\MessagePinned;
+use App\Services\LinkPreviewFetcher;
 use App\Events\AnnouncementsChanged;
 use App\Models\Announcement;
 
@@ -1398,7 +1399,7 @@ class Index extends Component
             'reply_to_id'     => $replyToId,
         ]);
 
-        $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender');
+        $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
 
         $this->addOwnMessage($message);
 
@@ -1409,6 +1410,8 @@ class Index extends Component
         $this->loadConversations();
 
         broadcast(new MessageSent($message))->toOthers();
+
+        $this->queueLinkPreview($message);
 
         $this->body = '';
         $this->cancelReply();
@@ -1488,7 +1491,7 @@ class Index extends Component
             'reply_to_id'     => null,
         ]);
 
-        $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender');
+        $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
 
         $conversation->update(['last_message_at' => now()]);
 
@@ -1533,7 +1536,7 @@ class Index extends Component
         // The payload comes from the browser, so look the message up inside the
         // open conversation instead of trusting the conversation_id it claims.
         $message = Message::withTrashed()
-            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender'])
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview'])
             ->where('conversation_id', $this->selectedConversationId)
             ->find((int) ($messageData['id'] ?? 0));
 
@@ -1735,6 +1738,9 @@ class Index extends Component
             ))->toOthers();
         }
 
+        // The link may have changed or gone: fetch or clear its card
+        $this->queueLinkPreview($message);
+
         $this->cancelEdit();
     }
 
@@ -1759,7 +1765,7 @@ class Index extends Component
         $this->messages = Message::withTrashed()
             ->where('conversation_id', $conversationId)
             ->where('id', '>', $clearedUpTo)
-            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'])
             ->latest('id')
             ->take(50)
             ->get()
@@ -1797,7 +1803,7 @@ class Index extends Component
             ->where('conversation_id', $this->selectedConversationId)
             ->where('id', '>', $last ? $last->id : 0)
             ->where('id', '>', $this->clearedUpTo($this->selectedConversationId))
-            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'])
             ->oldest('id')
             ->take(30)
             ->get();
@@ -1845,7 +1851,7 @@ class Index extends Component
         }
 
         $older = $olderQuery
-            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'])
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'])
             ->latest('id')
             ->take(30)
             ->get()
@@ -1977,7 +1983,7 @@ class Index extends Component
         if ($target->id <= $clearedUpTo) return;
 
         // Load 40 messages up to and including the target, and 20 after it
-        $with   = ['sender', 'forwardedFrom.sender', 'replyTo.sender', 'reactions.user'];
+        $with   = ['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'];
         $before = Message::withTrashed()
             ->where('conversation_id', $this->selectedConversationId)
             ->where('id', '<=', $messageId)
@@ -2746,6 +2752,34 @@ class Index extends Component
     */
 
     /** Called from the browser shortly after typing stops in the open chat. */
+    /**
+     * Ask the page to fetch the card for the message's first link as its own
+     * request (see LinkPreviewController), so sending never waits for another
+     * website. Also sent when an edit removed the link, to clear the card.
+     */
+    private function queueLinkPreview(Message $message): void
+    {
+        if (! LinkPreviewFetcher::firstUrl($message->body) && ! $message->link_preview_id) return;
+
+        $this->dispatch('link-preview-needed', messageId: $message->id);
+    }
+
+    /** A link card arrived for a message in the open chat: reload that message. */
+    public function refreshLinkPreview(int $messageId): void
+    {
+        foreach ($this->messages as $i => $msg) {
+            if ($msg->id !== $messageId) continue;
+
+            $fresh = Message::withTrashed()
+                ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'])
+                ->where('conversation_id', $this->selectedConversationId)
+                ->find($messageId);
+            if ($fresh) $this->messages[$i] = $fresh;
+            return;
+        }
+        $this->skipRender();   // not on screen: nothing to redraw
+    }
+
     /**
      * Open "Message info" for one of my own messages in the open chat:
      * when it was sent, delivered (reached their device) and read.

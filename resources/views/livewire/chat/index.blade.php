@@ -852,12 +852,14 @@
                         </div>
                       </div>
                     @else
+                      {{-- Links are matched inside the already-escaped body (the pattern stops at < > " '),
+                           so the match is safe HTML as it is; escaping it again showed "&" as "&amp;". --}}
                       @php $isLong = mb_strlen($message->body) > 180 || substr_count($message->body, "\n") >= 3; @endphp
                       @if($isLong)
                       <div class="msg-text-wrap" id="msg-wrap-{{ $message->id }}">
                         <span class="msg-text" id="msg-text-{{ $message->id }}">{!! preg_replace_callback(
                             '/https?:\/\/[^\s<>"\']+/i',
-                            fn($m) => '<a class="msg-link" href="' . e($m[0]) . '" data-href="' . e($m[0]) . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . e($m[0]) . '">' . e($m[0]) . '</a>',
+                            fn($m) => '<a class="msg-link" href="' . $m[0] . '" data-href="' . $m[0] . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . $m[0] . '">' . $m[0] . '</a>',
                             e($message->body)
                         ) !!}</span>
                         <button type="button" class="msg-read-more" aria-expanded="false"
@@ -868,9 +870,30 @@
                       @else
                       <span class="msg-text" id="msg-text-{{ $message->id }}">{!! preg_replace_callback(
                           '/https?:\/\/[^\s<>"\']+/i',
-                          fn($m) => '<a class="msg-link" href="' . e($m[0]) . '" data-href="' . e($m[0]) . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . e($m[0]) . '">' . e($m[0]) . '</a>',
+                          fn($m) => '<a class="msg-link" href="' . $m[0] . '" data-href="' . $m[0] . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . $m[0] . '">' . $m[0] . '</a>',
                           e($message->body)
                       ) !!}</span>
+                      @endif
+                      {{-- Card for the first link: title, description and picture of the page --}}
+                      @php $lp = $message->linkPreview; @endphp
+                      @if($lp && $lp->isShowable())
+                      <a class="msg-link-card" id="msg-link-card-{{ $message->id }}"
+                         href="{{ $lp->url }}" data-href="{{ $lp->url }}"
+                         target="_blank" rel="noopener noreferrer nofollow"
+                         onclick="window._openLinkMenu(event, this)"
+                         aria-label="Link preview: {{ $lp->title }}">
+                        @if($lp->image_url)
+                        <img class="msg-link-card-img" src="{{ $lp->image_url }}" alt="" loading="lazy"
+                             referrerpolicy="no-referrer" onerror="this.remove()">
+                        @endif
+                        <span class="msg-link-card-body">
+                          <span class="msg-link-card-site">{{ $lp->site_name }}</span>
+                          <span class="msg-link-card-title">{{ $lp->title }}</span>
+                          @if($lp->description)
+                          <span class="msg-link-card-desc">{{ $lp->description }}</span>
+                          @endif
+                        </span>
+                      </a>
                       @endif
                     @endif
                   @endif
