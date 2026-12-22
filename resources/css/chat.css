@@ -8169,3 +8169,6 @@ body.voice-recording .input-form { display: none !important; }
     transition: transform .08s linear;
 }
 .voice-rec-label--warn { color: #ffb74d; font-weight: 500; }
+
+/* "Export chat" is a link in the chat menu: look like the buttons beside it */
+a.conv-menu-item { text-decoration: none; box-sizing: border-box; }
