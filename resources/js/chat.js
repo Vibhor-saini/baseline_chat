@@ -451,8 +451,9 @@
         // re-render (loadConversations) which has the accurate DB count.
         if (preview && !preview.classList.contains('conv-preview--typing')) {
             let text = '';
-            if (message.type === 'image')     text = '📷 Image';
-            else if (message.type === 'file') text = '📎 File';
+            if (message.type === 'image')      text = '📷 Image';
+            else if (message.type === 'voice') text = '🎤 Voice message';
+            else if (message.type === 'file')  text = '📎 File';
             else                              text = (message.body || '').substring(0, 30);
             preview.textContent = text;
             preview.dataset.lastPreview = text;
@@ -4553,7 +4554,7 @@
         // Determine label
         const isImg  = msgType === 'image';
         const isFile = msgType === 'file';
-        const label  = isImg ? '📷 Image' : isFile ? '📎 File' : '💬 Message';
+        const label  = isImg ? '📷 Image' : isFile ? '📎 File' : msgType === 'voice' ? '🎤 Voice message' : '💬 Message';
         showOverlay(label, isImg);
 
         // Blank drag ghost
@@ -4922,3 +4923,233 @@ document.addEventListener('livewire:init', () => {
             .catch(() => {});
     });
 });
+
+/* ══════════════════════════════════════════════════════
+   VOICE MESSAGES — record with the mic button, then play inside the bubble.
+   Recording uses the browser's MediaRecorder; the file is uploaded into
+   $voiceNote and sent with the recorder's own count of seconds, because
+   recorded WebM files often do not say how long they are.
+══════════════════════════════════════════════════════ */
+(function () {
+    const MAX_SECONDS = 300;                       // same limit as the server
+    const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const toast = (message) => window.Livewire && Livewire.dispatch('drop-send-error', { message });
+
+    let recorder = null, stream = null, chunks = [], startedAt = 0, tick = null, sendOnStop = false;
+    // Live level from the microphone, so a muted or wrong mic shows up while recording
+    let audioCtx = null, analyser = null, levelBuf = null, voicedMs = 0, lastFrame = 0, meterRaf = null;
+    // Speech is ~0.02+ RMS. A buzz or hum stays far below it, and a knock on the mic
+    // lasts only a moment, so "no voice" = less than 0.4 s above this level.
+    const VOICE_RMS = 0.015;
+    const MIN_VOICED_MS = 400;
+    const heardVoice = () => voicedMs >= MIN_VOICED_MS;
+
+    function startMeter() {
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 1024;
+            levelBuf = new Float32Array(analyser.fftSize);
+            audioCtx.createMediaStreamSource(stream).connect(analyser);
+        } catch (_) { analyser = null; return; }
+        voicedMs = 0;
+        lastFrame = performance.now();
+        const bars = document.querySelectorAll('#voiceRecLevel span');
+        const draw = () => {
+            analyser.getFloatTimeDomainData(levelBuf);
+            let sum = 0;
+            for (let i = 0; i < levelBuf.length; i++) sum += levelBuf[i] * levelBuf[i];
+            const rms = Math.sqrt(sum / levelBuf.length);
+            const now = performance.now();
+            // Timers slow to ~1 s in a background tab, so count the real time between checks
+            if (rms >= VOICE_RMS) voicedMs += Math.min(1000, now - lastFrame);
+            lastFrame = now;
+            const lvl = Math.min(1, rms * 12);
+            bars.forEach((b, i) => { b.style.transform = `scaleY(${Math.max(0.12, lvl * (0.6 + 0.4 * Math.sin(i * 1.7 + Date.now() / 120)))})`; });
+
+            const label = document.getElementById('voiceRecLabel');
+            const silent = (Date.now() - startedAt) > 2500 && !heardVoice();
+            if (label) {
+                label.textContent = silent ? 'Your voice is not reaching the microphone. Check it is plugged in and not muted.' : 'Recording…';
+                label.classList.toggle('voice-rec-label--warn', silent);
+            }
+        };
+        // A timer, not requestAnimationFrame: that stops in a hidden tab and the voice would go uncounted
+        meterRaf = setInterval(draw, 80);
+        draw();
+    }
+
+    function stopMeter() {
+        clearInterval(meterRaf);
+        meterRaf = null;
+        audioCtx?.close().catch(() => {});
+        audioCtx = null;
+    }
+
+    function setRecordingUi(on) {
+        document.body.classList.toggle('voice-recording', on);
+        const t = document.getElementById('voiceRecTime');
+        if (t && on) t.textContent = '0:00';
+    }
+
+    function pickMimeType() {
+        const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+        return types.find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+    }
+
+    async function startRecording() {
+        if (recorder) return;
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+            toast('Voice recording does not work in this browser.');
+            return;
+        }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            });
+        } catch (e) {
+            toast(e && e.name === 'NotFoundError'
+                ? 'No microphone was found.'
+                : 'Microphone access is blocked. Allow the microphone for this site to record.');
+            return;
+        }
+
+        const type = pickMimeType();
+        recorder   = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+        chunks     = [];
+        sendOnStop = false;
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        recorder.onstop = finish;
+        recorder.start(250);
+        startedAt = Date.now();
+        setRecordingUi(true);
+        startMeter();
+
+        tick = setInterval(() => {
+            const secs = (Date.now() - startedAt) / 1000;
+            const t = document.getElementById('voiceRecTime');
+            if (t) t.textContent = fmt(secs);
+            if (secs >= MAX_SECONDS) stopRecording(true);   // 5 minutes: send what we have
+        }, 250);
+    }
+
+    function stopRecording(send) {
+        if (!recorder) return;
+        sendOnStop = send;
+        clearInterval(tick);
+        if (recorder.state !== 'inactive') recorder.stop();
+        stream?.getTracks().forEach((t) => t.stop());
+        stopMeter();
+        setRecordingUi(false);
+    }
+
+    function finish() {
+        const seconds = Math.round((Date.now() - startedAt) / 1000);
+        const type    = recorder?.mimeType || 'audio/webm';
+        const parts   = chunks;
+        recorder = null; stream = null; chunks = [];
+        if (!sendOnStop) return;
+        if (seconds < 1 || !parts.length) { toast('That recording was too short.'); return; }
+        // A recording with no sound at all would only play a faint hum
+        if (analyser && !heardVoice()) {
+            toast('No voice was recorded, so it was not sent. Check that your microphone is plugged in, not muted, and chosen in your browser and Windows sound settings.');
+            return;
+        }
+
+        const ext  = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+        const file = new File([new Blob(parts, { type })], `voice-message.${ext}`, { type: type.split(';')[0] });
+        const $wire = window._getChatComponent?.();
+        if (!$wire) return;
+
+        $wire.upload('voiceNote', file,
+            () => $wire.call('sendVoiceNote', Math.min(seconds, MAX_SECONDS)),
+            () => toast('The voice message could not be uploaded. Please try again.'));
+    }
+
+    // Buttons live inside Livewire-rendered markup, so listen on the document
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('#voiceRecBtn'))    { e.preventDefault(); startRecording(); }
+        if (e.target.closest('#voiceRecCancel')) { e.preventDefault(); stopRecording(false); }
+        if (e.target.closest('#voiceRecSend'))   { e.preventDefault(); stopRecording(true); }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && recorder) stopRecording(false);
+    });
+
+    // Leaving the chat throws the recording away
+    document.addEventListener('livewire:init', () => {
+        Livewire.hook('commit', ({ commit }) => {
+            const calls = (commit.calls || []).map((c) => c.method);
+            if (recorder && (calls.includes('selectConversation') || calls.includes('closeChatView'))) {
+                stopRecording(false);
+            }
+        });
+    });
+
+    /* ── Player ─────────────────────────────────────────────────────────── */
+    function lengthOf(player, audio) {
+        return isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : Number(player.dataset.duration) || 1;
+    }
+
+    function paint(player, audio) {
+        const total = lengthOf(player, audio);
+        const pct   = Math.min(100, (audio.currentTime / total) * 100);
+        player.querySelector('[data-voice-fill]').style.width = pct + '%';
+        player.querySelector('[data-voice-knob]').style.left  = pct + '%';
+        const playing = !audio.paused && !audio.ended;
+        player.querySelector('[data-voice-time]').textContent =
+            playing || audio.currentTime > 0 ? fmt(audio.currentTime) : fmt(Number(player.dataset.duration) || 0);
+        player.querySelector('[data-voice-track]').setAttribute('aria-valuenow', Math.floor(audio.currentTime));
+    }
+
+    function bind(player) {
+        const audio = player.querySelector('audio');
+        if (!audio || audio._voiceBound) return audio;
+        audio._voiceBound = true;
+        audio.addEventListener('timeupdate', () => paint(player, audio));
+        audio.addEventListener('play',  () => { player.classList.add('is-playing'); player.querySelector('[data-voice-toggle]').setAttribute('aria-label', 'Pause voice message'); });
+        audio.addEventListener('pause', () => { player.classList.remove('is-playing'); player.querySelector('[data-voice-toggle]').setAttribute('aria-label', 'Play voice message'); });
+        audio.addEventListener('ended', () => { audio.currentTime = 0; paint(player, audio); });
+        audio.addEventListener('error', () => { player.classList.add('is-broken'); toast('This voice message could not be played.'); });
+        return audio;
+    }
+
+    document.addEventListener('click', (e) => {
+        const toggle = e.target.closest('[data-voice-toggle]');
+        if (toggle) {
+            e.stopPropagation();
+            const player = toggle.closest('[data-voice-player]');
+            const audio  = bind(player);
+            if (!audio) return;
+            // One voice message at a time
+            document.querySelectorAll('[data-voice-player] audio').forEach((a) => { if (a !== audio) a.pause(); });
+            if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+            return;
+        }
+
+        const track = e.target.closest('[data-voice-track]');
+        if (track) {
+            e.stopPropagation();
+            const player = track.closest('[data-voice-player]');
+            const audio  = bind(player);
+            const rect   = track.getBoundingClientRect();
+            const ratio  = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            audio.currentTime = ratio * lengthOf(player, audio);
+            paint(player, audio);
+        }
+    });
+
+    // Arrow keys move through a focused voice message by 5 seconds
+    document.addEventListener('keydown', (e) => {
+        const track = e.target.closest?.('[data-voice-track]');
+        if (!track || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        e.preventDefault();
+        const player = track.closest('[data-voice-player]');
+        const audio  = bind(player);
+        const total  = lengthOf(player, audio);
+        audio.currentTime = Math.min(total, Math.max(0, audio.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
+        paint(player, audio);
+    });
+})();
