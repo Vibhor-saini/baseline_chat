@@ -291,7 +291,13 @@ class Index extends Component
         // so they survive Livewire dehydration/rehydration without being wiped by find().
         $pivotRows = DB::table('conversation_user')
             ->where('user_id', $userId)
-            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until']);
+            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until', 'draft']);
+
+        // Unsent drafts, kept in the database so they survive a page reload
+        $this->draftBodies = $pivotRows
+            ->filter(fn ($row) => trim((string) $row->draft) !== '')
+            ->mapWithKeys(fn ($row) => [(string) $row->conversation_id => $row->draft])
+            ->all();
 
         $now = now();
         $this->mutedConvIds = $pivotRows
@@ -609,11 +615,8 @@ class Index extends Component
             ]);
 
         // ── Save current draft before switching ───────────────────────────
-        if ($this->selectedConversationId && trim($this->body) !== '') {
-            $this->draftBodies[(string) $this->selectedConversationId] = $this->body;
-        } elseif ($this->selectedConversationId) {
-            // Body was cleared — remove any stored draft for this conversation
-            unset($this->draftBodies[(string) $this->selectedConversationId]);
+        if ($this->selectedConversationId) {
+            $this->storeDraft($this->selectedConversationId, $this->body);
         }
 
         $this->selectedConversation   = Conversation::with(['userOne', 'userTwo'])
@@ -813,6 +816,7 @@ class Index extends Component
         // Close the current conversation (switch to empty state)
         // This mimics Microsoft Teams behavior
         if ($this->selectedConversationId === $conversationId) {
+            $this->storeDraft($conversationId, $this->body);   // keep what was typed
             $this->selectedConversation = null;
             $this->selectedConversationId = null;
             $this->messages = [];
@@ -861,6 +865,9 @@ class Index extends Component
                 'updated_at' => now(),
             ]
         );
+
+        // A deleted chat keeps no draft
+        $this->storeDraft($conversationId, '');
 
         // Close the conversation if it's currently selected
         if ($this->selectedConversationId === $conversationId) {
@@ -1349,7 +1356,7 @@ class Index extends Component
         $this->cancelReply();
 
         // Draft sent — remove from store
-        unset($this->draftBodies[(string) $this->selectedConversation->id]);
+        $this->storeDraft($this->selectedConversation->id, '');
 
         // Refresh files and photos list if image/file was sent
         if ($type === 'image') {
@@ -2672,6 +2679,44 @@ class Index extends Component
     {
         if (! $conversation) return false;
         return User::blockedBetween($conversation->user_one_id, $conversation->user_two_id);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | DRAFTS — what was typed but not sent, per chat, saved in the database
+    |--------------------------------------------------------------------------
+    */
+
+    /** Called from the browser shortly after typing stops in the open chat. */
+    public function saveDraft(): void
+    {
+        $this->skipRender();   // don't redraw the page while someone is typing
+        if ($this->selectedConversationId) {
+            $this->storeDraft($this->selectedConversationId, $this->body);
+        }
+    }
+
+    private function storeDraft(int $conversationId, ?string $text): void
+    {
+        $text   = trim((string) $text) === '' ? null : mb_substr((string) $text, 0, 10000);
+        $key    = (string) $conversationId;
+        $authId = auth()->id();
+
+        if (($this->draftBodies[$key] ?? null) === $text) return;   // nothing changed
+        if (! $this->isParticipant($conversationId)) return;
+
+        if ($text === null) {
+            unset($this->draftBodies[$key]);
+            DB::table('conversation_user')
+                ->where('conversation_id', $conversationId)->where('user_id', $authId)
+                ->update(['draft' => null]);
+        } else {
+            $this->draftBodies[$key] = $text;
+            DB::table('conversation_user')->updateOrInsert(
+                ['conversation_id' => $conversationId, 'user_id' => $authId],
+                ['draft' => $text, 'updated_at' => now()]
+            );
+        }
     }
 
     public function openSentRequests(): void
