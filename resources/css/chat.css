@@ -8172,3 +8172,82 @@ body.voice-recording .input-form { display: none !important; }
 
 /* "Export chat" is a link in the chat menu: look like the buttons beside it */
 a.conv-menu-item { text-decoration: none; box-sizing: border-box; }
+
+/* ── Files waiting in the message box ───────────────────── */
+.attach-tray {
+    margin: 0 0 8px;
+    padding: 8px 10px 10px;
+    border-radius: 10px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-subtle);
+}
+.attach-tray-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: .78rem;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+.attach-tray-clear {
+    background: none;
+    border: none;
+    color: #ff5f72;
+    font-size: .78rem;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+.attach-tray-clear:hover { text-decoration: underline; }
+.attach-tray-list {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+.attach-chip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    width: 190px;
+    padding: 6px 28px 6px 6px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border-subtle);
+}
+.attach-chip-thumb, .attach-chip-icon {
+    width: 40px; height: 40px;
+    flex-shrink: 0;
+    border-radius: 6px;
+}
+.attach-chip-thumb { object-fit: cover; }
+.attach-chip-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(98,100,167,.18);
+    color: #a89cf7;
+}
+.attach-chip-text { display: flex; flex-direction: column; min-width: 0; }
+.attach-chip-name {
+    font-size: .8rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.attach-chip-size { font-size: .72rem; color: var(--text-muted); }
+.attach-chip-remove {
+    position: absolute; top: 4px; right: 4px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,.08);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.attach-chip-remove:hover { background: rgba(255,95,114,.25); color: #ff5f72; }

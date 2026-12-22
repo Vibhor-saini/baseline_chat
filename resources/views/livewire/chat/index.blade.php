@@ -1162,28 +1162,18 @@
         </div>
         @endif
 
-        {{-- Uploading spinner (shown while Livewire is uploading, before $attachment is set) --}}
-        <div class="teams-upload-card" id="teamsUploadCard" style="display:none" aria-live="polite">
-          <div class="teams-upload-icon" id="teamsUploadIcon">
-            {{-- icon swapped by JS based on file type --}}
-            <svg class="tuc-icon-img" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-              <circle cx="8.5" cy="8.5" r="1.5"/>
-              <polyline points="21 15 16 10 5 21"/>
-            </svg>
-            <svg class="tuc-icon-doc" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="display:none">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="16" y1="13" x2="8" y2="13"/>
-              <line x1="16" y1="17" x2="8" y2="17"/>
-              <polyline points="10 9 9 9 8 9"/>
+        {{-- Upload progress: chat.js fills it in while the files go up one at a time --}}
+        <div class="teams-upload-card" id="teamsUploadCard" wire:ignore style="display:none" aria-live="polite">
+          <div class="teams-upload-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
           </div>
           <div class="teams-upload-info">
             <span class="teams-upload-name" id="teamsUploadName">…</span>
             <span class="teams-upload-sub" id="teamsUploadSub">Uploading…</span>
           </div>
-          <button type="button" class="teams-upload-remove" id="teamsUploadRemoveUploading" title="Cancel" aria-label="Cancel upload">
+          <button type="button" class="teams-upload-remove" id="teamsUploadRemoveUploading" title="Stop uploading" aria-label="Stop uploading">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
           <div class="teams-upload-bar-wrap">
@@ -1191,38 +1181,47 @@
           </div>
         </div>
 
-        {{-- Why the picked file was rejected --}}
-        @error('attachment')
+        {{-- Why a picked file was not added --}}
+        @error('attachments')
         <p role="alert" wire:key="attachment-error" style="margin:0 0 8px;padding:8px 12px;border-radius:6px;font-size:.82rem;color:#fff;background:#c4314b;">{{ $message }}</p>
         @enderror
 
-        {{-- Attachment preview (Teams-style card, shown after upload completes) --}}
-        @if($attachment)
-        <div class="teams-upload-card teams-upload-card--done" wire:key="attachment-preview">
-          <div class="teams-upload-icon">
-            @if(str_starts_with($attachment->getMimeType(), 'image/'))
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                <circle cx="8.5" cy="8.5" r="1.5"/>
-                <polyline points="21 15 16 10 5 21"/>
-              </svg>
-            @else
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-                <polyline points="10 9 9 9 8 9"/>
-              </svg>
+        {{-- Files waiting to be sent; each one goes as its own message --}}
+        @if(count($attachments))
+        <div class="attach-tray" wire:key="attach-tray">
+          <div class="attach-tray-head">
+            <span>{{ count($attachments) }} {{ count($attachments) === 1 ? 'file' : 'files' }} ready to send</span>
+            @if(count($attachments) > 1)
+            <button type="button" class="attach-tray-clear" wire:click="$set('attachments', [])">Remove all</button>
             @endif
           </div>
-          <div class="teams-upload-info">
-            <span class="teams-upload-name">{{ $attachment->getClientOriginalName() }}</span>
-            <span class="teams-upload-sub">Ready to send</span>
+          <div class="attach-tray-list">
+            @foreach($attachments as $i => $file)
+            @php
+              $fileName  = $file->getClientOriginalName();
+              $isImage   = str_starts_with((string) $file->getMimeType(), 'image/');
+              $thumbnail = $isImage && $file->isPreviewable() ? $file->temporaryUrl() : null;
+              $bytes     = (int) $file->getSize();
+              $fileSize  = $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : max(1, round($bytes / 1024)) . ' KB';
+            @endphp
+            <div class="attach-chip" wire:key="attach-{{ $i }}-{{ $file->getFilename() }}">
+              @if($thumbnail)
+                <img src="{{ $thumbnail }}" alt="" class="attach-chip-thumb">
+              @else
+                <span class="attach-chip-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </span>
+              @endif
+              <span class="attach-chip-text">
+                <span class="attach-chip-name" title="{{ $fileName }}">{{ $fileName }}</span>
+                <span class="attach-chip-size">{{ $fileSize }}</span>
+              </span>
+              <button type="button" class="attach-chip-remove" wire:click="removeAttachment({{ $i }})" title="Remove" aria-label="Remove {{ $fileName }}">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            @endforeach
           </div>
-          <button type="button" wire:click="$set('attachment', null)" class="teams-upload-remove" title="Remove" aria-label="Remove attachment">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
         </div>
         @endif
 
@@ -1265,26 +1264,27 @@
             </button>
 
             {{-- Attach file (PDF / DOC etc.) --}}
-            <label for="fileInputDoc" class="input-action-btn" title="Attach file" aria-label="Attach file">
+            <label for="fileInputDoc" class="input-action-btn" title="Attach files" aria-label="Attach files">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
               </svg>
             </label>
-            <input type="file" id="fileInputDoc" wire:model="attachment"
+            {{-- chat.js uploads the picked files one at a time into $incoming --}}
+            <input type="file" id="fileInputDoc" multiple data-attach-picker
                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar"
-                   class="file-input-hidden" aria-label="Attach document">
+                   class="file-input-hidden" aria-label="Attach documents">
 
             {{-- Attach image --}}
-            <label for="fileInputImg" class="input-action-btn" title="Send image" aria-label="Send image">
+            <label for="fileInputImg" class="input-action-btn" title="Send images" aria-label="Send images">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                 <circle cx="8.5" cy="8.5" r="1.5"/>
                 <polyline points="21 15 16 10 5 21"/>
               </svg>
             </label>
-            <input type="file" id="fileInputImg" wire:model="attachment"
+            <input type="file" id="fileInputImg" multiple data-attach-picker
                    accept="image/*"
-                   class="file-input-hidden" aria-label="Attach image">
+                   class="file-input-hidden" aria-label="Attach images">
 
             {{-- Record a voice message (chat.js) --}}
             <button type="button" class="input-action-btn" id="voiceRecBtn" title="Record voice message" aria-label="Record voice message">

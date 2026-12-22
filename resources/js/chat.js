@@ -1844,6 +1844,8 @@
             // Enter (without Shift) → submit the form / send message
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
+                if (window._attachUploading?.()) return;   // files still going up
+                window._cancelDraftSave?.();
                 stopTypingNow();
                 const component = getChatComponent();
                 if (component) component.call('sendMessage');
@@ -3328,122 +3330,6 @@
     })();
 
     /* ════════════════════════════════════════════════════════
-       TEAMS-STYLE UPLOAD CARD
-       Shows an animated progress card while Livewire uploads
-       an attachment, then hides once Livewire re-renders the
-       server-side @if($attachment) card.
-       ════════════════════════════════════════════════════════ */
-    (function () {
-        const IMAGE_MIMES = /^image\//i;
-
-        function getCard()    { return document.getElementById('teamsUploadCard'); }
-        function getBar()     { return document.getElementById('teamsUploadBar'); }
-        function getNameEl()  { return document.getElementById('teamsUploadName'); }
-        function getSubEl()   { return document.getElementById('teamsUploadSub'); }
-        function getIconImg() { return document.querySelector('#teamsUploadCard .tuc-icon-img'); }
-        function getIconDoc() { return document.querySelector('#teamsUploadCard .tuc-icon-doc'); }
-
-        function showCard(fileName, isImage) {
-            const card   = getCard();
-            const nameEl = getNameEl();
-            const subEl  = getSubEl();
-            const bar    = getBar();
-            if (!card) return;
-
-            // Set filename
-            if (nameEl) nameEl.textContent = fileName || 'Uploading…';
-            if (subEl)  subEl.textContent  = 'Uploading…';
-
-            // Show correct icon
-            const iconImg = getIconImg();
-            const iconDoc = getIconDoc();
-            if (iconImg) iconImg.style.display = isImage ? '' : 'none';
-            if (iconDoc) iconDoc.style.display = isImage ? 'none' : '';
-
-            // Start indeterminate shimmer
-            if (bar) {
-                bar.style.width = '';
-                bar.classList.add('teams-upload-bar--indeterminate');
-            }
-
-            card.style.display = 'flex';
-        }
-
-        function setProgress(pct) {
-            const bar = getBar();
-            if (!bar) return;
-            bar.classList.remove('teams-upload-bar--indeterminate');
-            bar.style.width = Math.min(100, pct) + '%';
-        }
-
-        function hideCard() {
-            const card = getCard();
-            if (card) card.style.display = 'none';
-            // Reset bar
-            const bar = getBar();
-            if (bar) {
-                bar.classList.remove('teams-upload-bar--indeterminate');
-                bar.style.width = '0%';
-            }
-        }
-
-        // Wire up Livewire upload lifecycle events (Livewire v3 style)
-        document.addEventListener('livewire:init', () => {
-            Livewire.hook('upload.start', ({ component, name, file }) => {
-                if (name !== 'attachment') return;
-                const isImage = IMAGE_MIMES.test(file.type);
-                showCard(file.name, isImage);
-            });
-
-            Livewire.hook('upload.progress', ({ component, name, progress }) => {
-                if (name !== 'attachment') return;
-                setProgress(progress);
-            });
-
-            Livewire.hook('upload.finish', ({ component, name }) => {
-                if (name !== 'attachment') return;
-                // Fill to 100% briefly, then hide — Livewire will re-render
-                // the server-side card which takes over visually.
-                setProgress(100);
-                const subEl = getSubEl();
-                if (subEl) subEl.textContent = 'Processing…';
-                // Livewire's re-render will show the @if($attachment) card;
-                // hide the JS card shortly after so there's no flash.
-                setTimeout(hideCard, 400);
-            });
-
-            Livewire.hook('upload.error', ({ component, name }) => {
-                if (name !== 'attachment') return;
-                hideCard();
-            });
-        });
-
-        // Also handle cancel click on the uploading card
-        document.addEventListener('DOMContentLoaded', () => {
-            const cancelBtn = document.getElementById('teamsUploadRemoveUploading');
-            if (cancelBtn) {
-                cancelBtn.addEventListener('click', () => {
-                    // Cancel the Livewire upload
-                    const $wire = getChatComponent();
-                    if ($wire) {
-                        try { $wire.cancelUpload('attachment'); } catch (_) {}
-                        $wire.$set('attachment', null);
-                    }
-                    hideCard();
-                });
-            }
-        });
-
-        // Hide the JS card whenever Livewire re-renders (attachment state changes)
-        document.addEventListener('livewire:update', () => {
-            // If the server-side @if($attachment) card is now visible, we no
-            // longer need the JS uploading card.
-            const doneCard = document.querySelector('.teams-upload-card--done');
-            if (doneCard) hideCard();
-        });
-    })();
-
-    /* ════════════════════════════════════════════════════════
        AVATAR FALLBACK
        When a profile image fails to load (403/404 — e.g. file
        missing locally or on a fresh server), replace the <img>
@@ -4487,8 +4373,12 @@
         const item = e.target.closest('.conv-item[data-conv-id]');
         const onOpenChat = !item && isOverOpenChat(e.target);
         clearAll();
-        if (item) handleOsFileDrop(file, item);
-        else if (onOpenChat) window._attachFileToOpenChat(file, count);
+        if (item) {
+            // Dropping on a chat in the list sends one file straight away
+            if (count > 1) Livewire.dispatch('drop-send-error', { message: 'Only the first file was sent. Open the chat and drop them there to send several.' });
+            handleOsFileDrop(file, item);
+        }
+        else if (onOpenChat) window._attachFilesToOpenChat(e.dataTransfer.files);
     }, true);
 
     /** True when the pointer is over the open chat and it has a message box. */
@@ -4789,9 +4679,9 @@
     })();
 
 /* ══════════════════════════════════════════════════════
-   ATTACH TO THE OPEN CHAT — dropped on the chat, or pasted with Ctrl+V.
-   The file goes into the message box like one picked with 📎, so the
-   same checks apply and a caption can be added before sending.
+   ATTACH TO THE OPEN CHAT — picked with 📎 / 🖼, dropped on the chat, or
+   pasted with Ctrl+V. Up to 10 files wait in the message box; each is sent
+   as its own message, and the text goes with the first as its caption.
 ══════════════════════════════════════════════════════ */
 (function () {
     'use strict';
@@ -4811,18 +4701,98 @@
         try { return new File([file], nice, { type: file.type }); } catch (_) { return file; }
     }
 
-    /** Puts the file into the open chat's message box. False when no chat can take it. */
-    window._attachFileToOpenChat = function (file, count = 1) {
+    /* ── Upload progress card ── */
+    const card = () => document.getElementById('teamsUploadCard');
+    function showProgress(name, index, total, pct) {
+        const c = card();
+        if (!c) return;
+        c.style.display = 'flex';
+        document.getElementById('teamsUploadName').textContent = name;
+        document.getElementById('teamsUploadSub').textContent =
+            total > 1 ? `Uploading ${index + 1} of ${total}…` : 'Uploading…';
+        document.getElementById('teamsUploadBar').style.width = Math.min(100, pct || 0) + '%';
+    }
+    function hideProgress() {
+        const c = card();
+        if (c) c.style.display = 'none';
+    }
+
+    // Files go up one at a time: each request stays small, and a bad file
+    // only stops itself, not the rest.
+    let queue = [], uploading = false, stopped = false, done = 0, total = 0;
+
+    function next() {
         const $wire = window._getChatComponent?.();
-        if (!file || !$wire || !document.getElementById('messageInput')) return false;
+        if (stopped || !queue.length || !$wire) {
+            uploading = false; stopped = false; queue = []; done = 0; total = 0;
+            hideProgress();
+            return;
+        }
+        uploading = true;
+        const file = queue.shift();
+        const index = done;
+        showProgress(file.name, index, total, 0);
 
-        if (count > 1) toast('Only one file can be attached at a time. Added the first one.');
+        const after = () => { done++; next(); };
+        // A rejected file shows its reason above the message box
+        $wire.upload('incoming', file, after, after,
+            (e) => showProgress(file.name, index, total, e.detail?.progress));
+    }
 
-        // A rejected file shows its reason above the message box, as with 📎
-        $wire.upload('attachment', named(file), () => {}, () => {});
+    /** Adds files to the open chat's message box. False when no chat can take them. */
+    window._attachFilesToOpenChat = function (files) {
+        const list = Array.from(files || []).filter(Boolean);
+        const $wire = window._getChatComponent?.();
+        if (!list.length || !$wire || !document.getElementById('messageInput')) return false;
+
+        // Files already waiting plus these must fit the limit; extra ones are left out
+        const room = MAX_FILES - document.querySelectorAll('.attach-chip').length - queue.length;
+        if (list.length > room) {
+            toast(room > 0
+                ? `You can send up to ${MAX_FILES} files at a time. Added the first ${room}.`
+                : `You can send up to ${MAX_FILES} files at a time.`);
+        }
+        const take = list.slice(0, Math.max(0, room)).map(named);
+        queue.push(...take);
+        total += take.length;
+
+        if (!uploading && queue.length) next();
         document.getElementById('messageInput')?.focus();
         return true;
     };
+    const MAX_FILES = 10;   // same limit as the server
+
+    /** True (and says so) while picked files are still uploading, so Send waits for them. */
+    window._attachUploading = function () {
+        if (!uploading) return false;
+        toast('Please wait until the files finish uploading.');
+        return true;
+    };
+    document.addEventListener('submit', (e) => {
+        if (e.target.closest?.('.input-form') && window._attachUploading()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // Kept for older callers: one file
+    window._attachFileToOpenChat = (file) => window._attachFilesToOpenChat(file ? [file] : []);
+
+    // 📎 and 🖼 pick several files; they upload like dropped ones
+    document.addEventListener('change', (e) => {
+        const input = e.target.closest?.('[data-attach-picker]');
+        if (!input) return;
+        window._attachFilesToOpenChat(input.files);
+        input.value = '';
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#teamsUploadRemoveUploading')) return;
+        stopped = true;
+        queue = [];
+        try { window._getChatComponent?.().cancelUpload('incoming'); } catch (_) {}
+        hideProgress();
+    });
 
     document.addEventListener('paste', (e) => {
         const files = Array.from(e.clipboardData?.files || []);
@@ -4837,7 +4807,7 @@
         if ((e.clipboardData.getData('text/plain') || '').trim()) return;
 
         e.preventDefault();
-        window._attachFileToOpenChat(files[0], files.length);
+        window._attachFilesToOpenChat(files);
     });
 })();
 
@@ -4850,6 +4820,9 @@
 
     const WAIT_MS = 800;
     let timer = null;
+
+    // Sending clears the draft on the server: a save still waiting would only repeat it
+    window._cancelDraftSave = () => { clearTimeout(timer); timer = null; };
 
     document.addEventListener('input', (e) => {
         if (e.target?.id !== 'messageInput') return;
