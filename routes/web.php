@@ -59,6 +59,12 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/chat', ChatIndex::class)->name('chat.index');
 
+    // Download a chat as a text file
+    Route::get('/chat/{conversation}/export', \App\Http\Controllers\ChatExportController::class)
+        ->whereNumber('conversation')
+        ->middleware('throttle:10,1')
+        ->name('chat.export');
+
     Route::get('/user/{user}/profile-card', [ProfileController::class, 'cardData'])
         ->name('user.profile-card');
 });
