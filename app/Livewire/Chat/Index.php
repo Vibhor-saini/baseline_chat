@@ -42,6 +42,15 @@ class Index extends Component
     ];
 
     /** Shown to the user when a file is rejected. */
+    /** A recorded voice message: what browsers record (WebM/Ogg, or MP4 on Safari), up to 5 MB. */
+    public const VOICE_RULES = [
+        'required',
+        'file',
+        'max:5120',
+        'mimetypes:audio/webm,audio/ogg,audio/mp4,audio/x-m4a,audio/aac,audio/mpeg,audio/wav,audio/x-wav,video/webm,video/mp4,application/ogg',
+    ];
+    public const VOICE_MAX_SECONDS = 300;   // 5 minutes
+
     private const ATTACHMENT_MESSAGES = [
         'max'   => 'That file is too big. Files can be up to 5 MB.',
         'mimes' => 'That file type can\'t be sent. You can send images, PDF, Word, Excel, PowerPoint, TXT, ZIP and RAR files.',
@@ -109,6 +118,9 @@ class Index extends Component
 
     /** Livewire temp-upload file */
     public $attachment = null;
+
+    /** Voice message recorded in the browser, uploaded just before sendVoiceNote(). */
+    public $voiceNote = null;
 
     /** Forward modal ─────────────────────── */
     public bool   $showForwardModal    = false;
@@ -1439,6 +1451,70 @@ class Index extends Component
     public $dropAttachment = null;
 
     /** Returns true only when the file was really sent. */
+    /**
+     * Send the recorded voice message ($voiceNote) to the open chat.
+     * $seconds is the recorder's count: browsers often save files that do not
+     * say how long they are, so it is kept with the message.
+     */
+    public function sendVoiceNote(int $seconds): void
+    {
+        $conversation = $this->selectedConversation;
+        if (! $conversation || $conversation->status !== 'accepted') { $this->voiceNote = null; return; }
+        if ($this->isBlockedConversation($conversation)) { $this->voiceNote = null; return; }
+        if (! $this->voiceNote) return;
+
+        $this->resetErrorBag('voiceNote');
+        try {
+            $this->validate(['voiceNote' => self::VOICE_RULES], [
+                'voiceNote.max'       => 'That voice message is too long to send (5 MB at most).',
+                'voiceNote.mimetypes' => 'That recording could not be sent. Please try again.',
+            ]);
+        } catch (ValidationException $e) {
+            $this->voiceNote = null;
+            $this->dispatch('drop-send-error', message: $e->validator->errors()->first('voiceNote'));
+            throw $e;
+        }
+
+        $mime = $this->voiceNote->getMimeType();
+        $ext  = match (true) {
+            str_contains($mime, 'webm') => 'webm',
+            str_contains($mime, 'ogg')  => 'ogg',
+            str_contains($mime, 'mp4'), str_contains($mime, 'm4a'), str_contains($mime, 'aac') => 'm4a',
+            str_contains($mime, 'mpeg') => 'mp3',
+            default                     => 'wav',
+        };
+        $path = $this->voiceNote->storeAs('chat-files', \Illuminate\Support\Str::random(40) . '.' . $ext, 'public');
+        $this->voiceNote = null;
+
+        $replyToId = $this->replyingToMessageId
+            ? Message::withTrashed()
+                ->where('conversation_id', $conversation->id)
+                ->whereKey($this->replyingToMessageId)
+                ->value('id')
+            : null;
+
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_id'       => auth()->id(),
+            'body'            => '',
+            'type'            => 'voice',
+            'file_path'       => $path,
+            'file_name'       => 'Voice message.' . $ext,
+            'duration'        => max(1, min(self::VOICE_MAX_SECONDS, $seconds)),
+            'reply_to_id'     => $replyToId,
+        ]);
+        $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
+
+        $this->addOwnMessage($message);
+        $conversation->update(['last_message_at' => now()]);
+        $this->restoreForRecipient($conversation);
+        $this->loadConversations();
+
+        broadcast(new MessageSent($message))->toOthers();
+
+        $this->cancelReply();
+    }
+
     public function sendDroppedFile(int $conversationId): bool
     {
         $authId = auth()->id();
@@ -2248,6 +2324,7 @@ class Index extends Component
             'type'              => $original->deleted_at ? 'text' : $original->type,
             'file_path'         => $original->deleted_at ? null : $original->file_path,
             'file_name'         => $original->deleted_at ? null : $original->file_name,
+            'duration'          => $original->deleted_at ? null : $original->duration,
             'forwarded_from_id' => $original->id,
         ]);
 
@@ -2308,6 +2385,7 @@ class Index extends Component
             'type'              => $original->deleted_at ? 'text' : $original->type,
             'file_path'         => $original->deleted_at ? null : $original->file_path,
             'file_name'         => $original->deleted_at ? null : $original->file_name,
+            'duration'          => $original->deleted_at ? null : $original->duration,
             'forwarded_from_id' => $original->id,
         ]);
 
@@ -2359,11 +2437,12 @@ class Index extends Component
             // Show a sensible label even for deleted / media messages
             'body'        => $message->deleted_at
                 ? 'This message was deleted'
-                : ($message->type === 'image'
-                    ? '📷 Image'
-                    : ($message->type === 'file'
-                        ? '📎 ' . $message->fileName()
-                        : \Illuminate\Support\Str::limit($message->body, 80))),
+                : match ($message->type) {
+                    'image' => '📷 Image',
+                    'voice' => '🎤 Voice message (' . $message->durationLabel() . ')',
+                    'file'  => '📎 ' . $message->fileName(),
+                    default => \Illuminate\Support\Str::limit($message->body, 80),
+                },
         ];
     }
 
@@ -2425,6 +2504,7 @@ class Index extends Component
             'sender' => $message->sender?->name ?? 'Unknown',
             'body'   => match ($message->type) {
                 'image' => '📷 Photo',
+                'voice' => '🎤 Voice message (' . $message->durationLabel() . ')',
                 'file'  => '📎 ' . $message->fileName(),
                 default => \Illuminate\Support\Str::limit($message->body, 120),
             },
@@ -2797,6 +2877,7 @@ class Index extends Component
 
         $preview = match ($msg->type) {
             'image' => '📷 Photo',
+            'voice' => '🎤 Voice message (' . $msg->durationLabel() . ')',
             'file'  => '📎 ' . ($msg->fileName() ?? 'File'),
             default => \Illuminate\Support\Str::limit((string) $msg->body, 160),
         };

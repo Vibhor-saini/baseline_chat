@@ -3,6 +3,8 @@
   if ($latest && !$latest->deleted_at) {
       if ($latest->type === 'image') {
           $hoverPreviewText = '📷 Image';
+      } elseif ($latest->type === 'voice') {
+          $hoverPreviewText = '🎤 Voice message (' . $latest->durationLabel() . ')';
       } elseif ($latest->type === 'file') {
           $hoverPreviewText = '📎 ' . ($latest->fileName() ?? 'File');
       } elseif ($latest->forwarded_from_id && $latest->forwardedFrom) {
@@ -88,7 +90,11 @@
         $latestPreviewText = '';
         if ($latest && !$latest->deleted_at) {
             if ($latest->type !== 'text') {
-                $latestPreviewText = $latest->type === 'image' ? '📷 Image' : '📎 File';
+                $latestPreviewText = match ($latest->type) {
+                    'image' => '📷 Image',
+                    'voice' => '🎤 Voice message',
+                    default => '📎 File',
+                };
             } elseif ($latest->forwarded_from_id && $latest->forwardedFrom) {
                 $fwdBody = $latest->forwardedFrom->body ?? '';
                 $cleaned = $fwdBody

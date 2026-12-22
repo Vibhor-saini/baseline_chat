@@ -8067,3 +8067,105 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
+
+/* ── Voice messages ─────────────────────────────────────── */
+.voice-msg {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 220px;
+    max-width: 300px;
+    padding: 2px 0;
+}
+.voice-play {
+    width: 36px; height: 36px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,.16);
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background .15s;
+}
+.voice-play:hover { background: rgba(255,255,255,.26); }
+.voice-icon-pause { display: none; }
+.voice-msg.is-playing .voice-icon-play  { display: none; }
+.voice-msg.is-playing .voice-icon-pause { display: block; }
+.voice-msg.is-broken { opacity: .55; }
+.voice-track {
+    position: relative;
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255,255,255,.22);
+    cursor: pointer;
+}
+.voice-track::before { content: ''; position: absolute; inset: -8px 0; }   /* bigger click area */
+.voice-track:focus-visible { outline: 2px solid #a89cf7; outline-offset: 6px; }
+.voice-track-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 0;
+    border-radius: 2px;
+    background: currentColor;
+}
+.voice-track-knob {
+    position: absolute; top: 50%; left: 0;
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.voice-time {
+    font-size: .74rem;
+    opacity: .8;
+    min-width: 32px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.voice-mic { opacity: .55; display: inline-flex; }
+
+/* Recording bar: takes the place of the message box while recording */
+.voice-rec-bar { display: none; }
+body.voice-recording .voice-rec-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-subtle);
+}
+body.voice-recording .input-form { display: none !important; }
+.voice-rec-cancel, .voice-rec-send {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.voice-rec-cancel { background: transparent; color: #ff5f72; }
+.voice-rec-cancel:hover { background: rgba(255,95,114,.12); }
+.voice-rec-send { margin-left: auto; background: linear-gradient(135deg, var(--accent), #5e3de8); color: #fff; }
+.voice-rec-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #ff5f72;
+    animation: voiceRecPulse 1s ease-in-out infinite;
+}
+@keyframes voiceRecPulse { 50% { opacity: .25; } }
+.voice-rec-time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-primary); }
+.voice-rec-label { color: var(--text-muted); font-size: .82rem; }
+.voice-rec-level { display: inline-flex; align-items: center; gap: 3px; height: 20px; }
+.voice-rec-level span {
+    width: 3px; height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    transform: scaleY(.12);
+    transition: transform .08s linear;
+}
+.voice-rec-label--warn { color: #ffb74d; font-weight: 500; }

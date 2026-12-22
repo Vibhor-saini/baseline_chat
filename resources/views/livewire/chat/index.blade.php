@@ -667,6 +667,8 @@
                         <em>This message was deleted</em>
                       @elseif($message->replyTo->type === 'image')
                         📷 Image
+                      @elseif($message->replyTo->type === 'voice')
+                        🎤 Voice message ({{ $message->replyTo->durationLabel() }})
                       @elseif($message->replyTo->type === 'file')
                         📎 {{ $message->replyTo->fileName() }}
                       @else
@@ -682,7 +684,7 @@
                        For text messages: strip original body in case of legacy merged data.
                        For image/file: body IS the optional text (no stripping needed). --}}
                   @php
-                    if (in_array($message->type, ['image', 'file'])) {
+                    if (in_array($message->type, ['image', 'file', 'voice'])) {
                         // body holds only the optional text
                         $extraOnly = trim($message->body ?? '');
                     } else {
@@ -729,6 +731,8 @@
                            data-lightbox-msgid="{{ $message->id }}">
                           <img src="{{ $message->fileUrl() }}" alt="Image" class="msg-image" loading="lazy">
                         </a>
+                      @elseif($message->type === 'voice')
+                        @include('livewire.chat.partials.voice-player', ['message' => $message])
                       @elseif($message->type === 'file')
                         {{-- Show the actual forwarded file download --}}
                         @php $fwdIsPdf = str_ends_with(strtolower($message->fileName() ?? ''), '.pdf'); @endphp
@@ -781,6 +785,9 @@
                       <img src="{{ $message->fileUrl() }}" alt="Image" class="msg-image" loading="lazy">
                     </a>
                     @if($message->body)<p class="msg-caption">{{ $message->body }}</p>@endif
+
+                  @elseif($message->type === 'voice')
+                    @include('livewire.chat.partials.voice-player', ['message' => $message])
 
                   @elseif($message->type === 'file')
                     @php $isPdf = str_ends_with(strtolower($message->fileName() ?? ''), '.pdf'); @endphp
@@ -1219,6 +1226,20 @@
         </div>
         @endif
 
+        {{-- Shown while recording a voice message; chat.js fills it in --}}
+        <div class="voice-rec-bar" id="voiceRecBar" wire:ignore hidden role="status" aria-live="polite">
+          <button type="button" class="voice-rec-cancel" id="voiceRecCancel" title="Cancel" aria-label="Cancel recording">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          </button>
+          <span class="voice-rec-dot" aria-hidden="true"></span>
+          <span class="voice-rec-time" id="voiceRecTime">0:00</span>
+          <span class="voice-rec-level" id="voiceRecLevel" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+          <span class="voice-rec-label" id="voiceRecLabel">Recording…</span>
+          <button type="button" class="voice-rec-send" id="voiceRecSend" title="Send voice message" aria-label="Send voice message">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+
         <form wire:submit="sendMessage" class="input-form" enctype="multipart/form-data">
 
           {{-- Text input (textarea for multiline: Shift+Enter = newline, Enter = send) --}}
@@ -1264,6 +1285,13 @@
             <input type="file" id="fileInputImg" wire:model="attachment"
                    accept="image/*"
                    class="file-input-hidden" aria-label="Attach image">
+
+            {{-- Record a voice message (chat.js) --}}
+            <button type="button" class="input-action-btn" id="voiceRecBtn" title="Record voice message" aria-label="Record voice message">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/>
+              </svg>
+            </button>
 
           </div>
 
@@ -1620,6 +1648,7 @@
             </header>
             <p class="announce-body">
               @if($starred->type === 'image') 📷 Photo
+              @elseif($starred->type === 'voice') 🎤 Voice message ({{ $starred->durationLabel() }})
               @elseif($starred->type === 'file') 📎 {{ $starred->fileName() }}
               @else {!! nl2br(e(\Illuminate\Support\Str::limit($starred->body, 400))) !!}
               @endif
@@ -1838,6 +1867,8 @@
           <div class="fwd-modal-msg-body">
             @if($forwardingMessagePreview['type'] === 'image')
               <span class="fwd-modal-msg-media">&#128247; Image</span>
+            @elseif($forwardingMessagePreview['type'] === 'voice')
+              <span class="fwd-modal-msg-media">&#127908; Voice message</span>
             @elseif($forwardingMessagePreview['type'] === 'file')
               <span class="fwd-modal-msg-media">&#128206; File</span>
             @elseif($forwardingMessagePreview['body'])

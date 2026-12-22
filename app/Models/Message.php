@@ -18,6 +18,7 @@ class Message extends Model
         'type',          // text | image | file
         'file_path',
         'file_name',     // original client filename
+        'duration',      // voice message length in seconds
         'is_read',
         'delivered_at',
         'read_at',
@@ -32,6 +33,7 @@ class Message extends Model
         'edited_at'    => 'datetime',
         'deleted_at'   => 'datetime',
         'is_read'      => 'boolean',
+        'duration'     => 'integer',
     ];
 
     /*
@@ -146,5 +148,12 @@ class Message extends Model
     {
         return $this->file_name
             ?? ($this->file_path ? basename($this->file_path) : null);
+    }
+
+    /** "0:07", "1:25" — length of a voice message. */
+    public function durationLabel(): string
+    {
+        $s = max(0, (int) $this->duration);
+        return intdiv($s, 60) . ':' . str_pad((string) ($s % 60), 2, '0', STR_PAD_LEFT);
     }
 }
