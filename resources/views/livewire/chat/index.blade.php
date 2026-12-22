@@ -1026,6 +1026,14 @@
                       {{ $isStarred ? 'Unstar' : 'Star' }}
                     </button>
                     @endif
+                    @if($isMine && !$message->deleted_at)
+                    <button type="button" class="msg-more-item" role="menuitem"
+                            wire:click="showMessageInfo({{ $message->id }})"
+                            onclick="window._closeAllMsgMenus()">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                      Info
+                    </button>
+                    @endif
                     @if($isMine)
                     <div class="msg-more-divider" role="separator"></div>
                     <button type="button" class="msg-more-item msg-more-item--danger" role="menuitem"
@@ -1653,6 +1661,52 @@
 {{-- Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â
      FORWARD MODAL
 Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â --}}
+{{-- MESSAGE INFO: when one of my messages was sent, delivered and read --}}
+@if(!empty($messageInfo))
+<div class="modal-backdrop" id="msgInfoModal" wire:click.self="closeMessageInfo" role="dialog" aria-modal="true" aria-labelledby="msgInfoTitle">
+  <div class="fwd-modal-box msg-info-box">
+    <div class="fwd-modal-header">
+      <div>
+        <h3 class="fwd-modal-title" id="msgInfoTitle">Message info</h3>
+        <p class="fwd-modal-subtitle">Only you can see this.</p>
+      </div>
+      <button type="button" class="modal-close" wire:click="closeMessageInfo" aria-label="Close">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="msg-info-preview">{{ $messageInfo['preview'] }}</div>
+
+    <ul class="msg-info-list">
+      <li class="msg-info-row {{ $messageInfo['read'] ? 'msg-info-row--read' : '' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 13 6 18 16 7"/><polyline points="9 16 11 18 23 6"/></svg>
+        <span class="msg-info-label">Read</span>
+        <span class="msg-info-time">{{ $messageInfo['read'] ?? 'Not read yet' }}</span>
+      </li>
+      <li class="msg-info-row">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 13 6 18 16 7"/><polyline points="9 16 11 18 23 6"/></svg>
+        <span class="msg-info-label">Delivered</span>
+        <span class="msg-info-time">{{ $messageInfo['delivered'] ?? 'Not delivered yet' }}</span>
+      </li>
+      <li class="msg-info-row">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="4 13 9 18 20 7"/></svg>
+        <span class="msg-info-label">Sent</span>
+        <span class="msg-info-time">{{ $messageInfo['sent'] }}</span>
+      </li>
+      @if($messageInfo['edited'])
+      <li class="msg-info-row">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        <span class="msg-info-label">Edited</span>
+        <span class="msg-info-time">{{ $messageInfo['edited'] }}</span>
+      </li>
+      @endif
+    </ul>
+  </div>
+</div>
+@endif
+
 @if($showForwardModal)
 <div class="modal-backdrop" wire:click.self="closeForwardModal" role="dialog" aria-modal="true" aria-label="Forward message">
   <div class="fwd-modal-box">

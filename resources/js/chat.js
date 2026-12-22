@@ -1437,6 +1437,7 @@
                 .listen('.message.delivered', (event) => {
                     updateTickDOM(event.messageId, 'delivered');
                     updateSidebarTick(currentConversationId, 'delivered');
+                    window._refreshMessageInfoIfOpen?.();
                 })
                 .listen('.message.read', (event) => {
                     // Only mark ticks as read if this event is for the currently open conversation
@@ -4865,4 +4866,20 @@
             }
         });
     });
+})();
+
+/* ── Message info panel: Escape closes it; a "delivered" event refreshes it ── */
+(function () {
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !document.getElementById('msgInfoModal')) return;
+        window._getChatComponent?.()?.call('closeMessageInfo');
+    });
+
+    // Delivery ticks are pushed to the page without a server round trip,
+    // so ask the server again while the panel is open.
+    window._refreshMessageInfoIfOpen = function () {
+        if (document.getElementById('msgInfoModal')) {
+            window._getChatComponent?.()?.call('refreshMessageInfo');
+        }
+    };
 })();
