@@ -4834,3 +4834,35 @@
         window._attachFileToOpenChat(files[0], files.length);
     });
 })();
+
+/* ══════════════════════════════════════════════════════
+   DRAFTS — save what is typed in the open chat shortly after typing
+   stops, so it is still there after a reload or on another device.
+══════════════════════════════════════════════════════ */
+(function () {
+    'use strict';
+
+    const WAIT_MS = 800;
+    let timer = null;
+
+    document.addEventListener('input', (e) => {
+        if (e.target?.id !== 'messageInput') return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            window._getChatComponent?.()?.call('saveDraft');
+        }, WAIT_MS);
+    });
+
+    // Sending or switching chats saves (or clears) the draft on the server
+    // already: a pending save would only repeat it.
+    document.addEventListener('livewire:init', () => {
+        Livewire.hook('commit', ({ commit }) => {
+            const calls = (commit.calls || []).map(c => c.method);
+            if (calls.includes('sendMessage') || calls.includes('selectConversation')) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        });
+    });
+})();
