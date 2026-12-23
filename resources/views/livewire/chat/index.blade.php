@@ -605,6 +605,7 @@
           $groupGapSecs  = 120; // new sender group if > 2 min gap
         @endphp
         @php $starredSet = array_flip($this->starredInChat); @endphp
+        @php $iAmGroupAdmin = $selectedConversation->is_group && $this->amGroupAdmin(); @endphp
         @forelse($messages as $message)
           @php
             $isMine      = $message->sender_id === auth()->id();
@@ -890,27 +891,17 @@
                         </div>
                       </div>
                     @else
-                      {{-- Links are matched inside the already-escaped body (the pattern stops at < > " '),
-                           so the match is safe HTML as it is; escaping it again showed "&" as "&amp;". --}}
                       @php $isLong = mb_strlen($message->body) > 180 || substr_count($message->body, "\n") >= 3; @endphp
                       @if($isLong)
                       <div class="msg-text-wrap" id="msg-wrap-{{ $message->id }}">
-                        <span class="msg-text" id="msg-text-{{ $message->id }}">{!! preg_replace_callback(
-                            '/https?:\/\/[^\s<>"\']+/i',
-                            fn($m) => '<a class="msg-link" href="' . $m[0] . '" data-href="' . $m[0] . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . $m[0] . '">' . $m[0] . '</a>',
-                            e($message->body)
-                        ) !!}</span>
+                        <span class="msg-text" id="msg-text-{{ $message->id }}">{!! $message->bodyHtml($selectedConversation->is_group ? $this->mentionNames : [], auth()->id()) !!}</span>
                         <button type="button" class="msg-read-more" aria-expanded="false"
                                 onclick="window._toggleReadMore(this)" aria-label="Read more">
                           Read more
                         </button>
                       </div>
                       @else
-                      <span class="msg-text" id="msg-text-{{ $message->id }}">{!! preg_replace_callback(
-                          '/https?:\/\/[^\s<>"\']+/i',
-                          fn($m) => '<a class="msg-link" href="' . $m[0] . '" data-href="' . $m[0] . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . $m[0] . '">' . $m[0] . '</a>',
-                          e($message->body)
-                      ) !!}</span>
+                      <span class="msg-text" id="msg-text-{{ $message->id }}">{!! $message->bodyHtml($selectedConversation->is_group ? $this->mentionNames : [], auth()->id()) !!}</span>
                       @endif
                       {{-- Card for the first link: title, description and picture of the page --}}
                       @php $lp = $message->linkPreview; @endphp
@@ -954,7 +945,7 @@
                         title="{{ $message->created_at->format('M j, Y  g:i A') }}">{{ $message->created_at->format('g:i A') }}</span>
                   @if($isMine)
                     <span class="msg-tick" id="tick-{{ $message->id }}">
-                      @include('livewire.chat.partials.tick', ['status' => $message->deliveryStatus()])
+                      @include('livewire.chat.partials.tick', ['status' => $this->groupTicks[$message->id] ?? $message->deliveryStatus()])
                     </span>
                   @endif
                 </span>
@@ -1087,7 +1078,7 @@
                       {{ $isStarred ? 'Unstar' : 'Star' }}
                     </button>
                     @endif
-                    @if($isMine && !$message->deleted_at && !$selectedConversation->is_group)
+                    @if($isMine && !$message->deleted_at)
                     <button type="button" class="msg-more-item" role="menuitem"
                             wire:click="showMessageInfo({{ $message->id }})"
                             onclick="window._closeAllMsgMenus()">
@@ -1095,10 +1086,10 @@
                       Info
                     </button>
                     @endif
-                    @if($isMine)
+                    @if($isMine || $iAmGroupAdmin)
                     <div class="msg-more-divider" role="separator"></div>
                     <button type="button" class="msg-more-item msg-more-item--danger" role="menuitem"
-                            onclick="window._openDeleteConfirm({{ $message->id }}); window._closeAllMsgMenus()">
+                            onclick="window._openDeleteConfirm({{ $message->id }}@if(!$isMine), @js($message->sender->name)@endif); window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
                       Delete
                     </button>
@@ -1138,7 +1129,7 @@
         @endforelse
 
         {{-- Typing Indicator --}}
-        <div id="typing-indicator-row" class="typing-indicator-row" style="display:none" aria-live="polite">
+        <div id="typing-indicator-row" wire:ignore class="typing-indicator-row" style="display:none" aria-live="polite">
           <div class="typing-avatar" id="typing-indicator-avatar"></div>
           <div class="typing-bubble">
             <span class="typing-dot"></span>
@@ -1270,6 +1261,15 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>
         </div>
+
+        @if($selectedConversation->is_group)
+        {{-- People to pick after typing "@"; chat.js fills the list in --}}
+        <div class="mention-box" wire:key="mention-box" id="mentionBox"
+             data-people="{{ json_encode(collect($this->groupMembers)->where('id', '!=', auth()->id())->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'color' => \App\Helpers\AvatarColor::gradient($m->id), 'photo' => $m->profile_image ? Storage::url($m->profile_image) : null])->values()) }}"
+             data-my-name="{{ auth()->user()->name }}">
+          <div class="mention-menu" id="mentionMenu" role="listbox" aria-label="Mention someone" wire:ignore hidden></div>
+        </div>
+        @endif
 
         <form wire:submit="sendMessage" class="input-form" enctype="multipart/form-data">
 
@@ -1762,7 +1762,12 @@
 
     <div class="msg-info-preview">{{ $messageInfo['preview'] }}</div>
 
+    @isset($messageInfo['group'])
+    @include('livewire.chat.partials.group-message-info', ['info' => $messageInfo['group']])
+    @endisset
+
     <ul class="msg-info-list">
+      @empty($messageInfo['group'])
       <li class="msg-info-row {{ $messageInfo['read'] ? 'msg-info-row--read' : '' }}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 13 6 18 16 7"/><polyline points="9 16 11 18 23 6"/></svg>
         <span class="msg-info-label">Read</span>
@@ -1773,6 +1778,7 @@
         <span class="msg-info-label">Delivered</span>
         <span class="msg-info-time">{{ $messageInfo['delivered'] ?? 'Not delivered yet' }}</span>
       </li>
+      @endempty
       <li class="msg-info-row">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="4 13 9 18 20 7"/></svg>
         <span class="msg-info-label">Sent</span>
@@ -2090,7 +2096,7 @@
 {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      DELETE CONFIRMATION MODAL
 â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
-<div id="deleteConfirmOverlay"
+<div id="deleteConfirmOverlay" wire:ignore
      class="del-confirm-overlay"
      style="display:none"
      role="dialog"
@@ -2107,7 +2113,7 @@
       </svg>
     </div>
     <h3 class="del-confirm-title" id="delConfirmTitle">Delete message?</h3>
-    <p class="del-confirm-body">This message will be deleted for everyone. This action cannot be undone.</p>
+    <p class="del-confirm-body" id="delConfirmBody">This message will be deleted for everyone. This action cannot be undone.</p>
     <div class="del-confirm-actions">
       <button type="button" class="del-confirm-btn del-confirm-btn--cancel" onclick="window._closeDeleteConfirm()">
         Cancel

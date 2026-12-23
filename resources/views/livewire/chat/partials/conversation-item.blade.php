@@ -135,7 +135,7 @@
           <span>{{ $latestPreviewShort }}</span>
         @elseif($latest)
           @if($isMineLatest)
-            @include('livewire.chat.partials.tick', ['status' => $latest->deliveryStatus()])
+            @include('livewire.chat.partials.tick', ['status' => $this->groupTicks[$latest->id] ?? $latest->deliveryStatus()])
             <span><span class="you-label">You:</span> {{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
           @else
             <span>@if($isGroup)<span class="you-label">{{ $latest->sender?->name ?? 'Unknown' }}:</span> @endif{{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>

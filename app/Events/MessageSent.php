@@ -99,6 +99,12 @@ class MessageSent implements ShouldBroadcastNow
             ? ['id' => $conversation->id, 'name' => $conversation->name]
             : null;
 
+        // "@Ravi" reaches Ravi even when they muted the group. The browser of each
+        // person looks for their own id here.
+        $this->message['mentioned_ids'] = $conversation?->is_group
+            ? $message->mentionedIn($conversation->members()->where('users.id', '!=', $message->sender_id)->pluck('users.name', 'users.id')->all())
+            : [];
+
         $this->recipientIds = $recipientIds ?? $conversation?->recipientIds($message->sender_id) ?? [];
 
         // Lets the recipient's browser skip the sound and notification for a

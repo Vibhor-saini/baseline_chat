@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Validator;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use App\Models\User;
 use App\Models\Message;
+use App\Models\MessageReceipt;
 use App\Models\Conversation;
 use App\Models\MessageReaction;
 use App\Events\MessageSent;
@@ -485,7 +486,7 @@ class Index extends Component
     /** Add what the open group got since the last message on screen, such as "Asha added Ravi". */
     private function loadMissedGroupMessages(): void
     {
-        unset($this->groupMembers, $this->groupMemberNames);
+        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->groupTicks);
         if ($this->hasNewerMessages) return;   // an old part is shown; "Go to latest" loads them
 
         $last  = end($this->messages);
@@ -1018,7 +1019,8 @@ class Index extends Component
                 ->where('sender_id', '!=', $authId)
                 ->where('id', '>', $this->clearedUpTo($conversationId))
                 ->max('id');
-            if ($lastId) $this->setGroupReadUpTo($conversationId, $lastId - 1);
+            // Only my own badge: what others see as read by me stays as it is
+            if ($lastId) $this->setGroupReadUpTo($conversationId, $lastId - 1, tellSenders: false);
         } else {
             Message::where('conversation_id', $conversationId)
                 ->where('sender_id', '!=', $authId)
@@ -1045,7 +1047,7 @@ class Index extends Component
 
         // Broadcast to the message sender to refresh their sidebar
         // This updates their tick from blue to grey
-        // (a group shows no read ticks, so nobody else needs to know)
+        // (in a group the ticks stay, so nobody else needs to know)
         if (! $conversation->is_group) {
             $this->broadcastConversationUpdate($conversation, ...$conversation->recipientIds($authId));
         }
@@ -1410,6 +1412,9 @@ class Index extends Component
             ->pluck('id');
 
         foreach ($ids as $id) $this->markMessagesDelivered($id);
+
+        // In a group the receiving side always reports it
+        MessageReceipt::deliver($me->id);
     }
 
     /** Last seen was hidden or shown in the profile panel: redraw the header. */
@@ -1418,7 +1423,7 @@ class Index extends Component
 
     private function markMessagesDelivered(int $conversationId): void
     {
-        if ($this->isGroup($conversationId)) return;   // no delivered ticks in groups
+        if ($this->isGroup($conversationId)) return;   // see MessageReceipt
 
         $now = now();
 
@@ -1907,7 +1912,9 @@ class Index extends Component
 
         if ($this->selectedConversation?->is_group) {
             // Each member has their own place in a group; the message itself stays as it is
-            if ($this->activeScreen === 'chat') $this->setGroupReadUpTo($incomingConvId, $message->id);
+            $this->activeScreen === 'chat'
+                ? $this->setGroupReadUpTo($incomingConvId, $message->id)
+                : MessageReceipt::deliver(auth()->id());
         } else {
             // Always mark as delivered (recipient's device received it)
             if (! $message->delivered_at) {
@@ -1978,13 +1985,21 @@ class Index extends Component
 
     public function deleteMessage(int $messageId): void
     {
-        $message = Message::where('id', $messageId)
-            ->fromPeople()
-            ->where('sender_id', auth()->id())
-            ->firstOrFail();
+        $message = Message::where('id', $messageId)->fromPeople()->firstOrFail();
 
         $conversationId = $message->conversation_id;
         abort_unless($this->isParticipant($conversationId), 403);   // not in a group they left
+
+        // Your own message, or anyone's in a group where you are an admin
+        $conversation = Conversation::find($conversationId);
+        $isMine       = $message->sender_id === auth()->id();
+        if (! $isMine) {
+            abort_unless($conversation->is_group, 403);
+            if ($conversation->members()->find(auth()->id())?->pivot->role !== 'admin') {
+                $this->dispatch('drop-send-error', message: 'Only group admins can delete other people\'s messages.');
+                return;
+            }
+        }
 
         $message->deleteFileIfUnused();
         $message->delete(); // soft delete
@@ -1999,15 +2014,22 @@ class Index extends Component
 
         // Resolve the recipient so MessageDeleted can dual-broadcast to both
         // chat.{id} (active conversation) and user.{id} (any other screen).
-        $conversation = Conversation::find($conversationId);
-
-        broadcast(new MessageDeleted($messageId, $conversationId, $conversation?->recipientIds(auth()->id()) ?? []))->toOthers();
+        broadcast(new MessageDeleted($messageId, $conversationId, $conversation->recipientIds(auth()->id())))->toOthers();
 
         foreach ($this->messages as $i => $msg) {
             if ($msg->id === $messageId) {
                 $this->messages[$i]->deleted_at = now();
                 break;
             }
+        }
+
+        if (! $isMine) {
+            // The group sees which admin did it
+            $conversation->addSystemLine(auth()->user()->name . ' deleted a message from ' . ($message->sender?->name ?? 'Unknown'), auth()->id());
+            unset($this->groupActivity);
+            $this->refreshConversationData();
+            $this->tellGroup($conversation);
+            return;
         }
 
         $this->loadConversations();
@@ -2808,12 +2830,7 @@ class Index extends Component
     public function broadcastTyping(bool $isTyping): void
     {
         if (! $this->selectedConversation) return;
-        if ($this->selectedConversation->is_group) return;   // groups do not show who is typing yet
         if ($this->isBlockedConversation($this->selectedConversation)) return;
-
-        $recipientId = $this->selectedConversation->user_one_id === auth()->id()
-            ? $this->selectedConversation->user_two_id
-            : $this->selectedConversation->user_one_id;
 
         $avatarColor = \App\Helpers\AvatarColor::gradient(auth()->id());
 
@@ -2826,7 +2843,7 @@ class Index extends Component
                 : '',
             $avatarColor, // Add avatar color
             $isTyping,
-            $recipientId,
+            $this->selectedConversation->recipientIds(auth()->id()),
         ))->toOthers();
     }
 
@@ -3145,7 +3162,7 @@ class Index extends Component
     public function showMessageInfo(int $messageId): void
     {
         $this->messageInfo = [];
-        if (! $this->selectedConversationId || $this->selectedConversation?->is_group) return;
+        if (! $this->selectedConversationId) return;
 
         $msg = Message::where('conversation_id', $this->selectedConversationId)
             ->where('sender_id', auth()->id())
@@ -3159,6 +3176,17 @@ class Index extends Component
             'file'  => '📎 ' . ($msg->fileName() ?? 'File'),
             default => \Illuminate\Support\Str::limit((string) $msg->body, 160),
         };
+
+        if ($this->selectedConversation->is_group) {
+            $this->messageInfo = [
+                'id'      => $msg->id,
+                'preview' => $preview,
+                'sent'    => $this->infoTime($msg->created_at),
+                'edited'  => $this->infoTime($msg->edited_at),
+                'group'   => $this->groupMessageInfo($msg),
+            ];
+            return;
+        }
 
         $read = $msg->deliveryStatus() === 'read' ? $msg->read_at : null;
 
@@ -3271,8 +3299,10 @@ class Index extends Component
     }
 
     /** Remember how far the signed-in user has read a group. */
-    private function setGroupReadUpTo(int $conversationId, int $messageId): void
+    private function setGroupReadUpTo(int $conversationId, int $messageId, bool $tellSenders = true): void
     {
+        if ($tellSenders) MessageReceipt::read(auth()->id(), $conversationId, $messageId);
+
         DB::table('group_members')
             ->where('conversation_id', $conversationId)
             ->where('user_id', auth()->id())

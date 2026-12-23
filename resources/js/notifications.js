@@ -106,10 +106,16 @@
         return body.length > 120 ? body.slice(0, 117) + '…' : body;
     }
 
-    /** "Asha", or "Asha in Office Group" for a group message. */
+    /** Somebody wrote "@" and my name in a group. */
+    function mentionsMe(message) {
+        return (message.mentioned_ids || []).map(String).includes(myId());
+    }
+
+    /** "Asha", "Asha in Office Group", or "Asha mentioned you in Office Group". */
     function notificationTitle(message) {
         const name = message.sender?.name || 'New message';
-        return message.group ? `${name} in ${message.group.name}` : name;
+        if (!message.group) return name;
+        return `${name} ${mentionsMe(message) ? 'mentioned you ' : ''}in ${message.group.name}`;
     }
 
     function openConversation(conversationId) {
@@ -143,9 +149,11 @@
      */
     window._bcNotifyIncoming = function (message, isOpenChat) {
         if (!message || String(message.sender_id) === myId()) return;
-        if (message.recipient_muted) return; // the user muted this chat
+        // A muted chat stays quiet, unless I am mentioned in it
+        const quiet = !mentionsMe(message);
+        if (quiet && message.recipient_muted) return;
         // The open chat's channel is shared by everyone in it, so ask the page
-        if (isOpenChat && document.querySelector('.teams-chat-root')?.dataset.chatMuted === '1') return;
+        if (quiet && isOpenChat && document.querySelector('.teams-chat-root')?.dataset.chatMuted === '1') return;
         if (isDoNotDisturb()) return;
 
         const away = userIsAway();
