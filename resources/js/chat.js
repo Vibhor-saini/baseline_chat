@@ -1752,7 +1752,7 @@
                 applyProfileUpdate(event.userId, event.status, event.name, event.avatarUrl, event.statusQuote || '');
                 applyPresence();
             })
-            .listen('.account.suspended', (event) => {
+            .listen('.account.suspended', async (event) => {
                 
                 // S-4: Instant disconnect on account suspension
                 // 1. Disconnect WebSocket
@@ -1761,7 +1761,10 @@
                 }
                 
                 // 2. Show suspension message
-                alert(event.reason || 'Your account has been suspended. Please contact support.');
+                await window.appAlert({
+                    title: 'Account suspended',
+                    message: event.reason || 'Your account has been suspended. Please contact support.',
+                });
                 
                 // 3. Logout user (invalidate session)
                 fetch('/logout', {
@@ -3555,7 +3558,10 @@
             const menu = document.getElementById(`conv-menu-${conversationId}`);
             if (menu) menu.style.display = 'none';
         } else {
-            alert('Please allow popups for this site to open chat in a new window.');
+            window.appAlert({
+                title: 'Popup blocked',
+                message: 'Please allow popups for this site to open chat in a new window.',
+            });
         }
     };
 

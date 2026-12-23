@@ -6614,6 +6614,18 @@ body.sidebar-resizing * {
     box-shadow: 0 4px 12px rgba(255, 79, 106, 0.3);
 }
 
+.delete-modal-btn--primary {
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid transparent;
+}
+
+.delete-modal-btn--primary:hover { background: var(--accent-bright); }
+
+/* The app's own alert/confirm popup (dialog.js) sits above everything else */
+.app-dialog { z-index: 10050; }
+.app-dialog .delete-modal-desc { white-space: pre-line; overflow-wrap: anywhere; }
+
 .delete-modal-btn--delete:active {
     transform: scale(0.98);
 }

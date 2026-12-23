@@ -270,7 +270,8 @@
     <button type="button"
             class="conv-menu-item conv-menu-item--danger"
             wire:click="blockUser({{ $other->id }})"
-            wire:confirm="Block {{ $other->name }}? Neither of you will be able to send messages in this chat until you unblock."
+            wire:confirm="Neither of you will be able to send messages in this chat until you unblock."
+            data-confirm-title="Block {{ $other->name }}?" data-confirm-button="Block"
             onclick="event.stopPropagation();"
             title="Stop messages from {{ $other->name }}">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
