@@ -15,7 +15,7 @@ class Message extends Model
         'conversation_id',
         'sender_id',
         'body',
-        'type',          // text | image | file
+        'type',          // text | image | file | voice | system ("Asha added Ravi")
         'file_path',
         'file_name',     // original client filename
         'duration',      // voice message length in seconds
@@ -85,6 +85,12 @@ class Message extends Model
     |--------------------------------------------------------------------------
     */
 
+    /** Scope: what people wrote, without lines like "Asha added Ravi". */
+    public function scopeFromPeople($query)
+    {
+        return $query->where('messages.type', '!=', 'system');
+    }
+
     /** Scope: leave out messages this user cleared with "Delete chat". */
     public function scopeNotClearedBy($query, int $userId)
     {
@@ -109,6 +115,7 @@ class Message extends Model
             ->where('group_members.user_id', $userId);
 
         return $query
+            ->fromPeople()
             ->where('messages.sender_id', '!=', $userId)
             ->where(fn ($q) => $q
                 ->where(fn ($one) => $one->whereNull('messages.read_at')->whereNotExists($member))

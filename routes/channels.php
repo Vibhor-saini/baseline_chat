@@ -44,14 +44,17 @@ Broadcast::channel('user.{id}', function ($user, $id) {
 |--------------------------------------------------------------------------
 | CONVERSATION CHANNEL
 | Only the two people of a one-to-one chat, or the members of a group.
+| The key is part of a group's channel name once somebody has left it.
 |--------------------------------------------------------------------------
 */
 
-Broadcast::channel('chat.{conversationId}', function ($user, $conversationId) {
-    return \App\Models\Conversation::where('id', $conversationId)
-        ->withParticipant($user->id)
-        ->exists();
-});
+$inChat = fn ($user, $conversationId) => \App\Models\Conversation::where('id', $conversationId)
+    ->withParticipant($user->id)
+    ->exists();
+
+Broadcast::channel('chat.{conversationId}', $inChat);
+Broadcast::channel('chat.{conversationId}.{key}', fn ($user, $conversationId, $key) => $inChat($user, $conversationId));
+
 /*
 |--------------------------------------------------------------------------
 | ANNOUNCEMENTS CHANNEL

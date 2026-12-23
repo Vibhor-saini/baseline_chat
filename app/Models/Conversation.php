@@ -27,6 +27,7 @@ class Conversation extends Model
         'name',
         'photo',
         'created_by',
+        'description',
     ];
 
     protected $casts = [
@@ -48,6 +49,12 @@ class Conversation extends Model
     public function userTwo()
     {
         return $this->belongsTo(User::class, 'user_two_id');
+    }
+
+    /** Who made the group (null once their account is deleted). */
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     /** The people in a group (empty for a one-to-one chat). */
@@ -106,6 +113,52 @@ class Conversation extends Model
             : [$this->user_one_id, $this->user_two_id];
 
         return array_values(array_diff(array_map('intval', array_filter($ids)), [$exceptUserId]));
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | GROUP MEMBERSHIP
+    |--------------------------------------------------------------------------
+    */
+
+    /** Take someone out of the group, and move it to a new live channel (see channelFor). */
+    public function removeMember(int $userId): void
+    {
+        $this->members()->detach($userId);
+        $this->increment('channel_key');
+    }
+
+    /** A group whose last admin is gone gets a new one: whoever has been in it longest. */
+    public function ensureAdmin(): void
+    {
+        if ($this->members()->wherePivot('role', 'admin')->exists()) return;
+
+        $next = $this->members()
+            ->orderByRaw("case when users.account_status = 'active' then 0 else 1 end")
+            ->orderBy('group_members.id')
+            ->first();
+        if (! $next) return;
+
+        $this->members()->updateExistingPivot($next->id, ['role' => 'admin']);
+        $this->addSystemLine($next->name . ' is now an admin', $next->id);
+    }
+
+    /** A line in the group such as "Asha added Ravi". It is never unread and makes no sound. */
+    public function addSystemLine(string $text, int $byUserId): void
+    {
+        $this->messages()->create(['sender_id' => $byUserId, 'type' => 'system', 'body' => $text]);
+        $this->update(['last_message_at' => now()]);
+    }
+
+    /**
+     * Name of a chat's live channel. A group gets a new one each time somebody
+     * leaves, because a connection they still have open can't be cut off.
+     */
+    public static function channelFor(int $id): string
+    {
+        $key = (int) static::whereKey($id)->value('channel_key');
+
+        return "chat.$id" . ($key ? ".$key" : '');
     }
 
     /** What the signed-in user sees as this chat's name, photo and avatar colour. */

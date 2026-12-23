@@ -33,7 +33,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads;
+    use WithFileUploads, ManagesGroup;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -297,7 +297,7 @@ class Index extends Component
                 ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $searchTerm))
                 // Search in message content
                 ->orWhereHas('messages', function ($msgQuery) use ($searchTerm, $userId) {
-                    $msgQuery->where('body', 'like', $searchTerm)
+                    $msgQuery->fromPeople()->where('body', 'like', $searchTerm)
                              ->whereNull('deleted_at')
                              ->notClearedBy($userId);
                 });
@@ -477,8 +477,35 @@ class Index extends Component
 
             if ($fresh) {
                 $this->selectedConversation = $fresh;
+                if ($fresh->is_group) $this->loadMissedGroupMessages();
             }
         }
+    }
+
+    /** Add what the open group got since the last message on screen, such as "Asha added Ravi". */
+    private function loadMissedGroupMessages(): void
+    {
+        unset($this->groupMembers, $this->groupMemberNames);
+        if ($this->hasNewerMessages) return;   // an old part is shown; "Go to latest" loads them
+
+        $last  = end($this->messages);
+        $newer = Message::withTrashed()
+            ->where('conversation_id', $this->selectedConversationId)
+            ->where('id', '>', $last ? $last->id : $this->clearedUpTo($this->selectedConversationId))
+            ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'])
+            ->oldest('id')
+            ->take(50)
+            ->get();
+        if ($newer->isEmpty()) return;
+
+        $this->messages         = array_merge($this->messages, $newer->all());
+        $this->oldestLoadedMsgId ??= $this->messages[0]->id;
+        $this->hasNewerMessages = $this->newerMessagesExist();
+        if ($this->activeScreen === 'chat') {
+            $this->setGroupReadUpTo($this->selectedConversationId, end($this->messages)->id);
+            $this->loadConversations();
+        }
+        $this->dispatch('group-lines-added');
     }
 
     /**
@@ -631,6 +658,7 @@ class Index extends Component
 
     public function openGroupModal(): void
     {
+        $this->closeGroupPanel();
         $this->closeGroupModal();
         $this->showGroupModal = true;
     }
@@ -692,6 +720,7 @@ class Index extends Component
     {
         $this->resetErrorBag('groupPhoto');
         if (! $this->groupPhoto) return;
+        $this->groupPhotoRemoved = false;
 
         try {
             $this->validateOnly('groupPhoto', ['groupPhoto' => $this->groupRules()['groupPhoto']], $this->groupMessages());
@@ -722,19 +751,11 @@ class Index extends Component
     public function createGroup(): void
     {
         $authId          = auth()->id();
-        $this->groupName = trim(preg_replace('/\s+/u', ' ', $this->groupName) ?? '');
+        $this->groupName = $this->tidyGroupName($this->groupName);
 
         $this->validate($this->groupRules(), $this->groupMessages());
 
-        // The list comes from the browser: keep only people this user may add
-        $picked  = collect($this->groupPeople)->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->unique();
-        $allowed = collect($this->groupContacts)->pluck('id');
-        $people  = $picked->intersect($allowed)->values();
-
-        if ($people->count() !== $picked->count()) {
-            $this->groupPeople = $people->map(fn ($id) => (string) $id)->all();
-            throw ValidationException::withMessages(['groupPeople' => 'Someone you picked can\'t be added any more. Check the list and try again.']);
-        }
+        $people = collect($this->pickedPeople($this->groupContacts))->keys();
         if ($people->count() < Conversation::GROUP_MIN_MEMBERS - 1) {
             throw ValidationException::withMessages(['groupPeople' => 'Choose at least ' . (Conversation::GROUP_MIN_MEMBERS - 1) . ' people.']);
         }
@@ -774,7 +795,8 @@ class Index extends Component
 
     public function selectConversation(int $conversationId): void
     {
-        $this->messageInfo = [];   // info panel belongs to the chat that was open
+        $this->messageInfo = [];   // info panels belong to the chat that was open
+        $this->closeGroupPanel();
 
         // ── Authorization: user must be a participant ──────────────────────
         $authId       = auth()->id();
@@ -992,6 +1014,7 @@ class Index extends Component
         // (Microsoft Teams style - just 1 message for reminder)
         if ($conversation->is_group) {
             $lastId = Message::where('conversation_id', $conversationId)
+                ->fromPeople()
                 ->where('sender_id', '!=', $authId)
                 ->where('id', '>', $this->clearedUpTo($conversationId))
                 ->max('id');
@@ -1635,6 +1658,7 @@ class Index extends Component
         // re-check that the quoted message belongs to this conversation.
         $replyToId = $this->replyingToMessageId
             ? Message::withTrashed()
+                ->fromPeople()
                 ->where('conversation_id', $this->selectedConversation->id)
                 ->whereKey($this->replyingToMessageId)
                 ->value('id')
@@ -1955,10 +1979,12 @@ class Index extends Component
     public function deleteMessage(int $messageId): void
     {
         $message = Message::where('id', $messageId)
+            ->fromPeople()
             ->where('sender_id', auth()->id())
             ->firstOrFail();
 
         $conversationId = $message->conversation_id;
+        abort_unless($this->isParticipant($conversationId), 403);   // not in a group they left
 
         $message->deleteFileIfUnused();
         $message->delete(); // soft delete
@@ -2029,6 +2055,7 @@ class Index extends Component
             ->where('type', 'text')
             ->whereNull('deleted_at')
             ->firstOrFail();
+        abort_unless($this->isParticipant($message->conversation_id), 403);
 
         if ($this->isBlockedConversation(Conversation::find($message->conversation_id))) {
             $this->cancelEdit();
@@ -2361,6 +2388,7 @@ class Index extends Component
         // C-6: Verify message belongs to the currently open conversation
         abort_unless(
             Message::where('id', $messageId)
+                ->fromPeople()
                 ->where('conversation_id', $this->selectedConversationId)
                 ->exists(),
             403
@@ -2426,7 +2454,7 @@ class Index extends Component
 
     public function openForwardModal(int $messageId): void
     {
-        $msg = Message::withTrashed()->with('sender')->find($messageId);
+        $msg = Message::withTrashed()->fromPeople()->with('sender')->find($messageId);
         if (! $msg) return;
 
         abort_unless($this->isParticipant($msg->conversation_id), 403);
@@ -2541,7 +2569,7 @@ class Index extends Component
         $authId = auth()->id();
 
         // C-5: Verify source message belongs to a conversation the user is in
-        $original = Message::withTrashed()->findOrFail($this->forwardingMessageId);
+        $original = Message::withTrashed()->fromPeople()->findOrFail($this->forwardingMessageId);
         abort_unless(
             Conversation::where('id', $original->conversation_id)
                 ->withParticipant($authId)
@@ -2600,7 +2628,7 @@ class Index extends Component
     {
         $authId = auth()->id();
 
-        $original = Message::withTrashed()->find($messageId);
+        $original = Message::withTrashed()->fromPeople()->find($messageId);
         if (! $original) return;
 
         // Verify source conversation access
@@ -2672,6 +2700,7 @@ class Index extends Component
     {
         // Verify the message belongs to the currently open conversation.
         $message = Message::withTrashed()
+            ->fromPeople()
             ->with('sender')
             ->where('conversation_id', $this->selectedConversationId)
             ->find($messageId);
@@ -2707,7 +2736,7 @@ class Index extends Component
         $conversationId = $this->selectedConversationId;
         if (! $conversationId || ! $this->isParticipant($conversationId)) return;
 
-        $message = Message::where('conversation_id', $conversationId)->find($messageId);
+        $message = Message::where('conversation_id', $conversationId)->fromPeople()->find($messageId);
         if (! $message || $message->id <= $this->clearedUpTo($conversationId)) return;
 
         Conversation::whereKey($conversationId)
@@ -2919,7 +2948,7 @@ class Index extends Component
     public function toggleStar(int $messageId): void
     {
         $authId  = auth()->id();
-        $message = Message::find($messageId); // deleted messages cannot be starred
+        $message = Message::fromPeople()->find($messageId); // deleted messages cannot be starred
         if (! $message || ! $this->isParticipant($message->conversation_id)) return;
         if ($message->id <= $this->clearedUpTo($message->conversation_id)) return;
 

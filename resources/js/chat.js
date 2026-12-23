@@ -1442,8 +1442,12 @@
         let currentConversationChannel = null;
         let currentConversationId      = null;
 
-        function connectToConversation(conversationId) {
-            if (!conversationId || String(conversationId) === String(currentConversationId)) return;
+        function connectToConversation(conversationId, channel) {
+            if (!conversationId || channel === currentConversationChannel) return;
+
+            // Somebody left this group, so it moved to a new channel. Messages sent
+            // before the new one is ready are fetched once it is.
+            const moved = String(conversationId) === String(currentConversationId);
 
             if (currentConversationChannel) {
                 Echo.leave(currentConversationChannel);
@@ -1451,10 +1455,11 @@
                 stopTypingNow();
             }
 
-            currentConversationChannel = `chat.${conversationId}`;
+            currentConversationChannel = channel;
             currentConversationId      = conversationId;
 
             Echo.private(currentConversationChannel)
+                .subscribed(() => { if (moved) getChatComponent()?.call('refreshConversationData'); })
                 .listen('.message.sent', (event) => {
                     hideTypingIndicator();
                     const incomingConvId = String(event.message.conversation_id);
@@ -1539,7 +1544,7 @@
             if (!root) return;
             const conversationId = root.dataset.conversation;
             if (conversationId && conversationId !== '' && conversationId !== 'null') {
-                connectToConversation(conversationId);
+                connectToConversation(conversationId, root.dataset.channel || `chat.${conversationId}`);
             } else if (!conversationId || conversationId === '' || conversationId === 'null') {
                 // Only leave if we had a channel — but NOT if this is just a transient
                 // morph mid-render where data-conversation is temporarily missing.
@@ -1680,6 +1685,16 @@
 
         // A new group opens straight away; on a phone that means leaving the list
         Livewire.on('group-created', () => window._setConversationOpen?.(true));
+        Livewire.on('group-left',    () => window._setConversationOpen?.(false));
+        Livewire.on('group-gone', ({ name }) => {
+            window._setConversationOpen?.(false);
+            window.appAlert({ title: name, message: 'You are no longer in this group.' });
+        });
+        // A line like "Asha added Ravi": follow it only when already at the bottom
+        Livewire.on('group-lines-added', () => {
+            const box = document.getElementById('messages-container');
+            if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 200) setTimeout(() => scrollToBottom(true), 100);
+        });
 
         // Announcements from admins reach every signed-in user
         Echo.private('announcements')

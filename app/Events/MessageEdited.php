@@ -36,7 +36,7 @@ class MessageEdited implements ShouldBroadcastNow
     {
         return [
             // Recipient is actively viewing this conversation
-            new PrivateChannel('chat.' . $this->conversationId),
+            new PrivateChannel(\App\Models\Conversation::channelFor($this->conversationId)),
             // Recipient has a different chat open
             ...array_map(fn ($id) => new PrivateChannel('user.' . $id), $this->recipientIds),
         ];
