@@ -51,12 +51,15 @@ class AuthenticatedSessionController extends Controller
             ? Storage::url($user->profile_image)
             : '';
 
-        broadcast(new UserProfileUpdated(
-            $user->id,
-            $avatarUrl,
-            $currentStatus,
-            $user->name,
-        ));
+        // Signing in would give away someone who hides their online status
+        if ($user->show_last_seen !== false) {
+            broadcast(new UserProfileUpdated(
+                $user->id,
+                $avatarUrl,
+                $currentStatus,
+                $user->name,
+            ));
+        }
 
         return redirect()->intended(route('chat.index', absolute: false));
     }
@@ -72,7 +75,7 @@ class AuthenticatedSessionController extends Controller
         $user = Auth::user();
 
         // Capture these before the session is invalidated
-        if ($user) {
+        if ($user && $user->show_last_seen !== false) {
             $avatarUrl = $user->profile_image
                 ? Storage::url($user->profile_image)
                 : '';

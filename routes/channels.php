@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Broadcast;
 */
 
 Broadcast::channel('presence.chat', function ($user) {
+    // Hiding your online status means not being on this list, nor seeing it
+    if ($user->show_last_seen === false) return false;
+
     return [
         'id'     => $user->id,
         'name'   => $user->name,

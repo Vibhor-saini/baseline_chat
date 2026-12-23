@@ -11,6 +11,7 @@
         busy:      '#ff5f72',
         away:      '#ffb547',
         dnd:       '#ff5f72',
+        offline:   '#4e4e6e',
     };
 
     const STATUS_LABELS = {
@@ -18,6 +19,7 @@
         busy:      'Busy',
         away:      'Away',
         dnd:       'Do Not Disturb',
+        offline:   'Offline',
     };
 
     function statusColor(s) { return STATUS_COLORS[s] || STATUS_COLORS.available; }
@@ -1288,7 +1290,8 @@
         }
 
 
-        Echo.join('presence.chat')
+        // Someone who hides their online status is not on the list and can't see it
+        const joinPresence = () => Echo.join('presence.chat')
             .here((members) => {
                 onlineUserIds.clear();
                 members.forEach(m => {
@@ -1323,6 +1326,30 @@
                 applyPresence();
             })
             .error((err) => console.error('[Presence] channel error:', err));
+
+        let _sharesPresence = document.body.dataset.showLastSeen !== '0';
+        if (_sharesPresence) joinPresence();
+
+        function setPresenceSharing(on) {
+            if (on === _sharesPresence) return;
+            _sharesPresence = on;
+            document.body.dataset.showLastSeen = on ? '1' : '0';
+            if (on) { joinPresence(); return; }
+            Echo.leave('presence.chat');
+            onlineUserIds.clear();
+            const header = document.getElementById('chat-header-status');
+            if (header) header.dataset.lastSeen = 'Last seen hidden';
+            applyPresence();
+        }
+        Livewire.on('privacy-changed', (p) => {
+            const params = Array.isArray(p) ? p[0] : p;
+            setPresenceSharing(!!params?.showLastSeen);
+        });
+
+        // Messages that came while this person was away have now reached them
+        document.addEventListener('livewire:initialized', () => {
+            if (document.querySelector('.teams-chat-root')) getChatComponent()?.call('markIncomingDelivered');
+        });
 
         window._applyPresence = applyPresence;
         window._onlineUserIds = onlineUserIds;
@@ -1441,9 +1468,12 @@
                     window._refreshMessageInfoIfOpen?.();
                 })
                 .listen('.message.read', (event) => {
+                    // My own reading is announced here too; it says nothing about my messages
+                    if (String(event.readByUserId) === String(document.body.dataset.userId)) return;
                     // Only mark ticks as read if this event is for the currently open conversation
                     if (String(event.conversationId) === String(currentConversationId)) {
                         document.querySelectorAll(`[id^="tick-"]`).forEach(el => {
+                            if (Number(el.id.slice(5)) < (event.fromMessageId || 0)) return;
                             if (el.querySelector('svg')) el.innerHTML = tickSVG('read');
                         });
                         updateSidebarTick(currentConversationId, 'read');
@@ -1658,6 +1688,12 @@
                 // Trigger Livewire re-render so the unread badge count is accurate from DB
                 const component = getChatComponent();
                 if (component) component.call('refreshSidebarForConv', parseInt(incomingConvId, 10));
+                if (component) component.call('markIncomingDelivered');
+            })
+            .listen('.privacy.changed', (event) => {
+                // Changed in another tab or on another device
+                setPresenceSharing(!!event.showLastSeen);
+                getChatComponent()?.call('refreshPrivacy');
             })
             .listen('.message.delivered', (event) => {
                 // If this conversation is open, Subscription A (chat channel) already handled it.
@@ -1696,6 +1732,18 @@
                     if (headerStatus && String(headerStatus.dataset.presenceUid) === String(event.userId)) {
                         headerStatus.dataset.lastSeen = 'just now';
                     }
+                    applyPresence();
+                    return;
+                }
+
+                // Hides their online status: only the name and photo may have changed
+                if (event.status === 'hidden') {
+                    onlineUserIds.delete(String(event.userId));
+                    const headerStatus = document.getElementById('chat-header-status');
+                    if (headerStatus && String(headerStatus.dataset.presenceUid) === String(event.userId)) {
+                        headerStatus.dataset.lastSeen = 'Last seen hidden';
+                    }
+                    applyProfileUpdate(event.userId, 'offline', event.name, event.avatarUrl);
                     applyPresence();
                     return;
                 }

@@ -50,10 +50,13 @@ class UserProfileUpdated implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
+        $hidden = DB::table('users')->where('id', $this->userId)->where('show_last_seen', false)->exists();
+
         return [
             'userId'      => $this->userId,
             'avatarUrl'   => $this->avatarUrl,
-            'status'      => $this->status,
+            // Someone hiding their online status shares their name and photo only
+            'status'      => $hidden ? 'hidden' : $this->status,
             'name'        => $this->name,
             'statusQuote' => $this->statusQuote,
         ];

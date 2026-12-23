@@ -145,6 +145,28 @@
         </div>
     </div>
 
+    {{-- ── Privacy ── --}}
+    <div class="pp-section">
+        <div class="pp-section-label">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Privacy
+        </div>
+        <label class="pp-switch-row">
+            <span>
+                <span class="pp-switch-title">Last seen and online</span>
+                <span class="pp-switch-hint">If off, you won't see other people's either</span>
+            </span>
+            <input type="checkbox" class="pp-switch" id="ppShowLastSeen" wire:model.live="showLastSeen">
+        </label>
+        <label class="pp-switch-row">
+            <span>
+                <span class="pp-switch-title">Read receipts</span>
+                <span class="pp-switch-hint">If off, blue ticks stop for you and for them</span>
+            </span>
+            <input type="checkbox" class="pp-switch" id="ppShowReadReceipts" wire:model.live="showReadReceipts">
+        </label>
+    </div>
+
     {{-- ── Blocked people ── --}}
     <div class="pp-section">
         <div class="pp-section-label">

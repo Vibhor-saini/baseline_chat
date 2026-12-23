@@ -1303,7 +1303,7 @@
     user channel (user.{id}). Without this, realtime updates are silently
     disabled for that session.
 --}}
-<body @auth data-user-id="{{ auth()->id() }}"
+<body @auth data-user-id="{{ auth()->id() }}" data-show-last-seen="{{ auth()->user()->show_last_seen === false ? 0 : 1 }}"
       data-user-status="{{ auth()->user()->status?->value }}"
       data-chat-url="{{ route('chat.index') }}"
       data-notify-icon="{{ asset('favicon.ico') }}" @endauth class="{{ request()->routeIs('chat.*') ? 'is-chat-page' : '' }}">

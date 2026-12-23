@@ -854,7 +854,7 @@ class Index extends Component
             ->where('id', '>', $this->clearedUpTo($conversationId))
             ->latest('id')
             ->take(1)
-            ->update(['read_at' => null]);
+            ->update(['read_at' => null, 'read_hidden' => false]);
 
         // Close the current conversation (switch to empty state)
         // This mimics Microsoft Teams behavior
@@ -1217,6 +1217,30 @@ class Index extends Component
     |--------------------------------------------------------------------------
     */
 
+    /**
+     * Called from JS when the chat page opens and when a message arrives.
+     * Ticks normally turn "delivered" because the sender sees the other person
+     * online. When one of the two hides that, the receiving side reports it.
+     */
+    public function markIncomingDelivered(): void
+    {
+        $me = auth()->user();
+
+        $ids = Conversation::where('status', 'accepted')
+            ->where(fn ($q) => $q->where('user_one_id', $me->id)->orWhere('user_two_id', $me->id))
+            ->when($me->show_last_seen !== false, fn ($q) => $q->where(fn ($q) => $q
+                ->whereHas('userOne', fn ($u) => $u->where('show_last_seen', false))
+                ->orWhereHas('userTwo', fn ($u) => $u->where('show_last_seen', false))))
+            ->whereHas('messages', fn ($q) => $q->where('sender_id', '!=', $me->id)->whereNull('delivered_at'))
+            ->pluck('id');
+
+        foreach ($ids as $id) $this->markMessagesDelivered($id);
+    }
+
+    /** Last seen was hidden or shown in the profile panel: redraw the header. */
+    #[On('privacy-changed')]
+    public function refreshPrivacy(): void {}
+
     private function markMessagesDelivered(int $conversationId): void
     {
         $now = now();
@@ -1248,31 +1272,42 @@ class Index extends Component
         if ($unread->isEmpty()) return;
 
         $senderIds = $unread->pluck('sender_id')->unique();
+        $shared    = User::shareReadReceipts(auth()->id(), (int) $senderIds->first());
 
         Message::where('conversation_id', $conversationId)
             ->where('sender_id', '!=', auth()->id())
             ->whereNull('read_at')
-            ->update(['read_at' => $now, 'is_read' => true]);
+            ->update(['read_at' => $now, 'is_read' => true, 'read_hidden' => ! $shared]);
+
+        if (! $shared) return;   // the sender's ticks stay grey
 
         // Broadcast one MessageRead per unique sender so each sender's user channel fires.
         // No toOthers() — the original sender needs to receive this to flip their tick to blue.
         foreach ($senderIds as $senderId) {
-            broadcast(new MessageRead($conversationId, auth()->id(), $now->toISOString(), $senderId));
+            broadcast(new MessageRead($conversationId, auth()->id(), $now->toISOString(), $senderId, (int) $unread->min('id')));
         }
     }
 
     /**
      * Called from JS after message.read fires on the open conversation.
-     * Flips all MY sent messages to read status in the in-memory array.
+     * Reloads the ticks of MY sent messages from the database, so messages read
+     * while read receipts were off stay grey.
      */
     public function markConversationRead(int $conversationId, string $readAt): void
     {
         if ((int) $conversationId !== (int) $this->selectedConversationId) return;
 
+        $fresh = Message::where('conversation_id', $this->selectedConversationId)
+            ->where('sender_id', auth()->id())
+            ->whereIn('id', array_map(fn ($m) => $m->id, $this->messages))
+            ->get(['id', 'delivered_at', 'read_at', 'read_hidden'])
+            ->keyBy('id');
+
         foreach ($this->messages as $i => $msg) {
-            if ($msg->sender_id === auth()->id() && ! $msg->read_at) {
-                $this->messages[$i]->read_at = $readAt;
-            }
+            if (! $row = $fresh->get($msg->id)) continue;
+            $this->messages[$i]->delivered_at = $row->delivered_at;
+            $this->messages[$i]->read_at      = $row->read_at;
+            $this->messages[$i]->read_hidden  = $row->read_hidden;
         }
 
         // Keep an open "Message info" panel up to date
@@ -1702,13 +1737,17 @@ class Index extends Component
         // Only mark as READ if the chat window is actually open and visible.
         // activeScreen === 'chat' means the user is looking at this conversation.
         if ($this->activeScreen === 'chat') {
-            $message->update(['read_at' => $now, 'is_read' => true]);
-            broadcast(new MessageRead(
-                $message->conversation_id,
-                auth()->id(),
-                $now->toISOString(),
-                $message->sender_id
-            ));
+            $shared = User::shareReadReceipts(auth()->id(), $message->sender_id);
+            $message->update(['read_at' => $now, 'is_read' => true, 'read_hidden' => ! $shared]);
+            if ($shared) {
+                broadcast(new MessageRead(
+                    $message->conversation_id,
+                    auth()->id(),
+                    $now->toISOString(),
+                    $message->sender_id,
+                    $message->id
+                ));
+            }
         }
 
         // Do NOT call loadConversations() here — it triggers a full sidebar
@@ -2940,12 +2979,16 @@ class Index extends Component
             default => \Illuminate\Support\Str::limit((string) $msg->body, 160),
         };
 
+        $read = $msg->deliveryStatus() === 'read' ? $msg->read_at : null;
+
         $this->messageInfo = [
             'id'        => $msg->id,
             'preview'   => $preview,
             'sent'      => $this->infoTime($msg->created_at),
-            'delivered' => $this->infoTime($msg->delivered_at ?? $msg->read_at),
-            'read'      => $this->infoTime($msg->read_at),
+            'delivered' => $this->infoTime($msg->delivered_at ?? $read),
+            'read'      => $this->infoTime($read),
+            // Said for every unread-looking message, so it doesn't hint at which were read
+            'receipts_off' => ! $read && ! User::shareReadReceipts(auth()->id(), $this->selectedConversation->otherUser()->id),
             'edited'    => $this->infoTime($msg->edited_at),
         ];
     }

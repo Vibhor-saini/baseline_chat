@@ -73,7 +73,8 @@ class ProfileController extends Controller
             ? $user->status->value
             : ($user->status ?? 'available');
 
-        $isOnline = $user->isOnline();
+        $shared   = $user->sharesLastSeenWith(auth()->user());
+        $isOnline = $shared && $user->isOnline();
 
         return response()->json([
             'id'           => $user->id,
@@ -94,8 +95,8 @@ class ProfileController extends Controller
             'avatar_gradient' => \App\Helpers\AvatarColor::gradient($user->id),
             // Raw DB status — JS uses this to restore the real status
             // once it confirms the user IS in the presence channel.
-            'db_status'       => $status,
-            'db_status_label' => \App\Enums\UserStatus::from($status)->label(),
+            'db_status'       => $shared ? $status : 'offline',
+            'db_status_label' => $shared ? \App\Enums\UserStatus::from($status)->label() : 'Offline',
             'is_online_db'    => $isOnline,
         ]);
     }

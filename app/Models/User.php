@@ -23,6 +23,8 @@ class User extends Authenticatable
         'status_quote',
         'status',
         'status_manually_set',
+        'show_last_seen',
+        'show_read_receipts',
     ];
 
     protected $hidden = [
@@ -37,6 +39,8 @@ class User extends Authenticatable
         'last_seen'           => 'datetime',
         'status'              => \App\Enums\UserStatus::class,
         'status_manually_set' => 'boolean',
+        'show_last_seen'      => 'boolean',
+        'show_read_receipts'  => 'boolean',
     ];
 
     /**
@@ -64,6 +68,28 @@ class User extends Authenticatable
         }
 
         return 'Last seen ' . $this->last_seen->diffForHumans();
+    }
+
+    /**
+     * Last seen and online status are shared both ways or not at all: someone
+     * who hides theirs doesn't see other people's either.
+     */
+    public function sharesLastSeenWith(User $viewer): bool
+    {
+        return $this->id === $viewer->id
+            || ($this->show_last_seen !== false && $viewer->show_last_seen !== false);
+    }
+
+    /** What $viewer may read under this person's name. */
+    public function lastSeenTextFor(User $viewer): string
+    {
+        return $this->sharesLastSeenWith($viewer) ? $this->lastSeenText() : 'Last seen hidden';
+    }
+
+    /** True when both people have read receipts on. */
+    public static function shareReadReceipts(int $a, int $b): bool
+    {
+        return ! static::whereIn('id', [$a, $b])->where('show_read_receipts', false)->exists();
     }
 
     /*

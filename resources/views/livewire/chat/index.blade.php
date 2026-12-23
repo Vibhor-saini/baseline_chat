@@ -496,9 +496,9 @@
                 id="chat-header-status"
                 data-presence-uid="{{ $selectedConversation->otherUser()->id }}"
                 data-user-status="{{ $selectedConversation->otherUser()->status instanceof \App\Enums\UserStatus ? $selectedConversation->otherUser()->status->value : 'available' }}"
-                data-last-seen="{{ $selectedConversation->otherUser()->lastSeenText() }}">
+                data-last-seen="{{ $selectedConversation->otherUser()->lastSeenTextFor(auth()->user()) }}">
             <span class="status-dot" id="chat-header-status-dot"></span>
-            <span id="chat-header-status-text">{{ $selectedConversation->otherUser()->lastSeenText() }}</span>
+            <span id="chat-header-status-text">{{ $selectedConversation->otherUser()->lastSeenTextFor(auth()->user()) }}</span>
           </span>
         </div>
 
@@ -1735,7 +1735,7 @@
       <li class="msg-info-row {{ $messageInfo['read'] ? 'msg-info-row--read' : '' }}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 13 6 18 16 7"/><polyline points="9 16 11 18 23 6"/></svg>
         <span class="msg-info-label">Read</span>
-        <span class="msg-info-time">{{ $messageInfo['read'] ?? 'Not read yet' }}</span>
+        <span class="msg-info-time">{{ $messageInfo['read'] ?? ($messageInfo['receipts_off'] ? 'Read receipts are off' : 'Not read yet') }}</span>
       </li>
       <li class="msg-info-row">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="1 13 6 18 16 7"/><polyline points="9 16 11 18 23 6"/></svg>
