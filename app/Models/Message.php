@@ -11,11 +11,13 @@ class Message extends Model
 {
     use SoftDeletes;
 
+    public const POLL_MAX_OPTIONS = 10;
+
     protected $fillable = [
         'conversation_id',
         'sender_id',
         'body',
-        'type',          // text | image | file | voice | system ("Asha added Ravi")
+        'type',          // text | image | file | voice | poll | system ("Asha added Ravi")
         'file_path',
         'file_name',     // original client filename
         'duration',      // voice message length in seconds
@@ -26,6 +28,7 @@ class Message extends Model
         'edited_at',
         'forwarded_from_id',
         'reply_to_id',
+        'poll_multiple', // a poll where people can choose several answers
     ];
 
     protected $casts = [
@@ -36,6 +39,7 @@ class Message extends Model
         'is_read'      => 'boolean',
         'read_hidden'  => 'boolean',
         'duration'     => 'integer',
+        'poll_multiple' => 'boolean',
     ];
 
     protected static function booted(): void

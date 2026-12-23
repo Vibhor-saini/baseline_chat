@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use App\Helpers\AvatarColor;
 
 class Conversation extends Model
@@ -30,9 +31,13 @@ class Conversation extends Model
         'description',
     ];
 
+    /** Anyone with the code can join the group. */
+    protected $hidden = ['invite_code'];
+
     protected $casts = [
         'last_message_at' => 'datetime',
         'is_group'        => 'boolean',
+        'admins_only'     => 'boolean',
     ];
 
     /*
@@ -120,6 +125,43 @@ class Conversation extends Model
     | GROUP MEMBERSHIP
     |--------------------------------------------------------------------------
     */
+
+    public function isAdmin(int $userId): bool
+    {
+        return $this->members()->wherePivot('role', 'admin')->whereKey($userId)->exists();
+    }
+
+    /** False for a member of a group where only admins can send messages. */
+    public function canSend(int $userId): bool
+    {
+        return ! $this->is_group || ! $this->admins_only || $this->isAdmin($userId);
+    }
+
+    /** Put people in the group. They get the whole old chat, already counted as read. */
+    public function admit(array $userIds): void
+    {
+        $lastId = (int) Message::withTrashed()->where('conversation_id', $this->id)->max('id');
+        foreach ($userIds as $userId) {
+            $this->members()->attach($userId, ['role' => 'member', 'last_read_message_id' => $lastId]);
+            // Settings left from an earlier time in the group are cleared, so nothing stays hidden
+            DB::table('conversation_user')->updateOrInsert(
+                ['conversation_id' => $this->id, 'user_id' => $userId],
+                ['last_seen_message_id' => null, 'is_deleted' => false, 'deleted_at' => null,
+                 'is_archived' => false, 'draft' => null, 'updated_at' => now()]
+            );
+        }
+    }
+
+    /** A new invite link; the old one stops working. */
+    public function newInviteCode(): void
+    {
+        $this->forceFill(['invite_code' => Str::random(32)])->save();
+    }
+
+    public function inviteUrl(): ?string
+    {
+        return $this->invite_code ? route('chat.join', $this->invite_code) : null;
+    }
 
     /** Take someone out of the group, and move it to a new live channel (see channelFor). */
     public function removeMember(int $userId): void

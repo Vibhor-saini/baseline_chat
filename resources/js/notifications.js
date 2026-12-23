@@ -102,7 +102,7 @@
         if (message.type === 'image') return '📷 Photo';
         if (message.type === 'voice') return '🎤 Voice message';
         if (message.type === 'file')  return '📎 File';
-        const body = (message.body || '').replace(/\s+/g, ' ').trim();
+        const body = (message.type === 'poll' ? '📊 ' : '') + (message.body || '').replace(/\s+/g, ' ').trim();
         return body.length > 120 ? body.slice(0, 117) + '…' : body;
     }
 

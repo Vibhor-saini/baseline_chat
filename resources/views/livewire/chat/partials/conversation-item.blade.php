@@ -7,6 +7,8 @@
           $hoverPreviewText = '🎤 Voice message (' . $latest->durationLabel() . ')';
       } elseif ($latest->type === 'file') {
           $hoverPreviewText = '📎 ' . ($latest->fileName() ?? 'File');
+      } elseif ($latest->type === 'poll') {
+          $hoverPreviewText = '📊 ' . $latest->body;
       } elseif ($latest->forwarded_from_id && $latest->forwardedFrom) {
           $fwdBody = $latest->forwardedFrom->body ?? '';
           $cleaned = $fwdBody
@@ -106,6 +108,7 @@
                 $latestPreviewText = match ($latest->type) {
                     'image' => '📷 Image',
                     'voice' => '🎤 Voice message',
+                    'poll'  => '📊 ' . $latest->body,
                     default => '📎 File',
                 };
             } elseif ($latest->forwarded_from_id && $latest->forwardedFrom) {

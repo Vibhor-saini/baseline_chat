@@ -11,11 +11,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 
 /**
  * The group info panel: who is in the open group, and what can be changed.
  * Every member can add people, edit the group and leave; only admins remove
- * people and choose admins. Each change leaves a line saying who made it.
+ * people, choose admins, and decide on the invite link and who can send. Each change leaves a line saying who made it.
  *
  * It shares groupName, groupPhoto, groupPeople and groupSearch with the New
  * group popup; only one of the two is open at a time.
@@ -26,6 +27,10 @@ trait ManagesGroup
     public string $groupPanel         = '';
     public string $groupDescription   = '';
     public bool   $groupPhotoRemoved  = false;
+
+    /** From the invite link that was opened; '' = none. */
+    #[Locked]
+    public string $inviteCode = '';
 
     /**
      * Runs first on every request. Someone removed from a group may still have
@@ -46,6 +51,7 @@ trait ManagesGroup
     private function leaveOpenGroup(): void
     {
         $this->closeGroupPanel();
+        $this->closePollWindows();
         $this->closeForwardModal();
         $this->cancelReply();
         $this->cancelEdit();
@@ -208,17 +214,7 @@ trait ManagesGroup
                 ]);
             }
 
-            $lastId = (int) Message::withTrashed()->where('conversation_id', $group->id)->max('id');
-            foreach (array_keys($people) as $userId) {
-                $group->members()->attach($userId, ['role' => 'member', 'last_read_message_id' => $lastId]);
-                // They get the whole old chat too, already counted as read. Settings left
-                // from an earlier time in the group are cleared, so nothing stays hidden.
-                DB::table('conversation_user')->updateOrInsert(
-                    ['conversation_id' => $group->id, 'user_id' => $userId],
-                    ['last_seen_message_id' => null, 'is_deleted' => false, 'deleted_at' => null,
-                     'is_archived' => false, 'draft' => null, 'updated_at' => now()]
-                );
-            }
+            $group->admit(array_keys($people));
 
             return [auth()->user()->name . ' added ' . collect($people)->join(', ', ' and ')];
         });
@@ -233,6 +229,7 @@ trait ManagesGroup
             if (! $member) return [];
 
             $group->removeMember($userId);
+            if ($group->invite_code) $group->newInviteCode();   // so the old link can't bring them back
 
             return [auth()->user()->name . ' removed ' . $member->name . ' from the group'];
         }, adminOnly: true, alsoTell: $userId);
@@ -254,6 +251,97 @@ trait ManagesGroup
                 : auth()->user()->name . ' removed ' . $member->name . ' as an admin'];
         }, adminOnly: true);
     }
+
+    public function setAdminsOnly(bool $on): void
+    {
+        $this->changeGroup(function (Conversation $group) use ($on) {
+            if ($group->admins_only === $on) return [];
+            $group->forceFill(['admins_only' => $on])->save();
+
+            return [auth()->user()->name . ($on ? ' allowed only admins to send messages' : ' allowed everyone to send messages')];
+        }, adminOnly: true);
+    }
+
+    /* ── Invite link ─────────────────────────────────────────────────── */
+
+    /** Turn the invite link on, or replace it when there is one. */
+    public function newInviteLink(): void
+    {
+        $this->changeGroup(function (Conversation $group) {
+            $had = (bool) $group->invite_code;
+            $group->newInviteCode();
+
+            return [auth()->user()->name . ($had ? ' made a new invite link' : ' turned on the invite link')];
+        }, adminOnly: true);
+    }
+
+    public function turnOffInviteLink(): void
+    {
+        $this->changeGroup(function (Conversation $group) {
+            if (! $group->invite_code) return [];
+            $group->forceFill(['invite_code' => null])->save();
+
+            return [auth()->user()->name . ' turned off the invite link'];
+        }, adminOnly: true);
+    }
+
+    /** Somebody opened an invite link: ask first, or go to the group if they are in it. */
+    private function openInvite(string $code): void
+    {
+        $this->inviteCode = $code;
+        $group = $this->invitedGroup;
+        if ($group && $this->isParticipant($group->id)) {
+            $this->closeInvite();
+            $this->selectConversation($group->id);
+        }
+    }
+
+    public function closeInvite(): void
+    {
+        $this->inviteCode = '';
+        unset($this->invitedGroup);
+    }
+
+    #[Computed]
+    public function invitedGroup(): ?Conversation
+    {
+        if ($this->inviteCode === '') return null;
+
+        return Conversation::where('is_group', true)->where('invite_code', $this->inviteCode)->withCount('members')->first();
+    }
+
+    public function joinGroup(): void
+    {
+        if ($this->inviteCode === '') return;
+        $userId = auth()->id();
+
+        $result = DB::transaction(function () use ($userId) {
+            $group = Conversation::where('is_group', true)->where('invite_code', $this->inviteCode)->lockForUpdate()->first();
+            if (! $group) return null;
+            if ($group->members()->whereKey($userId)->exists()) return [$group, false];
+            if ($group->members()->count() >= Conversation::GROUP_MAX_MEMBERS) return [$group, null];
+
+            $group->admit([$userId]);
+            $group->addSystemLine(auth()->user()->name . ' joined with the invite link', $userId);
+
+            return [$group, true];
+        });
+
+        unset($this->invitedGroup);
+        if (! $result) return;   // turned off meanwhile: the popup now says so
+
+        [$group, $joined] = $result;
+        $this->closeInvite();
+        if ($joined === null) {
+            $this->dispatch('drop-send-error', message: 'This group is full. It can have up to ' . Conversation::GROUP_MAX_MEMBERS . ' people.');
+            return;
+        }
+
+        $this->openChat($group->id);
+        if ($joined) $this->tellGroup($group);
+    }
+
+    /* ── Name, photo and description ─────────────────────────────────── */
 
     public function removeGroupPhoto(): void
     {
