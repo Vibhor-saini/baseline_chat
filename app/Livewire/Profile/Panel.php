@@ -24,6 +24,10 @@ class Panel extends Component
     public string $statusQuote    = '';
     public string $status         = 'available';
 
+    /** Privacy: off hides it from others, and hides theirs from this user */
+    public bool $showLastSeen     = true;
+    public bool $showReadReceipts = true;
+
     /**
      * Stores the server-side path of a pre-uploaded avatar file.
      * Prefixed with '__path:' so save() can distinguish it from a stale
@@ -68,6 +72,9 @@ class Panel extends Component
         $this->status = $rawStatus instanceof UserStatus
             ? $rawStatus->value
             : ($rawStatus ?? 'available');
+
+        $this->showLastSeen     = $user->show_last_seen !== false;
+        $this->showReadReceipts = $user->show_read_receipts !== false;
     }
 
     /*
@@ -361,6 +368,33 @@ class Panel extends Component
         $this->confirmPasswordField = '';
         $this->showPasswordSection  = false;
         $this->passwordSuccess      = 'Password changed successfully!';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | PRIVACY
+    |--------------------------------------------------------------------------
+    */
+
+    public function updatedShowReadReceipts(): void
+    {
+        auth()->user()->update(['show_read_receipts' => $this->showReadReceipts]);
+        $this->dispatch('privacy-changed', showLastSeen: $this->showLastSeen);
+    }
+
+    public function updatedShowLastSeen(): void
+    {
+        $user = auth()->user();
+        $user->update(['show_last_seen' => $this->showLastSeen]);
+        $this->dispatch('privacy-changed', showLastSeen: $this->showLastSeen);
+
+        try {
+            // Other tabs and devices of this user, then the people they chat with
+            broadcast(new \App\Events\PrivacyChanged($user->id, $this->showLastSeen));
+            broadcast(new UserProfileUpdated($user->id, (string) $user->avatarUrl(), $user->status?->value ?? 'available', $user->name, $user->status_quote ?? ''));
+        } catch (\Throwable $e) {
+            Log::warning('[ProfilePanel] Privacy broadcast failed: ' . $e->getMessage());
+        }
     }
 
     /*

@@ -16,13 +16,15 @@ class MessageRead implements ShouldBroadcastNow
     public int    $readByUserId;
     public string $readAt;
     public int    $senderUserId;   // the original message sender — needs the blue tick update
+    public int    $fromMessageId;  // oldest message just read; older ticks stay as they are
 
-    public function __construct(int $conversationId, int $readByUserId, string $readAt, int $senderUserId)
+    public function __construct(int $conversationId, int $readByUserId, string $readAt, int $senderUserId, int $fromMessageId = 0)
     {
         $this->conversationId = $conversationId;
         $this->readByUserId   = $readByUserId;
         $this->readAt         = $readAt;
         $this->senderUserId   = $senderUserId;
+        $this->fromMessageId  = $fromMessageId;
     }
 
     public function broadcastOn(): array
@@ -46,6 +48,7 @@ class MessageRead implements ShouldBroadcastNow
             'conversationId' => $this->conversationId,
             'readByUserId'   => $this->readByUserId,
             'readAt'         => $this->readAt,
+            'fromMessageId'  => $this->fromMessageId,
         ];
     }
 }

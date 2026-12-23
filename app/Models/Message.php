@@ -22,6 +22,7 @@ class Message extends Model
         'is_read',
         'delivered_at',
         'read_at',
+        'read_hidden',   // read while read receipts were off: the sender isn't told
         'edited_at',
         'forwarded_from_id',
         'reply_to_id',
@@ -33,6 +34,7 @@ class Message extends Model
         'edited_at'    => 'datetime',
         'deleted_at'   => 'datetime',
         'is_read'      => 'boolean',
+        'read_hidden'  => 'boolean',
         'duration'     => 'integer',
     ];
 
@@ -109,8 +111,8 @@ class Message extends Model
      */
     public function deliveryStatus(): string
     {
-        if ($this->read_at)      return 'read';
-        if ($this->delivered_at) return 'delivered';
+        if ($this->read_at && ! $this->read_hidden) return 'read';
+        if ($this->delivered_at || $this->read_at)  return 'delivered';
         return 'sent';
     }
 
