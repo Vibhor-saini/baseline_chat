@@ -44,6 +44,20 @@ class User extends Authenticatable
         'show_read_receipts'  => 'boolean',
     ];
 
+    /** Groups this person was the only admin of get a new one when the account is deleted. */
+    protected static function booted(): void
+    {
+        $groups = [];
+        static::deleting(function (User $user) use (&$groups) {
+            $groups[$user->id] = \Illuminate\Support\Facades\DB::table('group_members')
+                ->where('user_id', $user->id)->where('role', 'admin')->pluck('conversation_id')->all();
+        });
+        static::deleted(function (User $user) use (&$groups) {
+            Conversation::whereKey($groups[$user->id] ?? [])->get()->each->ensureAdmin();
+            unset($groups[$user->id]);
+        });
+    }
+
     /**
      * A user is considered online if their last_seen is within the last 2 minutes.
      * This is a fallback for the DB-based check; realtime status comes from

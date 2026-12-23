@@ -2,6 +2,7 @@
 <div
     class="teams-chat-root"
     data-conversation="{{ $selectedConversationId }}"
+    data-channel="{{ $selectedConversationId ? \App\Models\Conversation::channelFor($selectedConversationId) : '' }}"
     data-chat-muted="{{ in_array($selectedConversationId, $mutedConvIds, true) ? '1' : '0' }}"
     wire:key="chat-root">
 
@@ -451,13 +452,13 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
         </button>
         @if($selectedConversation->is_group)
-        <div class="chat-header-avatar" style="overflow:hidden;">
+        <button type="button" class="chat-header-avatar chat-header-group-btn" wire:click="openGroupPanel" title="Group info" aria-label="Group info">
           @if($selectedConversation->chatPhotoUrl())
             <img src="{{ $selectedConversation->chatPhotoUrl() }}" alt="" class="chat-header-group-photo">
           @else
             <div class="chat-header-group-photo" style="background:{{ $selectedConversation->chatColor() }}">{{ $selectedConversation->chatInitial() }}</div>
           @endif
-        </div>
+        </button>
         @else
         <div class="chat-header-avatar upc-trigger"
              data-user-id="{{ $selectedConversation->otherUser()->id }}"
@@ -481,7 +482,7 @@
         <div class="chat-header-info">
           <div style="display: flex; align-items: center; gap: 12px;">
             @if($selectedConversation->is_group)
-            <h2 class="chat-header-name" style="margin:0;" title="{{ $selectedConversation->name }}">{{ $selectedConversation->name }}</h2>
+            <h2 class="chat-header-name" style="margin:0;cursor:pointer;" title="Group info" wire:click="openGroupPanel">{{ $selectedConversation->name }}</h2>
             @else
             <h2 class="chat-header-name upc-trigger"
                 data-uid="{{ $selectedConversation->otherUser()->id }}"
@@ -515,7 +516,7 @@
           {{-- Status below name and tabs --}}
           @if($selectedConversation->is_group)
           @php $memberNames = $this->groupMemberNames; @endphp
-          <span class="chat-header-members" title="{{ implode(', ', $memberNames) }}">{{ count($memberNames) }} members · {{ implode(', ', $memberNames) }}</span>
+          <button type="button" class="chat-header-members" wire:click="openGroupPanel" title="{{ implode(', ', $memberNames) }}">{{ count($memberNames) }} {{ count($memberNames) === 1 ? 'member' : 'members' }} · {{ implode(', ', $memberNames) }}</button>
           @else
           <span class="chat-header-status"
                 id="chat-header-status"
@@ -634,6 +635,10 @@
             </div>
           @endif
 
+          @if($message->type === 'system')
+          @php $prevSenderId = null; /* the next message shows its sender's name again */ @endphp
+          <div class="msg-system" role="note" wire:key="msg-{{ $message->id }}" id="msg-{{ $message->id }}"><span>{{ $message->body }} <time>{{ $message->created_at->format('g:i A') }}</time></span></div>
+          @else
           <div class="msg-row {{ $isMine ? 'msg-mine' : 'msg-theirs' }} {{ !$isNewGroup ? 'msg-continued' : '' }}"
                role="article"
                wire:key="msg-{{ $message->id }}"
@@ -1127,6 +1132,7 @@
             @endif
 
           </div>{{-- /msg-row --}}
+          @endif
         @empty
           {{-- Empty state removed - "Start of conversation" header shows instead --}}
         @endforelse
@@ -1786,6 +1792,10 @@
 
 @if($showGroupModal)
 @include('livewire.chat.partials.group-modal')
+@endif
+
+@if($groupPanel !== '' && $selectedConversation?->is_group)
+@include('livewire.chat.partials.group-panel')
 @endif
 
 @if($showForwardModal)

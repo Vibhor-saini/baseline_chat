@@ -40,6 +40,7 @@ class ChatExportController extends Controller
             fwrite($out, "\u{FEFF}");
             fwrite($out, "{$title}{$chatName}\r\n");
             if ($chat->is_group) {
+                if ($chat->description) fwrite($out, 'Description: ' . str_replace("\n", "\r\n", $chat->description) . "\r\n");
                 fwrite($out, 'Members: ' . $chat->members()->orderBy('name')->pluck('name')->implode(', ') . "\r\n");
             }
             fwrite($out, 'Exported by ' . auth()->user()->name . ' on ' . now()->format('j M Y, g:i A')
@@ -69,7 +70,10 @@ class ChatExportController extends Controller
     /** "[22/12/2026, 1:05 PM] Asha: Hello" */
     private function line(Message $m): string
     {
-        $stamp = '[' . $m->created_at->format('d/m/Y, g:i A') . '] ' . ($m->sender?->name ?? 'Unknown') . ': ';
+        $stamp = '[' . $m->created_at->format('d/m/Y, g:i A') . '] ';
+        if ($m->type === 'system') return $stamp . $m->body;   // "Asha added Ravi"
+
+        $stamp .= ($m->sender?->name ?? 'Unknown') . ': ';
 
         if ($m->deleted_at) return $stamp . 'This message was deleted';
 

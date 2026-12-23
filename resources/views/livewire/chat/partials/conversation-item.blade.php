@@ -19,7 +19,8 @@
   } elseif ($latest && $latest->deleted_at) {
       $hoverPreviewText = 'This message was deleted';
   }
-  $hoverSenderName = $latest ? ($latest->sender_id === auth()->id() ? 'You' : $latest->sender->name ?? '') : '';
+  $isSystemLine = $latest?->type === 'system';   // "Asha added Ravi"
+  $hoverSenderName = $latest && ! $isSystemLine ? ($latest->sender_id === auth()->id() ? 'You' : $latest->sender->name ?? '') : '';
   $hoverTime = $latest ? $latest->created_at->format('g:i A') : '';
   $isMuted   = in_array($conversation->id, $mutedConvIds ?? [], true);
   $isGroup   = $conversation->is_group;              // $other is null for a group
@@ -101,7 +102,7 @@
         // For forwarded messages: strip the original body suffix from legacy merged data
         $latestPreviewText = '';
         if ($latest && !$latest->deleted_at) {
-            if ($latest->type !== 'text') {
+            if (! in_array($latest->type, ['text', 'system'], true)) {
                 $latestPreviewText = match ($latest->type) {
                     'image' => '📷 Image',
                     'voice' => '🎤 Voice message',
@@ -117,7 +118,7 @@
                 $latestPreviewText = $latest->body ?? '';
             }
         }
-        $latestPreviewShort = \Illuminate\Support\Str::limit($latestPreviewText, 30);
+        $latestPreviewShort = \Illuminate\Support\Str::limit($latestPreviewText, $isSystemLine ? 40 : 30);
       @endphp
       <p class="conv-preview"
          id="conv-preview-{{ $conversation->id }}"
@@ -130,6 +131,8 @@
           {{-- Draft label — only shown for non-active conversations --}}
           <span class="draft-label">Draft:</span>
           <span class="draft-text">{{ \Illuminate\Support\Str::limit($convDraft, 28) }}</span>
+        @elseif($isSystemLine)
+          <span>{{ $latestPreviewShort }}</span>
         @elseif($latest)
           @if($isMineLatest)
             @include('livewire.chat.partials.tick', ['status' => $latest->deliveryStatus()])

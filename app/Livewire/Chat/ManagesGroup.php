@@ -1,0 +1,317 @@
+<?php
+
+namespace App\Livewire\Chat;
+
+use App\Events\ConversationUpdated;
+use App\Models\Conversation;
+use App\Models\Message;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
+
+/**
+ * The group info panel: who is in the open group, and what can be changed.
+ * Every member can add people, edit the group and leave; only admins remove
+ * people and choose admins. Each change leaves a line saying who made it.
+ *
+ * It shares groupName, groupPhoto, groupPeople and groupSearch with the New
+ * group popup; only one of the two is open at a time.
+ */
+trait ManagesGroup
+{
+    /** '' = closed, 'view', 'edit' (name, photo, description), 'add' (people) or 'activity'. */
+    public string $groupPanel         = '';
+    public string $groupDescription   = '';
+    public bool   $groupPhotoRemoved  = false;
+
+    /**
+     * Runs first on every request. Someone removed from a group may still have
+     * it open: close it before anything they click can act on it.
+     */
+    public function hydrateManagesGroup(): void
+    {
+        if (! $this->selectedConversation?->is_group) return;
+        if ($this->isParticipant($this->selectedConversation->id)) return;
+
+        $name = $this->selectedConversation->name;
+        $this->leaveOpenGroup();
+        $this->loadConversations();
+        $this->dispatch('group-gone', name: $name);
+    }
+
+    /** Close the open group and forget everything loaded from it. */
+    private function leaveOpenGroup(): void
+    {
+        $this->closeGroupPanel();
+        $this->closeForwardModal();
+        $this->cancelReply();
+        $this->cancelEdit();
+        $this->clearMsgSearch();
+        $this->reset(
+            'selectedConversation', 'selectedConversationId', 'messages', 'body', 'attachments',
+            'conversationFiles', 'conversationPhotos', 'messageInfo', 'activeTab',
+            'hasMoreMessages', 'hasNewerMessages', 'oldestLoadedMsgId',
+        );
+        unset($this->groupMembers, $this->groupMemberNames, $this->pinned, $this->starredInChat);
+        $this->activeScreen = 'empty';
+    }
+
+    /* ── Opening the panel ───────────────────────────────────────────── */
+
+    public function openGroupPanel(string $mode = 'view'): void
+    {
+        $this->closeGroupModal();
+        $this->closeGroupPanel();
+        if (! $this->selectedConversation?->is_group) return;
+        if (! in_array($mode, ['edit', 'add', 'activity'], true)) $mode = 'view';
+
+        if ($mode === 'edit') {
+            $this->groupName        = (string) $this->selectedConversation->name;
+            $this->groupDescription = (string) $this->selectedConversation->description;
+        }
+        $this->groupPanel = $mode;
+    }
+
+    public function closeGroupPanel(): void
+    {
+        $this->reset('groupPanel', 'groupName', 'groupDescription', 'groupPhoto', 'groupPhotoRemoved', 'groupPeople', 'groupSearch');
+        $this->resetErrorBag(['groupName', 'groupDescription', 'groupPhoto', 'groupPeople']);
+    }
+
+    /** The people in the open group: admins first, then by name. */
+    #[Computed]
+    public function groupMembers(): array
+    {
+        if (! $this->selectedConversation?->is_group) return [];
+
+        return $this->selectedConversation->members()
+            ->orderByRaw("case when group_members.role = 'admin' then 0 else 1 end")
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.profile_image'])
+            ->all();
+    }
+
+    public function amGroupAdmin(): bool
+    {
+        foreach ($this->groupMembers as $member) {
+            if ($member->id === auth()->id()) return $member->pivot->role === 'admin';
+        }
+        return false;
+    }
+
+    /** People who can be added: my contacts who are not in the open group yet. */
+    #[Computed]
+    public function groupAddable(): array
+    {
+        $inside = array_map(fn ($m) => $m->id, $this->groupMembers);
+
+        return array_values(array_filter($this->groupContacts, fn ($c) => ! in_array($c->id, $inside, true)));
+    }
+
+    /** Who did what in the open group, newest first. */
+    #[Computed]
+    public function groupActivity(): array
+    {
+        if (! $this->selectedConversation?->is_group) return [];
+
+        return Message::where('conversation_id', $this->selectedConversation->id)
+            ->where('type', 'system')
+            ->notClearedBy(auth()->id())
+            ->latest('id')
+            ->take(100)
+            ->get(['id', 'body', 'created_at'])
+            ->map(fn ($m) => ['id' => $m->id, 'text' => $m->body, 'time' => $this->infoTime($m->created_at)])
+            ->all();
+    }
+
+    /* ── Changing the group ──────────────────────────────────────────── */
+
+    public function addGroupPeople(): void
+    {
+        $picked = $this->pickedPeople($this->groupAddable);
+        if (! $picked) {
+            throw ValidationException::withMessages(['groupPeople' => 'Choose at least one person.']);
+        }
+
+        $this->changeGroup(function (Conversation $group) use ($picked) {
+            $inside = $group->members()->pluck('users.id')->all();
+            $people = array_diff_key($picked, array_flip($inside));   // added by someone else meanwhile
+            if (! $people) return [];
+
+            if (count($inside) + count($people) > Conversation::GROUP_MAX_MEMBERS) {
+                throw ValidationException::withMessages([
+                    'groupPeople' => 'A group can have up to ' . Conversation::GROUP_MAX_MEMBERS . ' people. This one has ' . count($inside) . '.',
+                ]);
+            }
+
+            $lastId = (int) Message::withTrashed()->where('conversation_id', $group->id)->max('id');
+            foreach (array_keys($people) as $userId) {
+                $group->members()->attach($userId, ['role' => 'member', 'last_read_message_id' => $lastId]);
+                // They get the whole old chat too, already counted as read. Settings left
+                // from an earlier time in the group are cleared, so nothing stays hidden.
+                DB::table('conversation_user')->updateOrInsert(
+                    ['conversation_id' => $group->id, 'user_id' => $userId],
+                    ['last_seen_message_id' => null, 'is_deleted' => false, 'deleted_at' => null,
+                     'is_archived' => false, 'draft' => null, 'updated_at' => now()]
+                );
+            }
+
+            return [auth()->user()->name . ' added ' . collect($people)->join(', ', ' and ')];
+        });
+    }
+
+    public function removeGroupMember(int $userId): void
+    {
+        if ($userId === auth()->id()) return;   // that is "Leave group"
+
+        $this->changeGroup(function (Conversation $group) use ($userId) {
+            $member = $group->members()->find($userId);
+            if (! $member) return [];
+
+            $group->removeMember($userId);
+
+            return [auth()->user()->name . ' removed ' . $member->name . ' from the group'];
+        }, adminOnly: true, alsoTell: $userId);
+    }
+
+    public function setGroupAdmin(int $userId, bool $admin): void
+    {
+        if ($userId === auth()->id()) return;   // so a group always keeps an admin
+
+        $this->changeGroup(function (Conversation $group) use ($userId, $admin) {
+            $member = $group->members()->find($userId);
+            $role   = $admin ? 'admin' : 'member';
+            if (! $member || $member->pivot->role === $role) return [];
+
+            $group->members()->updateExistingPivot($userId, ['role' => $role]);
+
+            return [$admin
+                ? auth()->user()->name . ' made ' . $member->name . ' an admin'
+                : auth()->user()->name . ' removed ' . $member->name . ' as an admin'];
+        }, adminOnly: true);
+    }
+
+    public function removeGroupPhoto(): void
+    {
+        $this->groupPhoto        = null;
+        $this->groupPhotoRemoved = true;
+        $this->resetErrorBag('groupPhoto');
+    }
+
+    public function saveGroupInfo(): void
+    {
+        $this->groupName        = $this->tidyGroupName($this->groupName);
+        $this->groupDescription = trim(str_replace("\r\n", "\n", $this->groupDescription));
+
+        $this->validate(
+            $this->groupRules() + ['groupDescription' => 'nullable|string|max:500'],
+            $this->groupMessages() + ['groupDescription.max' => 'Keep the description under 500 characters.'],
+        );
+
+        $oldPhoto = null;
+        $this->changeGroup(function (Conversation $group) use (&$oldPhoto) {
+            $me    = auth()->user()->name;
+            $lines = [];
+
+            if ($this->groupName !== $group->name) {
+                $lines[]     = $me . ' changed the group name from “' . $group->name . '” to “' . $this->groupName . '”';
+                $group->name = $this->groupName;
+            }
+            if ($this->groupDescription !== (string) $group->description) {
+                $lines[] = $me . ($this->groupDescription === '' ? ' removed' : ' changed') . ' the group description';
+                $group->description = $this->groupDescription ?: null;
+            }
+            if ($this->groupPhoto || ($this->groupPhotoRemoved && $group->photo)) {
+                $lines[]      = $me . ($this->groupPhoto ? ' changed' : ' removed') . ' the group photo';
+                $oldPhoto     = $group->photo;
+                $group->photo = $this->groupPhoto?->store('group-photos', 'public');
+            }
+            $group->save();
+
+            return $lines;
+        });
+
+        if ($oldPhoto) Storage::disk('public')->delete($oldPhoto);
+    }
+
+    public function leaveGroup(): void
+    {
+        $group = $this->selectedConversation;
+        if (! $group?->is_group) return;
+
+        DB::transaction(function () use ($group) {
+            $group = Conversation::whereKey($group->id)->lockForUpdate()->first();
+            $group->removeMember(auth()->id());
+            $group->addSystemLine(auth()->user()->name . ' left', auth()->id());
+            $group->ensureAdmin();
+        });
+
+        $this->leaveOpenGroup();
+        $this->loadConversations();
+        $this->tellGroup($group, auth()->id());   // my other tabs too
+        $this->dispatch('group-left');
+    }
+
+    /* ── Helpers ─────────────────────────────────────────────────────── */
+
+    /**
+     * Make a change to the open group, one at a time, and only if this user is
+     * still in it (and an admin, for some). $change returns the lines to show.
+     */
+    private function changeGroup(callable $change, bool $adminOnly = false, ?int $alsoTell = null): void
+    {
+        $group = $this->selectedConversation;
+        if (! $group?->is_group) return;
+
+        $lines = DB::transaction(function () use ($group, $change, $adminOnly) {
+            $group = Conversation::whereKey($group->id)->lockForUpdate()->first();
+            $role  = $group->members()->find(auth()->id())?->pivot->role;
+            if (! $role || ($adminOnly && $role !== 'admin')) return null;
+
+            $lines = $change($group);
+            foreach ($lines as $line) $group->addSystemLine($line, auth()->id());
+
+            return $lines;
+        });
+
+        if ($lines === null) {
+            $this->dispatch('drop-send-error', message: 'Only group admins can do that.');
+        }
+
+        unset($this->groupMembers, $this->groupMemberNames, $this->groupAddable, $this->groupActivity);
+        $this->openGroupPanel();
+        $this->refreshConversationData();
+        if ($lines) $this->tellGroup($group, ...array_filter([$alsoTell]));
+    }
+
+    /** Make everyone's page reload the group. No sound: nobody sent a message. */
+    private function tellGroup(Conversation $group, int ...$alsoTell): void
+    {
+        foreach (array_unique([...$group->recipientIds(0), ...$alsoTell]) as $userId) {
+            broadcast(new ConversationUpdated($group, $userId))->toOthers();
+        }
+    }
+
+    /**
+     * The ticked people as id => name. The list comes from the browser, so it
+     * is checked against $allowed.
+     */
+    private function pickedPeople(array $allowed): array
+    {
+        $picked = collect($this->groupPeople)->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->unique();
+        $people = collect($allowed)->whereIn('id', $picked)->pluck('name', 'id')->all();
+
+        if (count($people) !== $picked->count()) {
+            $this->groupPeople = array_map('strval', array_keys($people));
+            throw ValidationException::withMessages(['groupPeople' => 'Someone you picked can\'t be added any more. Check the list and try again.']);
+        }
+
+        return $people;
+    }
+
+    private function tidyGroupName(string $name): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', $name) ?? '');
+    }
+}

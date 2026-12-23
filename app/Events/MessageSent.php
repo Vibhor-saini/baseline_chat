@@ -110,7 +110,7 @@ class MessageSent implements ShouldBroadcastNow
     public function broadcastOn(): array
     {
         $channels = $this->toOpenChat
-            ? [new PrivateChannel('chat.' . $this->message['conversation_id'])]
+            ? [new PrivateChannel(Conversation::channelFor($this->message['conversation_id']))]
             : [];
 
         // Also on each recipient's private channel, so they receive it even

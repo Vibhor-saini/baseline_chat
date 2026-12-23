@@ -18,7 +18,7 @@ class LinkPreviewReady implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('chat.' . $this->conversationId)];
+        return [new PrivateChannel(\App\Models\Conversation::channelFor($this->conversationId))];
     }
 
     public function broadcastAs(): string
