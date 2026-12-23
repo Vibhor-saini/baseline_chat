@@ -463,6 +463,10 @@
             else if (message.type === 'voice') text = '🎤 Voice message';
             else if (message.type === 'file')  text = '📎 File';
             else                              text = (message.body || '').substring(0, 30);
+            if (message.group) {
+                const mine = String(message.sender_id) === String(document.body.dataset.userId);
+                text = `${mine ? 'You' : (message.sender?.name || 'Unknown')}: ${text}`;
+            }
             preview.textContent = text;
             preview.dataset.lastPreview = text;
             _sidebarPreviewCache.set(String(convId), text);
@@ -495,10 +499,17 @@
         }
     }
 
+    /* A group's preview starts with the sender's name, which these events do not
+       carry, so the list is read again from the server. */
+    function reloadSidebar(conversationId) {
+        window._getChatComponent?.()?.call('refreshSidebarForConv', parseInt(conversationId, 10));
+    }
+
     /* ── Sidebar instant update when a message is deleted ────────────────── */
     function updateSidebarForDeletedMessage(conversationId) {
         const preview = document.getElementById(`conv-preview-${conversationId}`);
         if (!preview) return;
+        if (preview.dataset.group) { reloadSidebar(conversationId); return; }
         const deletedText = 'This message was deleted';
         preview.textContent          = deletedText;
         preview.dataset.lastPreview  = deletedText;
@@ -509,6 +520,7 @@
     function updateSidebarForEditedMessage(conversationId, newBody) {
         const preview = document.getElementById(`conv-preview-${conversationId}`);
         if (!preview) return;
+        if (preview.dataset.group) { reloadSidebar(conversationId); return; }
         
         // Truncate to match server-side preview length (30 chars)
         const truncated = newBody.length > 30 ? newBody.substring(0, 30) + '...' : newBody;
@@ -1665,6 +1677,9 @@
             return;
         }
 
+
+        // A new group opens straight away; on a phone that means leaving the list
+        Livewire.on('group-created', () => window._setConversationOpen?.(true));
 
         // Announcements from admins reach every signed-in user
         Echo.private('announcements')

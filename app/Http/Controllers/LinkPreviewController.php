@@ -20,7 +20,7 @@ class LinkPreviewController extends Controller
         $userId = $request->user()->id;
 
         $msg = Message::whereKey($message)
-            ->whereHas('conversation', fn ($q) => $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId))
+            ->whereHas('conversation', fn ($q) => $q->withParticipant($userId))
             ->first();
         abort_unless($msg, 404);
 

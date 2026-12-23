@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Message;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+/**
+ * Serves photos, files and voice messages sent in groups. They are stored
+ * outside the public folder, so only people in the chat can open them.
+ */
+class ChatFileController extends Controller
+{
+    public function __invoke(int $message): BinaryFileResponse
+    {
+        $userId = auth()->id();
+
+        $msg = Message::whereKey($message)          // deleted messages are left out
+            ->whereNotNull('file_path')
+            ->whereHas('conversation', fn ($q) => $q->withParticipant($userId))
+            ->notClearedBy($userId)
+            ->first();
+        abort_unless($msg, 404);
+
+        $disk = Storage::disk(Message::diskFor($msg->file_path));
+        abort_unless($disk->exists($msg->file_path), 404);
+
+        $name  = str_replace(['/', '\\', '%'], '-', (string) $msg->fileName());
+        $ascii = preg_replace('/[^\x20-\x7E]/', '_', Str::ascii($name));
+
+        // response()->file() also answers range requests, needed to seek in a voice message
+        return response()->file($disk->path($msg->file_path), [
+            'Cache-Control'          => 'private, max-age=3600',
+            'X-Content-Type-Options' => 'nosniff',
+        ])->setContentDisposition('inline', $name, str_replace(['/', '\\', '%'], '-', $ascii));
+    }
+}

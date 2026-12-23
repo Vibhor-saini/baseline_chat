@@ -16,20 +16,20 @@ class MessageEdited implements ShouldBroadcastNow
     public int    $conversationId;
     public string $newBody;
     public string $editedAt;
-    public int    $recipientId;
+    public array $recipientIds;
 
     public function __construct(
         int    $messageId,
         int    $conversationId,
         string $newBody,
         string $editedAt,
-        int    $recipientId
+        array $recipientIds
     ) {
         $this->messageId      = $messageId;
         $this->conversationId = $conversationId;
         $this->newBody        = $newBody;
         $this->editedAt       = $editedAt;
-        $this->recipientId    = $recipientId;
+        $this->recipientIds   = $recipientIds;
     }
 
     public function broadcastOn(): array
@@ -38,7 +38,7 @@ class MessageEdited implements ShouldBroadcastNow
             // Recipient is actively viewing this conversation
             new PrivateChannel('chat.' . $this->conversationId),
             // Recipient has a different chat open
-            new PrivateChannel('user.' . $this->recipientId),
+            ...array_map(fn ($id) => new PrivateChannel('user.' . $id), $this->recipientIds),
         ];
     }
 

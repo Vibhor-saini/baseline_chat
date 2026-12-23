@@ -20,24 +20,28 @@ class ChatExportController extends Controller
         $authId = auth()->id();
 
         $chat = Conversation::whereKey($conversation)
-            ->where(fn ($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->firstOrFail();
 
-        $otherName = $chat->otherUser()?->name ?? 'Unknown';
+        $chatName = $chat->chatName();
+        $title    = $chat->is_group ? 'Group ' : 'Chat with ';
 
         $clearedUpTo = (int) DB::table('conversation_user')
             ->where('conversation_id', $chat->id)
             ->where('user_id', $authId)
             ->value('last_seen_message_id');
 
-        $fileName = 'Chat with ' . $this->safeFileName($otherName) . ' - ' . now()->format('Y-m-d') . '.txt';
+        $fileName = $title . $this->safeFileName($chatName) . ' - ' . now()->format('Y-m-d') . '.txt';
 
-        return response()->streamDownload(function () use ($chat, $clearedUpTo, $otherName) {
+        return response()->streamDownload(function () use ($chat, $clearedUpTo, $title, $chatName) {
             $out = fopen('php://output', 'w');
 
             // BOM so Notepad and Excel read the emoji and non-English names correctly
             fwrite($out, "\u{FEFF}");
-            fwrite($out, "Chat with {$otherName}\r\n");
+            fwrite($out, "{$title}{$chatName}\r\n");
+            if ($chat->is_group) {
+                fwrite($out, 'Members: ' . $chat->members()->orderBy('name')->pluck('name')->implode(', ') . "\r\n");
+            }
             fwrite($out, 'Exported by ' . auth()->user()->name . ' on ' . now()->format('j M Y, g:i A')
                 . ' (times are ' . config('app.timezone') . ")\r\n\r\n");
 

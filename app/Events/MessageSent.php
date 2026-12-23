@@ -16,9 +16,42 @@ class MessageSent implements ShouldBroadcastNow
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     public array $message;
-    public int   $recipientUserId;
+    /** People who get this on their own channel. */
+    public array $recipientIds;
 
-    public function __construct(Message $message)
+    /**
+     * Tell everyone in the chat about a new message. In a group, members who
+     * muted it get their own copy marked "muted", so nobody else can tell.
+     */
+    public static function announce(Message $message): void
+    {
+        $conversation = Conversation::find($message->conversation_id);
+        if (! $conversation) return;
+
+        $everyone = $conversation->recipientIds($message->sender_id);
+        $muted    = self::mutedAmong($conversation->id, $everyone);
+
+        if (! $conversation->is_group) {
+            broadcast(new self($message, $everyone, $muted !== []))->toOthers();
+            return;
+        }
+
+        broadcast(new self($message, array_values(array_diff($everyone, $muted)), false))->toOthers();
+        if ($muted) broadcast(new self($message, $muted, true, false))->toOthers();
+    }
+
+    private static function mutedAmong(int $conversationId, array $userIds): array
+    {
+        return DB::table('conversation_user')
+            ->where('conversation_id', $conversationId)
+            ->whereIn('user_id', $userIds)
+            ->where('muted_until', '>', now())
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    public function __construct(Message $message, ?array $recipientIds = null, ?bool $muted = null, private bool $toOpenChat = true)
     {
         $message->loadMissing('sender', 'forwardedFrom.sender', 'replyTo.sender');
 
@@ -59,36 +92,31 @@ class MessageSent implements ShouldBroadcastNow
             ],
         ];
 
-        // Resolve the recipient (the other participant in the conversation).
-        // We load only the two ID columns to avoid a heavy join.
-        $conversation = Conversation::select('user_one_id', 'user_two_id')
-            ->find($message->conversation_id);
+        $conversation = Conversation::find($message->conversation_id);
 
-        $this->recipientUserId = $conversation
-            ? ($conversation->user_one_id === $message->sender_id
-                ? $conversation->user_two_id
-                : $conversation->user_one_id)
-            : 0;
+        // Named in the notification and used for "Asha: Hello" in the sidebar
+        $this->message['group'] = $conversation?->is_group
+            ? ['id' => $conversation->id, 'name' => $conversation->name]
+            : null;
+
+        $this->recipientIds = $recipientIds ?? $conversation?->recipientIds($message->sender_id) ?? [];
 
         // Lets the recipient's browser skip the sound and notification for a
-        // chat they muted. Only the recipient hears about this message.
-        $this->message['recipient_muted'] = $this->recipientUserId > 0 && DB::table('conversation_user')
-            ->where('conversation_id', $message->conversation_id)
-            ->where('user_id', $this->recipientUserId)
-            ->where('muted_until', '>', now())
-            ->exists();
+        // chat they muted.
+        $this->message['recipient_muted'] = $muted
+            ?? self::mutedAmong($message->conversation_id, $this->recipientIds) !== [];
     }
 
     public function broadcastOn(): array
     {
-        $channels = [
-            new PrivateChannel('chat.' . $this->message['conversation_id']),
-        ];
+        $channels = $this->toOpenChat
+            ? [new PrivateChannel('chat.' . $this->message['conversation_id'])]
+            : [];
 
-        // Also broadcast on the recipient's private user channel so they
-        // receive the event even when they haven't opened this conversation.
-        if ($this->recipientUserId > 0) {
-            $channels[] = new PrivateChannel('user.' . $this->recipientUserId);
+        // Also on each recipient's private channel, so they receive it even
+        // when they haven't opened this conversation.
+        foreach ($this->recipientIds as $userId) {
+            $channels[] = new PrivateChannel('user.' . $userId);
         }
 
         return $channels;

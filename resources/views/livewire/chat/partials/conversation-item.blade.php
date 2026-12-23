@@ -22,22 +22,33 @@
   $hoverSenderName = $latest ? ($latest->sender_id === auth()->id() ? 'You' : $latest->sender->name ?? '') : '';
   $hoverTime = $latest ? $latest->created_at->format('g:i A') : '';
   $isMuted   = in_array($conversation->id, $mutedConvIds ?? [], true);
-  $isBlocked = in_array($other->id, $blockedUserIds ?? [], true);
+  $isGroup   = $conversation->is_group;              // $other is null for a group
+  $chatName  = $conversation->chatName();
+  $isBlocked = ! $isGroup && in_array($other->id, $blockedUserIds ?? [], true);
   $isArchived = $isArchived ?? false;
 @endphp
 <div wire:click="selectConversation({{ $conversation->id }})"
      class="conv-item {{ ($selectedConversation && $selectedConversation->id === $conversation->id) ? 'conv-active' : '' }}"
      role="listitem" tabindex="0"
-     aria-label="Conversation with {{ $other->name }}"
-     data-user-id="{{ $other->id }}"
+     aria-label="{{ $isGroup ? 'Group' : 'Conversation with' }} {{ $chatName }}"
+     @unless($isGroup) data-user-id="{{ $other->id }}" @endunless
      data-conv-id="{{ $conversation->id }}"
-     data-user-avatar-gradient="{{ \App\Helpers\AvatarColor::gradient($other->id) }}"
-     data-hover-name="{{ $other->name }}"
+     data-user-avatar-gradient="{{ $conversation->chatColor() }}"
+     data-hover-name="{{ $chatName }}"
      data-hover-msg="{{ $hoverPreviewText }}"
      data-hover-sender="{{ $hoverSenderName }}"
      data-hover-time="{{ $hoverTime }}"
      draggable="{{ $isArchived ? 'false' : 'true' }}"
      wire:key="conv-{{ $conversation->id }}">
+  @if($isGroup)
+  <div class="conv-avatar-wrap">
+    @if($conversation->chatPhotoUrl())
+      <img src="{{ $conversation->chatPhotoUrl() }}" alt="" class="conv-avatar conv-avatar--group-photo">
+    @else
+      <div class="conv-avatar" style="background:{{ $conversation->chatColor() }}">{{ $conversation->chatInitial() }}</div>
+    @endif
+  </div>
+  @else
   <div class="conv-avatar-wrap" wire:ignore>
       <button type="button"
               class="conv-avatar-btn"
@@ -63,9 +74,10 @@
           data-user-status="{{ $other->status instanceof \App\Enums\UserStatus ? $other->status->value : 'available' }}"
           aria-hidden="true"></span>
   </div>
+  @endif
   <div class="conv-info">
     <div class="conv-info-top">
-      <span class="conv-name">{{ $other->name }}</span>
+      <span class="conv-name">@if($isGroup)<svg class="conv-group-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" role="img" aria-label="Group"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>@endif{{ $chatName }}</span>
       <div class="conv-top-right">
         @if($isMuted)
         <span class="conv-muted-icon" title="Muted" aria-label="Muted">
@@ -109,6 +121,7 @@
       @endphp
       <p class="conv-preview"
          id="conv-preview-{{ $conversation->id }}"
+         @if($isGroup) data-group="1" @endif
          data-last-preview="@if($latest){{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}@endif">
         @php
           $convDraft = $draftBodies[(string) $conversation->id] ?? null;
@@ -122,7 +135,7 @@
             @include('livewire.chat.partials.tick', ['status' => $latest->deliveryStatus()])
             <span><span class="you-label">You:</span> {{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
           @else
-            <span>{{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
+            <span>@if($isGroup)<span class="you-label">{{ $latest->sender?->name ?? 'Unknown' }}:</span> @endif{{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
           @endif
         @else
           <span class="conv-preview-placeholder">Click to open chat</span>
@@ -146,7 +159,7 @@
   <div class="conv-menu" id="conv-menu-{{ $conversation->id }}" style="display:none">
     <button type="button" 
             class="conv-menu-item"
-            onclick="event.stopPropagation(); window._openInNewWindow({{ $conversation->id }}, @js($other->name), {{ $other->id }})"
+            onclick="event.stopPropagation(); window._openInNewWindow({{ $conversation->id }}, @js($chatName), {{ $other?->id ?? 'null' }})"
             title="Open chat in a separate window">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
@@ -257,7 +270,9 @@
       <span>Export chat</span>
     </a>
     <div class="conv-menu-divider"></div>
-    @if($isBlocked)
+    @if($isGroup)
+    {{-- Blocking is between two people, so a group has no Block item --}}
+    @elseif($isBlocked)
     <button type="button"
             class="conv-menu-item"
             wire:click="unblockUser({{ $other->id }})"
@@ -280,7 +295,7 @@
     @endif
     <button type="button" 
             class="conv-menu-item conv-menu-item--danger"
-            onclick="event.stopPropagation(); window._confirmDeleteConversation({{ $conversation->id }}, @js($other->name))"
+            onclick="event.stopPropagation(); window._confirmDeleteConversation({{ $conversation->id }}, @js($chatName))"
             title="Delete this conversation">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <polyline points="3 6 5 6 21 6"/>
