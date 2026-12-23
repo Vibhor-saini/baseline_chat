@@ -24,6 +24,9 @@ class Panel extends Component
     public string $statusQuote    = '';
     public string $status         = 'available';
 
+    /** dark | light | system */
+    public string $theme          = 'dark';
+
     /** Privacy: off hides it from others, and hides theirs from this user */
     public bool $showLastSeen     = true;
     public bool $showReadReceipts = true;
@@ -73,6 +76,7 @@ class Panel extends Component
             ? $rawStatus->value
             : ($rawStatus ?? 'available');
 
+        $this->theme            = $user->theme ?? 'dark';
         $this->showLastSeen     = $user->show_last_seen !== false;
         $this->showReadReceipts = $user->show_read_receipts !== false;
     }
@@ -368,6 +372,15 @@ class Panel extends Component
         $this->confirmPasswordField = '';
         $this->showPasswordSection  = false;
         $this->passwordSuccess      = 'Password changed successfully!';
+    }
+
+    /** The page itself changes colour in the browser at once; this remembers it. */
+    public function changeTheme(string $theme): void
+    {
+        if (! in_array($theme, ['dark', 'light', 'system'], true)) return;
+
+        auth()->user()->update(['theme' => $theme]);
+        $this->theme = $theme;
     }
 
     /*
