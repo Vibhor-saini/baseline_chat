@@ -451,6 +451,7 @@
             let text = '';
             if (message.type === 'image')      text = '📷 Image';
             else if (message.type === 'voice') text = '🎤 Voice message';
+            else if (message.type === 'poll')  text = '📊 ' + (message.body || '').substring(0, 30);
             else if (message.type === 'file')  text = '📎 File';
             else                              text = (message.body || '').substring(0, 30);
             if (message.group) {
@@ -1505,6 +1506,11 @@
                 })
                 .listen('.reaction.updated', (event) => {
                     updateReactionsInDOM(event.messageId, event.reactions);
+                })
+                .listen('.poll.updated', () => {
+                    // Many people can vote at once: ask for the results one time
+                    clearTimeout(window._pollTimer);
+                    window._pollTimer = setTimeout(() => getChatComponent()?.call('refreshPolls'), 300);
                 })
                 .listen('.link.preview', (event) => {
                     // A link card was fetched for a message here: redraw that message

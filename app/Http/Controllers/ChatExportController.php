@@ -89,13 +89,29 @@ class ChatExportController extends Controller
             'image' => '📷 Photo: ' . $m->fileName() . ' ' . $this->url($m),
             'voice' => '🎤 Voice message (' . $m->durationLabel() . ') ' . $this->url($m),
             'file'  => '📎 File: ' . $m->fileName() . ' ' . $this->url($m),
+            'poll'  => '📊 Poll:',
             default => '',
         };
         // Text, or the caption of a photo or file
         if (trim((string) $m->body) !== '') $parts[] = str_replace(["\r\n", "\n"], "\r\n", trim($m->body));
+        if ($m->type === 'poll')  $parts[] = $this->pollResult($m);
         if ($m->edited_at) $parts[] = '(edited)';
 
         return $stamp . implode(' ', array_filter($parts, fn ($p) => $p !== ''));
+    }
+
+    /** "(Pizza: 3, Dosa: 1)" */
+    private function pollResult(Message $m): string
+    {
+        $answers = DB::table('poll_options')
+            ->leftJoin('poll_votes', 'poll_votes.option_id', '=', 'poll_options.id')
+            ->where('message_id', $m->id)
+            ->groupBy('poll_options.id', 'poll_options.text')
+            ->orderBy('poll_options.id')
+            ->selectRaw('poll_options.text, count(poll_votes.user_id) as votes')
+            ->get();
+
+        return '(' . $answers->map(fn ($a) => $a->text . ': ' . $a->votes)->join(', ') . ')';
     }
 
     private function summary(Message $m): string
@@ -104,6 +120,7 @@ class ChatExportController extends Controller
             'image' => '📷 Photo',
             'voice' => '🎤 Voice message',
             'file'  => '📎 ' . $m->fileName(),
+            'poll'  => '📊 ' . preg_replace('/\s+/', ' ', (string) $m->body),
             default => preg_replace('/\s+/', ' ', (string) $m->body),
         };
     }

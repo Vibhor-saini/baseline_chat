@@ -59,6 +59,15 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/chat', ChatIndex::class)->name('chat.index');
 
+    // A group's invite link: the chat page asks before joining. The code goes along in
+    // the session, so it doesn't stay in the address bar.
+    Route::get('/join/{code}', function (string $code) {
+        session(['join' => $code]);
+        return redirect()->route('chat.index');
+    })
+        ->where('code', '[A-Za-z0-9]+')
+        ->name('chat.join');
+
     // Photo, file or voice message sent in a group (members only)
     Route::get('/chat/files/{message}', \App\Http\Controllers\ChatFileController::class)
         ->whereNumber('message')

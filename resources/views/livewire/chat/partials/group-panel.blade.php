@@ -105,6 +105,32 @@
       </div>
     </div>
 
+    @if($isAdmin)
+    <div class="fwd-modal-section group-settings">
+      <div class="fwd-modal-label">Admin settings</div>
+      <label class="group-setting" wire:key="admins-only-{{ $group->admins_only ? 1 : 0 }}">
+        <span>Only admins can send messages<small>Everyone else can read, react and vote.</small></span>
+        <input type="checkbox" class="group-check" @checked($group->admins_only)
+               wire:click="setAdminsOnly({{ $group->admins_only ? 'false' : 'true' }})">
+      </label>
+      <div class="group-setting group-invite">
+        <span>Invite link<small>{{ $group->invite_code ? 'Anyone with an account who has this link can join.' : 'People can join by opening a link.' }}</small></span>
+        @if($group->invite_code)
+        <input type="text" readonly class="group-name-input" value="{{ $group->inviteUrl() }}" aria-label="Invite link" onclick="this.select()">
+        <div class="group-member-actions">
+          <button type="button" onclick="window._copyMessageText(@js($group->inviteUrl()))">Copy link</button>
+          <button type="button" wire:click="newInviteLink"
+                  wire:confirm="The old link will stop working." data-confirm-title="Make a new link?" data-confirm-button="New link">New link</button>
+          <button type="button" class="group-danger" wire:click="turnOffInviteLink"
+                  wire:confirm="Nobody will be able to join with it any more." data-confirm-title="Turn off the invite link?" data-confirm-button="Turn off">Turn off</button>
+        </div>
+        @else
+        <div class="group-member-actions"><button type="button" wire:click="newInviteLink">Turn on</button></div>
+        @endif
+      </div>
+    </div>
+    @endif
+
     <div class="fwd-modal-section">
       <div class="fwd-modal-label">{{ count($members) }} {{ count($members) === 1 ? 'member' : 'members' }}</div>
       <ul class="fwd-modal-list group-member-list">
@@ -135,7 +161,7 @@
               </button>
               <button type="button" class="group-danger"
                       wire:click="removeGroupMember({{ $member->id }})"
-                      wire:confirm="They will no longer see this group or its messages."
+                      wire:confirm="They will no longer see this group or its messages.{{ $group->invite_code ? ' The invite link will change too, so they can\'t come back with the old one.' : '' }}"
                       data-confirm-title="Remove {{ $member->name }}?" data-confirm-button="Remove">
                 Remove from group
               </button>

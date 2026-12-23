@@ -8070,6 +8070,79 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
 .msg-info-name small { display: block; font-size: .74rem; font-weight: 400; color: var(--text-muted); }
 .msg-info-person .msg-info-time { flex-shrink: 0; }
 
+/* ── Polls ───────────────────────────────────────────────── */
+.poll { width: 270px; max-width: 100%; }
+.poll-question { font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+.poll-hint { margin: 2px 0 8px; font-size: .74rem; opacity: .8; }
+.poll-option {
+    display: grid;
+    grid-template-columns: 18px 1fr auto;
+    align-items: center;
+    column-gap: 9px;
+    width: 100%;
+    padding: 7px 0;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    font-size: .86rem;
+    text-align: left;
+    cursor: pointer;
+}
+.poll-option:focus-visible, .poll-foot button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
+.poll-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    opacity: .65;
+}
+.poll-check--square { border-radius: 5px; }
+.poll-option:hover .poll-check, .poll-option--mine .poll-check { opacity: 1; }
+.poll-option--mine .poll-text { font-weight: 700; }
+.poll-text { min-width: 0; overflow-wrap: anywhere; }
+.poll-count { font-size: .78rem; font-weight: 700; }
+.poll-bar { grid-column: 2 / 4; height: 6px; margin-top: 5px; border-radius: 3px; background: light-dark(rgba(20,20,45,.12), rgba(255,255,255,.14)); overflow: hidden; }
+.poll-bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s ease; }
+.bubble-mine .poll-bar { background: rgba(255,255,255,.22); }
+.bubble-mine .poll-bar span { background: #fff; }
+.poll-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: .76rem; }
+.poll-foot button { padding: 0; background: none; border: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.poll-edit-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.poll-edit-row .group-name-input { flex: 1; min-width: 0; }
+.poll-add { padding: 4px 0; background: none; border: none; color: light-dark(#5546b8, #a89cf7); font-family: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+
+/* Phones: with the poll button there is no room beside the text, so it gets its own line */
+@media (max-width: 600px) {
+    .input-form:has(.input-poll-btn) { flex-wrap: wrap; justify-content: space-between; row-gap: 6px; }
+    .input-form:has(.input-poll-btn) .message-input { flex: 1 0 100%; }
+}
+
+/* ── Group settings and invite link ──────────────────────── */
+.group-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 12px;
+    font-size: .86rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.group-modal > .group-setting { padding: 0 22px 16px; }
+.group-setting small { display: block; margin-top: 2px; font-size: .74rem; font-weight: 400; color: var(--text-secondary); }
+label.group-setting { cursor: pointer; }
+.group-settings .group-setting { border: 1px solid var(--border-subtle); border-radius: 10px; }
+.group-settings .group-setting + .group-setting { margin-top: 8px; }
+.group-invite { flex-wrap: wrap; }
+.group-invite .group-name-input { width: 100%; font-size: .78rem; }
+.group-invite .group-member-actions { padding: 0; }
+.group-invite-card { padding-top: 24px; }
+.chat-admins-only svg { color: var(--text-secondary); }
+
 /* ── "@Ravi" in a group ──────────────────────────────────── */
 .msg-mention { font-weight: 700; color: light-dark(#5546b8, #a89cf7); }
 .bubble-mine .msg-mention { color: #fff; }

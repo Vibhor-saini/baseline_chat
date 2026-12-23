@@ -34,7 +34,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesGroup;
+    use WithFileUploads, ManagesGroup, GroupPolls;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -242,6 +242,11 @@ class Index extends Component
         // Opened from an announcement notification
         if (request()->boolean('announcements')) {
             $this->openAnnouncements();
+        }
+
+        // Opened from a group's invite link
+        if ($code = session()->pull('join')) {
+            $this->openInvite($code);
         }
 
         // Auto-open conversation if conversation ID is in URL (for popup windows)
@@ -798,6 +803,7 @@ class Index extends Component
     {
         $this->messageInfo = [];   // info panels belong to the chat that was open
         $this->closeGroupPanel();
+        $this->closePollWindows();
 
         // ── Authorization: user must be a participant ──────────────────────
         $authId       = auth()->id();
@@ -1638,7 +1644,10 @@ class Index extends Component
     {
         if (! $this->selectedConversation) return;
         if ($this->selectedConversation->status !== 'accepted') return;
-        if ($this->isBlockedConversation($this->selectedConversation)) return;
+        if ($this->isSendingOff($this->selectedConversation)) {
+            if ($this->selectedConversation->is_group) $this->dispatch('drop-send-error', message: 'Only admins can send messages in this group.');
+            return;
+        }
 
         $files = array_values(array_filter($this->attachments));
         if (trim($this->body) === '' && ! $files) return;
@@ -1740,7 +1749,7 @@ class Index extends Component
     {
         $conversation = $this->selectedConversation;
         if (! $conversation || $conversation->status !== 'accepted') { $this->voiceNote = null; return; }
-        if ($this->isBlockedConversation($conversation)) { $this->voiceNote = null; return; }
+        if ($this->isSendingOff($conversation)) { $this->voiceNote = null; return; }
         if (! $this->voiceNote) return;
 
         $this->mustRender();
@@ -1811,7 +1820,7 @@ class Index extends Component
             return false;
         }
 
-        if ($this->isBlockedConversation($conversation)) {
+        if ($this->isSendingOff($conversation)) {
             $this->dispatch('drop-send-error', message: "You can't send messages to this chat.");
             return false;
         }
@@ -2079,7 +2088,7 @@ class Index extends Component
             ->firstOrFail();
         abort_unless($this->isParticipant($message->conversation_id), 403);
 
-        if ($this->isBlockedConversation(Conversation::find($message->conversation_id))) {
+        if ($this->isSendingOff(Conversation::find($message->conversation_id))) {
             $this->cancelEdit();
             return;
         }
@@ -2477,7 +2486,7 @@ class Index extends Component
     public function openForwardModal(int $messageId): void
     {
         $msg = Message::withTrashed()->fromPeople()->with('sender')->find($messageId);
-        if (! $msg) return;
+        if (! $msg || $msg->type === 'poll') return;   // a poll belongs to its group
 
         abort_unless($this->isParticipant($msg->conversation_id), 403);
 
@@ -2566,7 +2575,7 @@ class Index extends Component
         });
 
         $this->forwardTargets = $query->limit(30)->get()
-            ->reject(fn ($conv) => $this->isBlockedConversation($conv))
+            ->reject(fn ($conv) => $this->isSendingOff($conv))
             ->take(10)->values()
             ->map(fn ($conv) => [
                 'id'            => $conv->id,
@@ -2591,7 +2600,7 @@ class Index extends Component
         $authId = auth()->id();
 
         // C-5: Verify source message belongs to a conversation the user is in
-        $original = Message::withTrashed()->fromPeople()->findOrFail($this->forwardingMessageId);
+        $original = Message::withTrashed()->fromPeople()->where('type', '!=', 'poll')->findOrFail($this->forwardingMessageId);
         abort_unless(
             Conversation::where('id', $original->conversation_id)
                 ->withParticipant($authId)
@@ -2599,7 +2608,7 @@ class Index extends Component
             403
         );
 
-        if ($this->isBlockedConversation(Conversation::find($convId))) {
+        if ($this->isSendingOff(Conversation::find($convId))) {
             $this->dispatch('drop-send-error', message: "You can't send messages to this chat.");
             return;
         }
@@ -2650,7 +2659,7 @@ class Index extends Component
     {
         $authId = auth()->id();
 
-        $original = Message::withTrashed()->fromPeople()->find($messageId);
+        $original = Message::withTrashed()->fromPeople()->where('type', '!=', 'poll')->find($messageId);
         if (! $original) return;
 
         // Verify source conversation access
@@ -2672,7 +2681,7 @@ class Index extends Component
             return;
         }
 
-        if ($this->isBlockedConversation($targetConv)) {
+        if ($this->isSendingOff($targetConv)) {
             $this->dispatch('drop-send-error', message: "You can't send messages to this chat.");
             return;
         }
@@ -2741,6 +2750,7 @@ class Index extends Component
                     'image' => '📷 Image',
                     'voice' => '🎤 Voice message (' . $message->durationLabel() . ')',
                     'file'  => '📎 ' . $message->fileName(),
+                    'poll'  => '📊 ' . \Illuminate\Support\Str::limit($message->body, 80),
                     default => \Illuminate\Support\Str::limit($message->body, 80),
                 },
         ];
@@ -2806,6 +2816,7 @@ class Index extends Component
                 'image' => '📷 Photo',
                 'voice' => '🎤 Voice message (' . $message->durationLabel() . ')',
                 'file'  => '📎 ' . $message->fileName(),
+                'poll'  => '📊 ' . \Illuminate\Support\Str::limit($message->body, 120),
                 default => \Illuminate\Support\Str::limit($message->body, 120),
             },
         ];
@@ -2830,7 +2841,7 @@ class Index extends Component
     public function broadcastTyping(bool $isTyping): void
     {
         if (! $this->selectedConversation) return;
-        if ($this->isBlockedConversation($this->selectedConversation)) return;
+        if ($this->isSendingOff($this->selectedConversation)) return;
 
         $avatarColor = \App\Helpers\AvatarColor::gradient(auth()->id());
 
@@ -3114,6 +3125,13 @@ class Index extends Component
     }
 
     /** True when either person in the conversation blocked the other. */
+    /** True when this user can't send here: a block, or a group where only admins can. */
+    private function isSendingOff(?Conversation $conversation): bool
+    {
+        return $this->isBlockedConversation($conversation)
+            || ($conversation && ! $conversation->canSend(auth()->id()));
+    }
+
     private function isBlockedConversation(?Conversation $conversation): bool
     {
         if (! $conversation || $conversation->is_group) return false;   // a block is between two people
@@ -3174,6 +3192,7 @@ class Index extends Component
             'image' => '📷 Photo',
             'voice' => '🎤 Voice message (' . $msg->durationLabel() . ')',
             'file'  => '📎 ' . ($msg->fileName() ?? 'File'),
+            'poll'  => '📊 ' . \Illuminate\Support\Str::limit((string) $msg->body, 160),
             default => \Illuminate\Support\Str::limit((string) $msg->body, 160),
         };
 

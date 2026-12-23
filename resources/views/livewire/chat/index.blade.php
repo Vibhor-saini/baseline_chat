@@ -605,7 +605,8 @@
           $groupGapSecs  = 120; // new sender group if > 2 min gap
         @endphp
         @php $starredSet = array_flip($this->starredInChat); @endphp
-        @php $iAmGroupAdmin = $selectedConversation->is_group && $this->amGroupAdmin(); @endphp
+        @php $iAmGroupAdmin = $selectedConversation->is_group && $this->amGroupAdmin();
+             $canSend = $iAmGroupAdmin || ! $selectedConversation->admins_only; @endphp
         @forelse($messages as $message)
           @php
             $isMine      = $message->sender_id === auth()->id();
@@ -677,7 +678,7 @@
               <div class="msg-bubble {{ $isMine ? 'bubble-mine' : 'bubble-theirs' }} {{ $message->deleted_at ? 'bubble-deleted' : '' }}"
                    data-msg-id="{{ $message->id }}"
                    data-msg-type="{{ $message->type }}"
-                   draggable="{{ $message->deleted_at ? 'false' : 'true' }}">
+                   draggable="{{ $message->deleted_at || $message->type === 'poll' ? 'false' : 'true' }}">
 
                 @if($message->deleted_at)
                   <span class="deleted-text">
@@ -701,6 +702,8 @@
                         📷 Image
                       @elseif($message->replyTo->type === 'voice')
                         🎤 Voice message ({{ $message->replyTo->durationLabel() }})
+                      @elseif($message->replyTo->type === 'poll')
+                        📊 {{ \Illuminate\Support\Str::limit($message->replyTo->body, 80) }}
                       @elseif($message->replyTo->type === 'file')
                         📎 {{ $message->replyTo->fileName() }}
                       @else
@@ -820,6 +823,9 @@
 
                   @elseif($message->type === 'voice')
                     @include('livewire.chat.partials.voice-player', ['message' => $message])
+
+                  @elseif($message->type === 'poll')
+                    @include('livewire.chat.partials.poll-card', ['message' => $message])
 
                   @elseif($message->type === 'file')
                     @php $isPdf = str_ends_with(strtolower($message->fileName() ?? ''), '.pdf'); @endphp
@@ -1017,7 +1023,7 @@
                 <span class="msg-actions-sep" aria-hidden="true"></span>
 
                 {{-- Edit (own messages, text only) --}}
-                @if($isMine && $message->type === 'text')
+                @if($isMine && $message->type === 'text' && $canSend)
                 <button type="button" class="msg-action-btn" title="Edit message" aria-label="Edit message"
                         onclick="window._startEditMessage && window._startEditMessage({{ $message->id }}, {{ json_encode($message->body) }})">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -1043,18 +1049,22 @@
 
                   {{-- Dropdown menu --}}
                   <div class="msg-more-menu" role="menu" aria-hidden="true">
+                    @if($canSend)
                     <button type="button" class="msg-more-item" role="menuitem"
                             wire:click="setReply({{ $message->id }})"
                             onclick="window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
                       Reply
                     </button>
+                    @endif
+                    @if($message->type !== 'poll')
                     <button type="button" class="msg-more-item" role="menuitem"
                             wire:click="openForwardModal({{ $message->id }})"
                             onclick="window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 9l5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>
                       Forward
                     </button>
+                    @endif
                     @if(!$message->deleted_at && $message->type === 'text')
                     <button type="button" class="msg-more-item" role="menuitem"
                             onclick="window._copyMessageText({{ json_encode($message->body) }}); window._closeAllMsgMenus()">
@@ -1168,6 +1178,11 @@
         @else
           <span>You can't send messages to this chat.</span>
         @endif
+      </div>
+      @elseif(! $canSend)
+      <div class="chat-blocked-notice chat-admins-only" role="status">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Only admins can send messages in this group.</span>
       </div>
       @else
       <div class="chat-input-area">
@@ -1317,6 +1332,12 @@
             <input type="file" id="fileInputImg" multiple data-attach-picker
                    accept="image/*"
                    class="file-input-hidden" aria-label="Attach images">
+
+            @if($selectedConversation->is_group)
+            <button type="button" class="input-action-btn input-poll-btn" wire:click="openPollModal" title="New poll" aria-label="New poll">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="11"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="14"/></svg>
+            </button>
+            @endif
 
             {{-- Record a voice message (chat.js) --}}
             <button type="button" class="input-action-btn" id="voiceRecBtn" title="Record voice message" aria-label="Record voice message">
@@ -1681,6 +1702,7 @@
               @if($starred->type === 'image') 📷 Photo
               @elseif($starred->type === 'voice') 🎤 Voice message ({{ $starred->durationLabel() }})
               @elseif($starred->type === 'file') 📎 {{ $starred->fileName() }}
+              @elseif($starred->type === 'poll') 📊 {{ $starred->body }}
               @else {!! nl2br(e(\Illuminate\Support\Str::limit($starred->body, 400))) !!}
               @endif
             </p>
@@ -1798,6 +1820,18 @@
 
 @if($showGroupModal)
 @include('livewire.chat.partials.group-modal')
+@endif
+
+@if($showPollModal)
+@include('livewire.chat.partials.poll-modal')
+@endif
+
+@if($pollVotesFor && isset($this->polls[$pollVotesFor]))
+@include('livewire.chat.partials.poll-votes')
+@endif
+
+@if($inviteCode !== '')
+@include('livewire.chat.partials.group-invite')
 @endif
 
 @if($groupPanel !== '' && $selectedConversation?->is_group)
