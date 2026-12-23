@@ -38,6 +38,13 @@ class Message extends Model
         'duration'     => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        static::created(function (Message $message) {
+            if ($message->type !== 'system') MessageReceipt::start($message);
+        });
+    }
+
     /*
     |--------------------------------------------------------------------------
     | RELATIONSHIPS
@@ -140,6 +147,56 @@ class Message extends Model
         if ($this->read_at && ! $this->read_hidden) return 'read';
         if ($this->delivered_at || $this->read_at)  return 'delivered';
         return 'sent';
+    }
+
+    /**
+     * Matches "@Ravi" for any of these names, the longest first so that
+     * "@Ravi Kumar" is not taken for "@Ravi". An "@" inside a word, as in an
+     * email address, does not count.
+     */
+    private static function mentionPattern(array $names): string
+    {
+        usort($names, fn ($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+        $names = implode('|', array_map(fn ($name) => preg_quote($name, '/'), $names));
+
+        return '/(?<![\p{L}\p{M}\p{N}_])@(' . $names . ')(?![\p{L}\p{M}\p{N}_])/iu';
+    }
+
+    /** Ids of the people named with "@" in this message. $people is id => name. */
+    public function mentionedIn(array $people): array
+    {
+        if (! $people || $this->forwarded_from_id || ! str_contains((string) $this->body, '@')) return [];
+
+        preg_match_all(self::mentionPattern($people), $this->body, $found);
+        $found = array_map('mb_strtolower', $found[1]);
+
+        return array_keys(array_filter($people, fn ($name) => in_array(mb_strtolower($name), $found, true)));
+    }
+
+    /**
+     * The text as safe HTML, with links, and "@Ravi" marked for the people in
+     * $people (id => name). Links are matched inside the already-escaped text
+     * (the pattern stops at < > " '), so a match is safe HTML as it is.
+     */
+    public function bodyHtml(array $people = [], ?int $viewerId = null): string
+    {
+        $parts   = preg_split('/(https?:\/\/[^\s<>"\']+)/i', e($this->body), -1, PREG_SPLIT_DELIM_CAPTURE);
+        $pattern = $people ? self::mentionPattern(array_map(fn ($name) => e($name), $people)) : null;
+        $me      = isset($people[$viewerId]) ? mb_strtolower(e($people[$viewerId])) : null;
+
+        $html = '';
+        foreach ($parts as $i => $part) {
+            if ($i % 2) {
+                $html .= '<a class="msg-link" href="' . $part . '" data-href="' . $part . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . $part . '">' . $part . '</a>';
+            } elseif ($pattern && str_contains($part, '@')) {
+                $html .= preg_replace_callback($pattern, fn ($m) => '<span class="msg-mention' .
+                    (mb_strtolower($m[1]) === $me ? ' msg-mention--me' : '') . '">' . $m[0] . '</span>', $part) ?? $part;
+            } else {
+                $html .= $part;
+            }
+        }
+
+        return $html;
     }
 
     /**

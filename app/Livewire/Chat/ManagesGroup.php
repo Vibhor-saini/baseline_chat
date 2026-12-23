@@ -5,6 +5,8 @@ namespace App\Livewire\Chat;
 use App\Events\ConversationUpdated;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\MessageReceipt;
+use App\Helpers\AvatarColor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -53,7 +55,7 @@ trait ManagesGroup
             'conversationFiles', 'conversationPhotos', 'messageInfo', 'activeTab',
             'hasMoreMessages', 'hasNewerMessages', 'oldestLoadedMsgId',
         );
-        unset($this->groupMembers, $this->groupMemberNames, $this->pinned, $this->starredInChat);
+        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->pinned, $this->starredInChat);
         $this->activeScreen = 'empty';
     }
 
@@ -123,6 +125,67 @@ trait ManagesGroup
             ->get(['id', 'body', 'created_at'])
             ->map(fn ($m) => ['id' => $m->id, 'text' => $m->body, 'time' => $this->infoTime($m->created_at)])
             ->all();
+    }
+
+    /* ── Ticks, message info and mentions ────────────────────────────── */
+
+    /**
+     * Ticks of my messages in groups (the open chat and the chat list), as
+     * message id => status. Group messages from before receipts are not in it.
+     */
+    #[Computed]
+    public function groupTicks(): array
+    {
+        $mine = $this->selectedConversation?->is_group ? $this->messages : [];
+        foreach ([...$this->favorites, ...$this->conversations, ...$this->archived] as $conversation) {
+            if ($conversation->is_group && $conversation->latestMessage) $mine[] = $conversation->latestMessage;
+        }
+        $mine = array_filter($mine, fn ($m) => $m->sender_id === auth()->id() && $m->type !== 'system');
+
+        return MessageReceipt::statuses(array_values(array_unique(array_map(fn ($m) => $m->id, $mine))));
+    }
+
+    /** Called from JS when one of my group messages reached somebody or was read. */
+    public function refreshGroupTicks(int $conversationId): void
+    {
+        unset($this->groupTicks);
+        if ($conversationId === (int) $this->selectedConversationId) $this->refreshMessageInfo();
+    }
+
+    /** Who read one of my group messages, who only got it and who did not. */
+    private function groupMessageInfo(Message $message): array
+    {
+        $info = ['read' => [], 'delivered' => [], 'waiting' => []];
+
+        $rows = DB::table('message_receipts')
+            ->join('users', 'users.id', '=', 'message_receipts.user_id')
+            ->where('message_id', $message->id)
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.profile_image', 'users.show_read_receipts', 'delivered_at', 'read_at', 'read_hidden']);
+
+        $mineOff = auth()->user()->show_read_receipts === false;
+        foreach ($rows as $row) {
+            $read = $row->read_at && ! $row->read_hidden;
+            $list = $read ? 'read' : ($row->delivered_at ? 'delivered' : 'waiting');
+            $info[$list][] = [
+                'id'    => $row->id,
+                'name'  => $row->name,
+                'photo' => $row->profile_image ? Storage::url($row->profile_image) : null,
+                'color' => AvatarColor::gradient($row->id),
+                'time'  => $this->infoTime($read ? $row->read_at : $row->delivered_at),
+                // Said whether or not they read it, so it doesn't hint at which
+                'receipts_off' => ! $read && ! $mineOff && ! $row->show_read_receipts,
+            ];
+        }
+
+        return $info + ['none' => $rows->isEmpty(), 'my_receipts_off' => $mineOff];
+    }
+
+    /** Names that can follow "@" in the open group, as id => name. */
+    #[Computed]
+    public function mentionNames(): array
+    {
+        return collect($this->groupMembers)->pluck('name', 'id')->all();
     }
 
     /* ── Changing the group ──────────────────────────────────────────── */
@@ -279,7 +342,7 @@ trait ManagesGroup
             $this->dispatch('drop-send-error', message: 'Only group admins can do that.');
         }
 
-        unset($this->groupMembers, $this->groupMemberNames, $this->groupAddable, $this->groupActivity);
+        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->groupAddable, $this->groupActivity);
         $this->openGroupPanel();
         $this->refreshConversationData();
         if ($lines) $this->tellGroup($group, ...array_filter([$alsoTell]));

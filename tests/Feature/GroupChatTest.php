@@ -8,7 +8,6 @@ use App\Events\MessageDelivered;
 use App\Events\MessageEdited;
 use App\Events\MessageRead;
 use App\Events\MessageSent;
-use App\Events\UserTyping;
 use App\Livewire\Chat\Index as Chat;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -397,20 +396,6 @@ class GroupChatTest extends TestCase
             ->set('body', 'still here')->call('sendMessage');
 
         $this->assertSame(1, $group->messages()->count());
-    }
-
-    public function test_message_info_and_typing_stay_off_in_groups(): void
-    {
-        Event::fake([UserTyping::class]);
-        $group = $this->group();
-        $msg   = $this->message($group, $this->me);
-
-        Livewire::actingAs($this->me)->test(Chat::class)
-            ->call('selectConversation', $group->id)
-            ->call('showMessageInfo', $msg->id)->assertSet('messageInfo', [])
-            ->call('broadcastTyping', true);
-
-        Event::assertNotDispatched(UserTyping::class);
     }
 
     /* ── Who can see it ──────────────────────────────────────────────── */

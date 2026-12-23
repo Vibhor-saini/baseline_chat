@@ -18,7 +18,8 @@ class UserTyping implements ShouldBroadcastNow
     public string $avatarUrl;
     public string $avatarColor; // Add avatar gradient color
     public bool   $isTyping;
-    public int    $recipientUserId;
+    /** Everyone else in the chat. */
+    public array  $recipientIds;
 
     public function __construct(
         int    $conversationId,
@@ -27,7 +28,7 @@ class UserTyping implements ShouldBroadcastNow
         string $avatarUrl,
         string $avatarColor,
         bool   $isTyping,
-        int    $recipientUserId,
+        array  $recipientIds,
     ) {
         $this->conversationId  = $conversationId;
         $this->userId          = $userId;
@@ -35,14 +36,14 @@ class UserTyping implements ShouldBroadcastNow
         $this->avatarUrl       = $avatarUrl;
         $this->avatarColor     = $avatarColor;
         $this->isTyping        = $isTyping;
-        $this->recipientUserId = $recipientUserId;
+        $this->recipientIds    = $recipientIds;
     }
 
     public function broadcastOn(): array
     {
         return [
-            new PrivateChannel('chat.' . $this->conversationId),
-            new PrivateChannel('user.' . $this->recipientUserId),
+            new PrivateChannel(\App\Models\Conversation::channelFor($this->conversationId)),
+            ...array_map(fn ($id) => new PrivateChannel('user.' . $id), $this->recipientIds),
         ];
     }
 
@@ -58,6 +59,7 @@ class UserTyping implements ShouldBroadcastNow
             'userId'         => $this->userId,
             'userName'       => $this->userName,
             'avatarUrl'      => $this->avatarUrl,
+            'avatarColor'    => $this->avatarColor,
             'isTyping'       => $this->isTyping,
         ];
     }

@@ -125,6 +125,7 @@ class Conversation extends Model
     public function removeMember(int $userId): void
     {
         $this->members()->detach($userId);
+        MessageReceipt::forget($userId, $this->id);
         $this->increment('channel_key');
     }
 

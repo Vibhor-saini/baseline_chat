@@ -234,111 +234,101 @@
         Livewire.getByName('chat.pending-count').forEach(c => c.call('refreshCount'));
     }
 
-    /* ── Sidebar preview cache ───────────────────────────────────────────── */
-    const _sidebarPreviewCache = new Map();
-
-    function cacheSidebarPreviews() {
-        document.querySelectorAll('[id^="conv-preview-"]').forEach(el => {
-            const convId = el.id.replace('conv-preview-', '');
-            const val = el.dataset.lastPreview;
-            if (val !== undefined && val !== '') _sidebarPreviewCache.set(convId, val);
-        });
-    }
-
-    function restoreSidebarPreview(convId) {
-        const preview = document.getElementById(`conv-preview-${convId}`);
-        if (!preview) return;
-        const text = _sidebarPreviewCache.get(String(convId))
-                  || preview.dataset.lastPreview || '';
-        preview.textContent = text;
-        preview.classList.remove('conv-preview--typing');
-    }
-
+    // The chat this page is listening to
+    let currentConversationChannel = null;
+    let currentConversationId      = null;
 
     /* ── Typing indicator ────────────────────────────────────────────────── */
-    let _remoteTypingTimer     = null;
-    let _sidebarTypingTimer    = null;
-    let _activeConvIdForTyping = null;
+    // chat id → (user id → who they are). Several people can type in a group.
+    const _typing = new Map();
 
-    function showTypingIndicator(userName, conversationId, avatarUrl, avatarColor) {
-        
-        _activeConvIdForTyping = String(conversationId);
-        const row    = document.getElementById('typing-indicator-row');
-        const avatar = document.getElementById('typing-indicator-avatar');
-        const label  = document.getElementById('typing-indicator-label');
-        if (row) {
-            if (avatar) {
-                // Clear previous content
-                avatar.innerHTML = '';
-                
+    /** A "user.typing" event, for the open chat or any other in the list. */
+    function onTyping(event) {
+        const userId = String(event.userId);
+        if (userId === String(document.body.dataset.userId)) return; // me, in another tab
+        const convId = String(event.conversationId);
+        if (!event.isTyping) { clearTyping(convId, userId); return; }
+
+        const people = _typing.get(convId) ?? new Map();
+        const isNew  = !people.has(userId);
+        clearTimeout(people.get(userId)?.timer);
+        people.set(userId, {
+            name: event.userName || 'Someone', avatarUrl: event.avatarUrl, avatarColor: event.avatarColor,
+            timer: setTimeout(() => clearTyping(convId, userId), 4000),
+        });
+        _typing.set(convId, people);
+        renderTyping(convId, isNew);
+    }
+
+    /** One person stopped typing, or (without a user) forget everyone in this chat. */
+    function clearTyping(conversationId, userId = null) {
+        const convId = String(conversationId);
+        const people = _typing.get(convId);
+        if (!people) return;
+        people.forEach((person, id) => {
+            if (userId !== null && id !== String(userId)) return;
+            clearTimeout(person.timer);
+            people.delete(id);
+        });
+        if (!people.size) _typing.delete(convId);
+        renderTyping(convId);
+    }
+
+    /** "Asha is typing…", "Asha and Ravi are typing…" or "3 people are typing…" */
+    function typingText(people) {
+        const names = people.map(p => p.name);
+        if (names.length === 1) return `${names[0]} is typing…`;
+        if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
+        return `${names.length} people are typing…`;
+    }
+
+    function renderTyping(convId, scroll = false) {
+        const people = [...(_typing.get(convId)?.values() ?? [])];
+        const text   = people.length ? typingText(people) : '';
+
+        const row = document.getElementById('typing-indicator-row');
+        if (row && convId === String(currentConversationId)) {
+            row.style.display = people.length ? '' : 'none';
+            if (people.length) {
+                // Names come from users, so nothing here is put in as HTML
+                const { name, avatarUrl, avatarColor } = people[people.length - 1];
+                const avatar = document.getElementById('typing-indicator-avatar');
+                avatar.replaceChildren();
+                avatar.style.background = avatarUrl ? '' : (avatarColor || 'linear-gradient(135deg, #6264A7 0%, #8b5cf6 100%)');
                 if (avatarUrl) {
-                    // Build the element directly: userName is user-controlled and must
-                    // never be placed inside an HTML string.
                     const img = document.createElement('img');
                     img.src = avatarUrl;
-                    img.alt = userName || '';
+                    img.alt = '';
                     img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;';
                     avatar.appendChild(img);
                 } else {
-                    const initial = userName ? userName.charAt(0).toUpperCase() : '?';
-                    
-                    // NEW APPROACH: Get gradient from the conversation item or chat header data attribute
-                    // This ensures we use the SAME gradient from AvatarColor::gradient() everywhere
-                    let userGradient = '';
-                    
-                    // Try to find gradient from chat header (if this conversation is open)
-                    const headerAvatar = document.querySelector('.chat-header-avatar[data-user-avatar-gradient]');
-                    if (headerAvatar) {
-                        userGradient = headerAvatar.getAttribute('data-user-avatar-gradient');
-                    }
-                    
-                    // If not found in header, try sidebar conversation item
-                    if (!userGradient) {
-                        const convItem = document.querySelector(`.conv-item[data-user-avatar-gradient]`);
-                        if (convItem) {
-                            userGradient = convItem.getAttribute('data-user-avatar-gradient');
-                        }
-                    }
-                    
-                    // Use the gradient or fallback
-                    const finalBg = userGradient || avatarColor || 'linear-gradient(135deg, #6264A7 0%, #8b5cf6 100%)';
-                    
-                    avatar.innerHTML = `<div style="width:28px;height:28px;border-radius:50%;background:${finalBg};color:#fff;font-weight:700;font-size:.68rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${initial}</div>`;
+                    avatar.textContent = name.charAt(0).toUpperCase();
+                }
+                document.getElementById('typing-indicator-label').textContent = text;
+
+                // Keep it in view, but don't pull down someone reading old messages
+                const box = document.getElementById('messages-container');
+                if (scroll && box && box.scrollHeight - box.scrollTop - box.clientHeight < 160) {
+                    setTimeout(() => scrollToBottom(true), 80);
                 }
             }
-            if (label)  label.textContent  = `${userName} is typing…`;
-            row.style.display = '';
-            row.setAttribute('aria-label', `${userName} is typing`);
         }
-        const preview = document.getElementById(`conv-preview-${conversationId}`);
-        if (preview) {
+
+        const preview = document.getElementById(`conv-preview-${convId}`);
+        if (!preview) return;
+        const isShown = preview.classList.contains('conv-preview--typing');
+        if (people.length) {
+            if (!isShown) preview._beforeTyping = preview.innerHTML;
             preview.classList.add('conv-preview--typing');
-            // SECURITY FIX: Prevent XSS injection via userName
-            // Separate HTML structure from user-provided data
             preview.innerHTML =
                 `<span class="sidebar-typing-dots" aria-hidden="true">` +
-                    `<span class="sidebar-typing-dot"></span>` +
-                    `<span class="sidebar-typing-dot"></span>` +
-                    `<span class="sidebar-typing-dot"></span>` +
+                    `<span class="sidebar-typing-dot"></span>`.repeat(3) +
                 `</span> `;
-            const textNode = document.createTextNode(`${userName} is typing…`);
-            preview.appendChild(textNode);
+            preview.appendChild(document.createTextNode(text));
+        } else if (isShown) {
+            preview.classList.remove('conv-preview--typing');
+            preview.innerHTML = preview._beforeTyping ?? '';
         }
-        setTimeout(() => scrollToBottom(true), 80);
-    }
-
-    function hideTypingIndicator() {
-        const row = document.getElementById('typing-indicator-row');
-        if (row) { row.style.display = 'none'; row.removeAttribute('aria-label'); }
-        if (_activeConvIdForTyping) {
-            const preview = document.getElementById(`conv-preview-${_activeConvIdForTyping}`);
-            if (preview && preview.classList.contains('conv-preview--typing')) {
-                restoreSidebarPreview(_activeConvIdForTyping);
-            }
-        }
-        _activeConvIdForTyping = null;
-        clearTimeout(_remoteTypingTimer);
-        _remoteTypingTimer = null;
     }
 
     /* ── Tick / delivery status DOM helpers ──────────────────────────────── */
@@ -469,7 +459,6 @@
             }
             preview.textContent = text;
             preview.dataset.lastPreview = text;
-            _sidebarPreviewCache.set(String(convId), text);
         }
     }
 
@@ -481,12 +470,15 @@
 
 
         if (textEl) {
-            // Re-render body with link highlighting (same logic as blade)
-            const escaped = newBody.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            const linked  = escaped.replace(
-                /(https?:\/\/[^\s<>"']+)/gi,
-                (url) => `<a class="msg-link" href="${url}" data-href="${url}" onclick="window._openLinkMenu(event, this)">${url}</a>`
-            );
+            // Same as Message::bodyHtml() on the server: links, and "@Ravi" in a group
+            const escape  = (text) => text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+            const mention = window._mentionPattern?.(escape);
+            const myName  = escape(document.getElementById('mentionBox')?.dataset.myName ?? '').toLowerCase();
+            const linked  = escape(newBody).split(/(https?:\/\/[^\s<>"']+)/i).map((part, i) => {
+                if (i % 2) return `<a class="msg-link" href="${part}" data-href="${part}" onclick="window._openLinkMenu(event, this)">${part}</a>`;
+                return mention ? part.replace(mention, (all, name) =>
+                    `<span class="msg-mention${name.toLowerCase() === myName ? ' msg-mention--me' : ''}">${all}</span>`) : part;
+            }).join('');
             textEl.innerHTML = linked;
         } else {
             console.warn('[applyEditedMessageInDOM] msg-text element NOT FOUND for message:', messageId);
@@ -513,7 +505,6 @@
         const deletedText = 'This message was deleted';
         preview.textContent          = deletedText;
         preview.dataset.lastPreview  = deletedText;
-        _sidebarPreviewCache.set(String(conversationId), deletedText);
     }
 
     /* ── Sidebar instant update when a message is edited ─────────────────── */
@@ -541,7 +532,6 @@
         }
         
         preview.dataset.lastPreview = truncated;
-        _sidebarPreviewCache.set(String(conversationId), truncated);
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
@@ -1439,8 +1429,6 @@
         });
 
         /* ── Connect to conversation channel ──────────────────────────────*/
-        let currentConversationChannel = null;
-        let currentConversationId      = null;
 
         function connectToConversation(conversationId, channel) {
             if (!conversationId || channel === currentConversationChannel) return;
@@ -1451,7 +1439,7 @@
 
             if (currentConversationChannel) {
                 Echo.leave(currentConversationChannel);
-                hideTypingIndicator();
+                clearTyping(currentConversationId);
                 stopTypingNow();
             }
 
@@ -1461,7 +1449,7 @@
             Echo.private(currentConversationChannel)
                 .subscribed(() => { if (moved) getChatComponent()?.call('refreshConversationData'); })
                 .listen('.message.sent', (event) => {
-                    hideTypingIndicator();
+                    clearTyping(event.message.conversation_id, event.message.sender_id);
                     const incomingConvId = String(event.message.conversation_id);
                     if (incomingConvId === String(currentConversationId)) {
                         const component = getChatComponent();
@@ -1527,15 +1515,7 @@
                     const component = getChatComponent();
                     if (component) component.call('refreshPin');
                 })
-                .listen('.user.typing', (event) => {
-                    clearTimeout(_remoteTypingTimer);
-                    if (event.isTyping) {
-                        showTypingIndicator(event.userName, currentConversationId, event.avatarUrl || '', event.avatarColor || '');
-                        _remoteTypingTimer = setTimeout(() => hideTypingIndicator(), 4000);
-                    } else {
-                        hideTypingIndicator();
-                    }
-                });
+                .listen('.user.typing', onTyping);
         }
 
 
@@ -1558,7 +1538,7 @@
                         const convNow = rootNow?.dataset.conversation;
                         if (!convNow || convNow === '' || convNow === 'null') {
                             Echo.leave(currentConversationChannel);
-                            hideTypingIndicator();
+                            clearTyping(currentConversationId);
                             currentConversationChannel = null;
                             currentConversationId      = null;
                         }
@@ -1613,12 +1593,6 @@
                     attachTypingListener();
                     if (shouldScroll) scrollToBottom(true);
                     if (window._applyPresence) window._applyPresence();
-
-                    // After Livewire re-renders, clear the preview cache so stale JS-set
-                    // texts don't overwrite the fresh server-rendered previews.
-                    // The cache is only used to restore previews during typing animations.
-                    _sidebarPreviewCache.clear();
-                    cacheSidebarPreviews();
 
                     // Initialise load-more observer when conversation changes
                     const wasSelect = calls.some(c => c.method === 'selectConversation' || c.method === 'acceptRequest');
@@ -1704,6 +1678,7 @@
                 if (event.action === 'posted') window._bcNotifyAnnouncement?.(event);
             });
 
+        const _receiptTimers = new Map();
         Echo.private(`user.${userId}`)
             .listen('.conversation.updated', (event) => {
                 const component = getChatComponent();
@@ -1718,6 +1693,7 @@
             .listen('.message.sent', (event) => {
                 const incomingConvId = String(event.message.conversation_id);
                 if (incomingConvId === String(currentConversationId)) return;
+                clearTyping(incomingConvId, event.message.sender_id);
                 // Update sidebar preview text instantly (no waiting for Livewire)
                 updateSidebarForNewMessage(event.message);
                 window._bcNotifyIncoming?.(event.message, false);
@@ -1817,34 +1793,17 @@
                     window.location.href = '/login';
                 });
             })
+            .listen('.group.receipts', (event) => {
+                // Many people can read at once: ask for the new ticks one time
+                clearTimeout(_receiptTimers.get(event.conversationId));
+                _receiptTimers.set(event.conversationId, setTimeout(() => {
+                    _receiptTimers.delete(event.conversationId);
+                    getChatComponent()?.call('refreshGroupTicks', event.conversationId);
+                }, 300));
+            })
             .listen('.user.typing', (event) => {
-                if (String(event.conversationId) === String(currentConversationId)) return;
-                const convId  = event.conversationId;
-                const preview = document.getElementById(`conv-preview-${convId}`);
-                if (!preview) return;
-                clearTimeout(_sidebarTypingTimer);
-                if (event.isTyping) {
-                    preview.classList.add('conv-preview--typing');
-                    // SECURITY FIX: Prevent XSS injection via userName
-                    // Use textContent instead of direct string interpolation in innerHTML
-                    preview.innerHTML =
-                        `<span class="sidebar-typing-dots" aria-hidden="true">` +
-                            `<span class="sidebar-typing-dot"></span>` +
-                            `<span class="sidebar-typing-dot"></span>` +
-                            `<span class="sidebar-typing-dot"></span>` +
-                        `</span> `;
-                    const textNode = document.createTextNode(`${event.userName} is typing…`);
-                    preview.appendChild(textNode);
-                    _sidebarTypingTimer = setTimeout(() => {
-                        if (preview.classList.contains('conv-preview--typing')) {
-                            restoreSidebarPreview(convId);
-                        }
-                    }, 4000);
-                } else {
-                    if (preview.classList.contains('conv-preview--typing')) {
-                        restoreSidebarPreview(convId);
-                    }
-                }
+                // The open chat gets this on its own channel
+                if (String(event.conversationId) !== String(currentConversationId)) onTyping(event);
             });
 
     }); // end livewire:init
@@ -2619,10 +2578,14 @@
         });
     };
 
-    window._openDeleteConfirm = function (messageId) {
+    /** senderName is given when a group admin deletes someone else's message. */
+    window._openDeleteConfirm = function (messageId, senderName = null) {
         _pendingDeleteId = messageId;
         const overlay = document.getElementById('deleteConfirmOverlay');
         if (!overlay) return;
+        document.getElementById('delConfirmBody').textContent = senderName
+            ? `This message from ${senderName} will be deleted for everyone, and the group will see that you deleted it. This action cannot be undone.`
+            : 'This message will be deleted for everyone. This action cannot be undone.';
         overlay.style.display = 'flex';
         // Focus the cancel button for keyboard accessibility
         setTimeout(() => {
@@ -5215,4 +5178,112 @@ document.addEventListener('livewire:init', () => {
         audio.currentTime = Math.min(total, Math.max(0, audio.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
         paint(player, audio);
     });
+})();
+
+/* ── "@" in a group: pick a member to mention ─────────────────────────── */
+(function () {
+    let matches = [], active = 0, start = -1;
+
+    const box    = () => document.getElementById('mentionBox');
+    const menu   = () => document.getElementById('mentionMenu');
+    const input  = () => document.getElementById('messageInput');
+    const people = () => { try { return JSON.parse(box()?.dataset.people || '[]'); } catch (e) { return []; } };
+
+    /** Finds "@Ravi" for everyone in the open group (null when it isn't a group). */
+    window._mentionPattern = function (escape) {
+        if (!box()) return null;
+        const names = [...people().map(p => p.name), box().dataset.myName]
+            .sort((a, b) => b.length - a.length)
+            .map(name => escape(name).replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'));
+        return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])@(${names.join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'giu');
+    };
+
+    function close() {
+        matches = [];
+        const list = menu();
+        if (list) { list.hidden = true; list.replaceChildren(); }
+        input()?.removeAttribute('aria-activedescendant');
+    }
+
+    /** What is typed after the "@" just before the cursor, or null. */
+    function typedAfterAt(el) {
+        const before = el.value.slice(0, el.selectionStart);
+        const found  = before.match(/(?:^|[^\p{L}\p{M}\p{N}_])@([^@\n]{0,40})$/u);
+        if (!found) return null;
+        start = before.length - found[1].length - 1;
+        return found[1].toLowerCase();
+    }
+
+    function update() {
+        const el = input();
+        if (!el || !box() || document.activeElement !== el) { close(); return; }
+        const typed = typedAfterAt(el);
+        // Match the start of the name or of any word in it
+        matches = typed === null ? [] : people().filter(p => (' ' + p.name.toLowerCase()).includes(' ' + typed));
+        if (!matches.length) { close(); return; }
+        active = 0;
+        draw();
+    }
+
+    function draw() {
+        const list = menu();
+        list.replaceChildren(...matches.map((person, i) => {
+            const row = document.createElement('div');
+            row.className = 'mention-item' + (i === active ? ' mention-item--active' : '');
+            row.id = `mention-${person.id}`;
+            row.setAttribute('role', 'option');
+            row.setAttribute('aria-selected', String(i === active));
+            const avatar = document.createElement('span');
+            avatar.className = 'mention-avatar';
+            if (person.photo) {
+                const img = document.createElement('img');
+                img.src = person.photo; img.alt = '';
+                avatar.appendChild(img);
+            } else {
+                avatar.style.background = person.color;
+                avatar.textContent = person.name.charAt(0).toUpperCase();
+            }
+            const name = document.createElement('span');
+            name.textContent = person.name;
+            row.append(avatar, name);
+            // mousedown, so the message box keeps the cursor
+            row.addEventListener('mousedown', (e) => { e.preventDefault(); pick(i); });
+            return row;
+        }));
+        list.hidden = false;
+        input()?.setAttribute('aria-activedescendant', `mention-${matches[active].id}`);
+        list.children[active].scrollIntoView({ block: 'nearest' });
+    }
+
+    function pick(i) {
+        const el = input(), person = matches[i];
+        if (!el || !person) return;
+        const after = el.value.slice(el.selectionStart).replace(/^ /, '');
+        const upTo  = el.value.slice(0, start) + '@' + person.name + ' ';
+        el.value = upTo + after;
+        el.setSelectionRange(upTo.length, upTo.length);
+        el.dispatchEvent(new Event('input', { bubbles: true })); // Livewire, draft and height
+        close();
+    }
+
+    document.addEventListener('input', (e) => { if (e.target === input()) update(); });
+    document.addEventListener('click', (e) => { if (e.target === input()) update(); else close(); });
+    document.addEventListener('focusout', (e) => { if (e.target.id === 'messageInput') close(); });
+
+    // Before the message box's own keys: Enter picks a name instead of sending
+    document.addEventListener('keydown', (e) => {
+        if (!matches.length || e.target !== input() || e.isComposing) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            active = (active + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length;
+            draw();
+        } else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+            pick(active);
+        } else if (e.key === 'Escape') {
+            close();
+        } else {
+            return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }, true);
 })();
