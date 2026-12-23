@@ -97,6 +97,25 @@ class Message extends Model
         });
     }
 
+    /**
+     * Scope: messages from other people this user has not read. A one-to-one
+     * chat keeps this on the message; a group keeps how far each member read.
+     */
+    public function scopeUnreadBy($query, int $userId)
+    {
+        $member = fn ($q) => $q->selectRaw('1')
+            ->from('group_members')
+            ->whereColumn('group_members.conversation_id', 'messages.conversation_id')
+            ->where('group_members.user_id', $userId);
+
+        return $query
+            ->where('messages.sender_id', '!=', $userId)
+            ->where(fn ($q) => $q
+                ->where(fn ($one) => $one->whereNull('messages.read_at')->whereNotExists($member))
+                ->orWhereExists(fn ($group) => $member($group)
+                    ->whereColumn('group_members.last_read_message_id', '<', 'messages.id')));
+    }
+
     /*
     |--------------------------------------------------------------------------
     | HELPERS
@@ -129,18 +148,33 @@ class Message extends Model
             ->exists();
 
         if (! $stillUsed) {
-            Storage::disk('public')->delete($this->file_path);
+            Storage::disk(self::diskFor($this->file_path))->delete($this->file_path);
         }
     }
 
+    /** Folder for a chat's files: a group's files are kept out of the public folder. */
+    public static function folderFor(Conversation $conversation): string
+    {
+        return $conversation->is_group ? 'group-files' : 'chat-files';
+    }
+
+    /** The storage disk a stored chat file is on. */
+    public static function diskFor(string $path): string
+    {
+        return str_starts_with($path, 'group-files/') ? 'local' : 'public';
+    }
+
     /**
-     * Public URL for file/image messages.
+     * URL for file/image messages. Files sent in a group open through
+     * ChatFileController, which checks that the person is in the chat.
      */
     public function fileUrl(): ?string
     {
-        return $this->file_path
+        if (! $this->file_path) return null;
+
+        return self::diskFor($this->file_path) === 'public'
             ? asset('storage/' . $this->file_path)
-            : null;
+            : route('chat.file', $this->id);
     }
 
     /**

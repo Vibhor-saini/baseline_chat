@@ -169,6 +169,14 @@ class Index extends Component
     /** "Message info" panel for one of my messages: sent / delivered / read times. Empty = closed. */
     public array $messageInfo = [];
 
+    /** New group popup ───────────────────── */
+    public bool   $showGroupModal = false;
+    public string $groupName      = '';
+    public string $groupSearch    = '';
+    /** Ids of the people picked (the checkboxes send them as text). */
+    public array  $groupPeople    = [];
+    public $groupPhoto = null;
+
     /** Edit message state ─────────────────── */
     public ?int   $editingMessageId = null;
     public string $editBody         = '';
@@ -241,8 +249,7 @@ class Index extends Component
             $conversation = Conversation::find($conversationId);
             
             // Verify user has access to this conversation
-            if ($conversation && 
-                ($conversation->user_one_id === auth()->id() || $conversation->user_two_id === auth()->id())) {
+            if ($conversation && $this->isParticipant($conversationId)) {
                 $this->selectConversation($conversationId);
             }
         }
@@ -262,10 +269,7 @@ class Index extends Component
 
         $query = Conversation::query()
             ->where('status', 'accepted')
-            ->where(function ($q) use ($userId) {
-                $q->where('user_one_id', $userId)
-                  ->orWhere('user_two_id', $userId);
-            })
+            ->withParticipant($userId)
             // Exclude conversations deleted by THIS user
             ->whereNotExists(function ($query) use ($userId) {
                 $query->select(DB::raw(1))
@@ -289,6 +293,8 @@ class Index extends Component
                     $userQuery->where('id', '!=', $userId)
                               ->where('name', 'like', $searchTerm);
                 })
+                // Search by group name
+                ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $searchTerm))
                 // Search in message content
                 ->orWhereHas('messages', function ($msgQuery) use ($searchTerm, $userId) {
                     $msgQuery->where('body', 'like', $searchTerm)
@@ -301,9 +307,7 @@ class Index extends Component
         $allConversations = $query
             ->with(['userOne', 'userTwo', 'latestMessage.sender'])
             ->withCount(['messages as unread_count' => function ($q) use ($userId) {
-                $q->where('sender_id', '!=', $userId)
-                  ->whereNull('read_at')
-                  ->notClearedBy($userId);
+                $q->unreadBy($userId)->notClearedBy($userId);
             }])
             ->latest('last_message_at')
             ->get()
@@ -619,6 +623,148 @@ class Index extends Component
         }
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | NEW GROUP — anyone can make one, from people they already chat with
+    |--------------------------------------------------------------------------
+    */
+
+    public function openGroupModal(): void
+    {
+        $this->closeGroupModal();
+        $this->showGroupModal = true;
+    }
+
+    public function closeGroupModal(): void
+    {
+        $this->reset('showGroupModal', 'groupName', 'groupSearch', 'groupPeople', 'groupPhoto');
+        $this->resetErrorBag(['groupName', 'groupPeople', 'groupPhoto']);
+    }
+
+    /**
+     * Everyone this user can add: people with an accepted chat who can sign in,
+     * where neither has blocked the other.
+     */
+    #[Computed]
+    public function groupContacts(): array
+    {
+        $authId = auth()->id();
+
+        $ids = Conversation::where('status', 'accepted')
+            ->where('is_group', false)
+            ->withParticipant($authId)
+            ->get(['user_one_id', 'user_two_id'])
+            ->map(fn ($c) => $c->user_one_id === $authId ? $c->user_two_id : $c->user_one_id)
+            ->reject(fn ($id) => $id === $authId);
+
+        return User::whereIn('id', $ids)
+            ->canSignIn()
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('user_blocks')->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('blocker_id', $authId)->whereColumn('blocked_id', 'users.id'))
+                ->orWhere(fn ($q) => $q->where('blocked_id', $authId)->whereColumn('blocker_id', 'users.id'))))
+            ->orderBy('name')
+            ->get(['id', 'name', 'profile_image'])
+            ->all();
+    }
+
+    /** Names of the people in the open group, "You" last. */
+    #[Computed]
+    public function groupMemberNames(): array
+    {
+        if (! $this->selectedConversation?->is_group) return [];
+
+        $names = $this->selectedConversation->members()
+            ->orderBy('name')->pluck('users.name', 'users.id')->all();
+        if (isset($names[auth()->id()])) {
+            unset($names[auth()->id()]);
+            $names[] = 'You';
+        }
+
+        return array_values($names);
+    }
+
+    public function removeGroupPerson(int $userId): void
+    {
+        $this->groupPeople = array_values(array_filter($this->groupPeople, fn ($id) => (int) $id !== $userId));
+    }
+
+    public function updatedGroupPhoto(): void
+    {
+        $this->resetErrorBag('groupPhoto');
+        if (! $this->groupPhoto) return;
+
+        try {
+            $this->validateOnly('groupPhoto', ['groupPhoto' => $this->groupRules()['groupPhoto']], $this->groupMessages());
+        } catch (ValidationException $e) {
+            $this->groupPhoto = null;
+            throw $e;
+        }
+    }
+
+    private function groupRules(): array
+    {
+        return [
+            'groupName'  => 'required|string|max:60',
+            'groupPhoto' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif|max:5120',
+        ];
+    }
+
+    private function groupMessages(): array
+    {
+        return [
+            'groupName.required' => 'Give the group a name.',
+            'groupName.max'      => 'Keep the name under 60 characters.',
+            'groupPhoto.mimes'   => 'Choose a JPG, PNG, WebP or GIF photo.',
+            'groupPhoto.max'     => 'That photo is too big. It can be up to 5 MB.',
+        ];
+    }
+
+    public function createGroup(): void
+    {
+        $authId          = auth()->id();
+        $this->groupName = trim(preg_replace('/\s+/u', ' ', $this->groupName) ?? '');
+
+        $this->validate($this->groupRules(), $this->groupMessages());
+
+        // The list comes from the browser: keep only people this user may add
+        $picked  = collect($this->groupPeople)->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->unique();
+        $allowed = collect($this->groupContacts)->pluck('id');
+        $people  = $picked->intersect($allowed)->values();
+
+        if ($people->count() !== $picked->count()) {
+            $this->groupPeople = $people->map(fn ($id) => (string) $id)->all();
+            throw ValidationException::withMessages(['groupPeople' => 'Someone you picked can\'t be added any more. Check the list and try again.']);
+        }
+        if ($people->count() < Conversation::GROUP_MIN_MEMBERS - 1) {
+            throw ValidationException::withMessages(['groupPeople' => 'Choose at least ' . (Conversation::GROUP_MIN_MEMBERS - 1) . ' people.']);
+        }
+        if ($people->count() > Conversation::GROUP_MAX_MEMBERS - 1) {
+            throw ValidationException::withMessages(['groupPeople' => 'A group can have up to ' . Conversation::GROUP_MAX_MEMBERS . ' people, including you.']);
+        }
+
+        $photo = $this->groupPhoto?->store('group-photos', 'public');
+
+        $group = DB::transaction(function () use ($authId, $people, $photo) {
+            $group = Conversation::create([
+                'is_group'        => true,
+                'name'            => $this->groupName,
+                'photo'           => $photo,
+                'created_by'      => $authId,
+                'status'          => 'accepted',
+                'last_message_at' => now(),
+            ]);
+            $group->members()->attach($people->mapWithKeys(fn ($id) => [$id => ['role' => 'member']])
+                ->put($authId, ['role' => 'admin'])->all());
+
+            return $group;
+        });
+
+        $this->closeGroupModal();
+        $this->broadcastConversationUpdate($group, ...$people->all());
+        $this->openChat($group->id);
+        $this->dispatch('group-created');
+    }
+
     public function openExistingConversation(int $userId): void
     {
         $conversation = $this->findConversationBetween(auth()->id(), $userId);
@@ -633,7 +779,7 @@ class Index extends Component
         // ── Authorization: user must be a participant ──────────────────────
         $authId       = auth()->id();
         $conversation = Conversation::where('id', $conversationId)
-            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->first();
         abort_unless($conversation !== null, 403);
 
@@ -742,8 +888,9 @@ class Index extends Component
             $fileSize = 0;
 
             try {
-                if (Storage::disk('public')->exists($filePath)) {
-                    $fileSize = Storage::disk('public')->size($filePath);
+                $disk = Storage::disk(Message::diskFor($filePath));
+                if ($disk->exists($filePath)) {
+                    $fileSize = $disk->size($filePath);
                 }
             } catch (\Exception $e) {
                 // Ignore file size errors
@@ -755,7 +902,7 @@ class Index extends Component
                 'extension' => strtolower($extension),
                 'size' => $fileSize,
                 'size_formatted' => $this->formatFileSize($fileSize),
-                'url' => Storage::url($filePath),
+                'url' => $message->fileUrl(),
                 'type' => $message->type,
                 'sent_at' => $message->created_at->format('M j, Y'),
                 'sender_name' => $message->sender->name ?? 'Unknown',
@@ -819,8 +966,8 @@ class Index extends Component
                 'id' => $message->id,
                 'message_id' => $message->id, // For lightbox navigation
                 'name' => $fileName,
-                'url' => Storage::url($filePath),
-                'thumbnail_url' => Storage::url($filePath), // For now, same as full image
+                'url' => $message->fileUrl(),
+                'thumbnail_url' => $message->fileUrl(), // For now, same as full image
                 'sent_at' => $message->created_at->format('M j, Y'),
                 'sender_name' => $message->sender->name ?? 'Unknown',
             ];
@@ -836,25 +983,28 @@ class Index extends Component
         // Verify user has access
         $authId = auth()->id();
         $conversation = Conversation::where('id', $conversationId)
-            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->first();
 
         if (!$conversation) return;
 
-        // Get the other user ID (message sender)
-        $otherUserId = $conversation->user_one_id === $authId 
-            ? $conversation->user_two_id 
-            : $conversation->user_one_id;
-
         // Mark only the LAST message from the other user as unread
         // (Microsoft Teams style - just 1 message for reminder)
-        Message::where('conversation_id', $conversationId)
-            ->where('sender_id', '!=', $authId)
-            ->whereNotNull('read_at')
-            ->where('id', '>', $this->clearedUpTo($conversationId))
-            ->latest('id')
-            ->take(1)
-            ->update(['read_at' => null, 'read_hidden' => false]);
+        if ($conversation->is_group) {
+            $lastId = Message::where('conversation_id', $conversationId)
+                ->where('sender_id', '!=', $authId)
+                ->where('id', '>', $this->clearedUpTo($conversationId))
+                ->max('id');
+            if ($lastId) $this->setGroupReadUpTo($conversationId, $lastId - 1);
+        } else {
+            Message::where('conversation_id', $conversationId)
+                ->where('sender_id', '!=', $authId)
+                ->whereNotNull('read_at')
+                ->where('id', '>', $this->clearedUpTo($conversationId))
+                ->latest('id')
+                ->take(1)
+                ->update(['read_at' => null, 'read_hidden' => false]);
+        }
 
         // Close the current conversation (switch to empty state)
         // This mimics Microsoft Teams behavior
@@ -872,7 +1022,10 @@ class Index extends Component
 
         // Broadcast to the message sender to refresh their sidebar
         // This updates their tick from blue to grey
-        $this->broadcastConversationUpdate($conversation, $otherUserId);
+        // (a group shows no read ticks, so nobody else needs to know)
+        if (! $conversation->is_group) {
+            $this->broadcastConversationUpdate($conversation, ...$conversation->recipientIds($authId));
+        }
 
         // Close the menu via JS
         $this->dispatch('close-conv-menu', conversationId: $conversationId);
@@ -887,7 +1040,7 @@ class Index extends Component
         // Verify user has access
         $authId = auth()->id();
         $conversation = Conversation::where('id', $conversationId)
-            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->first();
 
         if (!$conversation) return;
@@ -939,7 +1092,7 @@ class Index extends Component
         if (! isset(self::MUTE_OPTIONS[$for])) return;
 
         $isParticipant = Conversation::whereKey($conversationId)
-            ->where(fn ($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->exists();
         if (! $isParticipant) return;
 
@@ -1004,7 +1157,7 @@ class Index extends Component
         
         // Verify user has access to this conversation
         $conversation = Conversation::where('id', $conversationId)
-            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->first();
 
         if (!$conversation) return;
@@ -1065,9 +1218,9 @@ class Index extends Component
         if (empty($updates)) return;
 
         // Verify all conversations belong to this user (security check)
-        $validIds = DB::table('conversations')
+        $validIds = Conversation::query()
             ->where('status', 'accepted')
-            ->where(fn ($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->whereIn('id', array_keys($updates))
             ->pluck('id')
             ->all();
@@ -1112,8 +1265,7 @@ class Index extends Component
 
         $exists = Conversation::where('id', $conversationId)
             ->where('status', 'accepted')
-            ->where(fn ($q) => $q->where('user_one_id', $authId)
-                                 ->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->exists();
 
         if (! $exists) return;
@@ -1129,9 +1281,9 @@ class Index extends Component
         }
 
         // Security: only update convs this user owns
-        $validIds = DB::table('conversations')
+        $validIds = Conversation::query()
             ->where('status', 'accepted')
-            ->where(fn ($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->whereIn('id', array_keys($allUpdates))
             ->pluck('id')
             ->all();
@@ -1243,6 +1395,8 @@ class Index extends Component
 
     private function markMessagesDelivered(int $conversationId): void
     {
+        if ($this->isGroup($conversationId)) return;   // no delivered ticks in groups
+
         $now = now();
 
         $undelivered = Message::where('conversation_id', $conversationId)
@@ -1261,6 +1415,11 @@ class Index extends Component
 
     private function markMessagesRead(int $conversationId): void
     {
+        if ($this->isGroup($conversationId)) {
+            $this->setGroupReadUpTo($conversationId, (int) Message::withTrashed()->where('conversation_id', $conversationId)->max('id'));
+            return;
+        }
+
         $now = now();
 
         // Fetch the sender IDs before bulk-updating so we can broadcast per-sender.
@@ -1488,7 +1647,7 @@ class Index extends Component
         foreach ($files as $file) {
             $rows[] = [
                 'type'      => str_starts_with((string) $file->getMimeType(), 'image/') ? 'image' : 'file',
-                'file_path' => $file->store('chat-files', 'public'),
+                'file_path' => $this->storeChatFile($file, $this->selectedConversation),
                 'file_name' => $file->getClientOriginalName(),
             ];
         }
@@ -1507,7 +1666,7 @@ class Index extends Component
             $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
 
             $this->addOwnMessage($message);
-            broadcast(new MessageSent($message))->toOthers();
+            MessageSent::announce($message);
             if ($i === 0) $this->queueLinkPreview($message);
 
             $sentTypes[$row['type']] = true;
@@ -1576,7 +1735,7 @@ class Index extends Component
             str_contains($mime, 'mpeg') => 'mp3',
             default                     => 'wav',
         };
-        $path = $this->voiceNote->storeAs('chat-files', \Illuminate\Support\Str::random(40) . '.' . $ext, 'public');
+        $path = $this->storeChatFile($this->voiceNote, $conversation, \Illuminate\Support\Str::random(40) . '.' . $ext);
         $this->voiceNote = null;
 
         $replyToId = $this->replyingToMessageId
@@ -1603,7 +1762,7 @@ class Index extends Component
         $this->restoreForRecipient($conversation);
         $this->loadConversations();
 
-        broadcast(new MessageSent($message))->toOthers();
+        MessageSent::announce($message);
 
         $this->cancelReply();
     }
@@ -1615,8 +1774,7 @@ class Index extends Component
         // ── Authorization: caller must be a participant ────────────────────
         $conversation = Conversation::where('id', $conversationId)
             ->where('status', 'accepted')
-            ->where(fn ($q) => $q->where('user_one_id', $authId)
-                                 ->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->first();
 
         if (! $conversation) {
@@ -1647,7 +1805,7 @@ class Index extends Component
         $mime     = $this->dropAttachment->getMimeType();
         $type     = str_starts_with($mime, 'image/') ? 'image' : 'file';
         $origName = $this->dropAttachment->getClientOriginalName();
-        $filePath = $this->dropAttachment->store('chat-files', 'public');
+        $filePath = $this->storeChatFile($this->dropAttachment, $conversation);
         $this->dropAttachment = null;
 
         $message = Message::create([
@@ -1675,7 +1833,7 @@ class Index extends Component
         }
 
         $this->loadConversations();
-        broadcast(new MessageSent($message))->toOthers();
+        MessageSent::announce($message);
 
         $this->dispatch('drop-send-success',
             conversationId: $conversationId,
@@ -1723,30 +1881,35 @@ class Index extends Component
 
         $now = now();
 
-        // Always mark as delivered (recipient's device received it)
-        if (! $message->delivered_at) {
-            $message->update(['delivered_at' => $now]);
-            broadcast(new MessageDelivered(
-                $message->id,
-                $message->conversation_id,
-                $now->toISOString(),
-                $message->sender_id
-            ));
-        }
-
-        // Only mark as READ if the chat window is actually open and visible.
-        // activeScreen === 'chat' means the user is looking at this conversation.
-        if ($this->activeScreen === 'chat') {
-            $shared = User::shareReadReceipts(auth()->id(), $message->sender_id);
-            $message->update(['read_at' => $now, 'is_read' => true, 'read_hidden' => ! $shared]);
-            if ($shared) {
-                broadcast(new MessageRead(
+        if ($this->selectedConversation?->is_group) {
+            // Each member has their own place in a group; the message itself stays as it is
+            if ($this->activeScreen === 'chat') $this->setGroupReadUpTo($incomingConvId, $message->id);
+        } else {
+            // Always mark as delivered (recipient's device received it)
+            if (! $message->delivered_at) {
+                $message->update(['delivered_at' => $now]);
+                broadcast(new MessageDelivered(
+                    $message->id,
                     $message->conversation_id,
-                    auth()->id(),
                     $now->toISOString(),
-                    $message->sender_id,
-                    $message->id
+                    $message->sender_id
                 ));
+            }
+
+            // Only mark as READ if the chat window is actually open and visible.
+            // activeScreen === 'chat' means the user is looking at this conversation.
+            if ($this->activeScreen === 'chat') {
+                $shared = User::shareReadReceipts(auth()->id(), $message->sender_id);
+                $message->update(['read_at' => $now, 'is_read' => true, 'read_hidden' => ! $shared]);
+                if ($shared) {
+                    broadcast(new MessageRead(
+                        $message->conversation_id,
+                        auth()->id(),
+                        $now->toISOString(),
+                        $message->sender_id,
+                        $message->id
+                    ));
+                }
             }
         }
 
@@ -1811,13 +1974,8 @@ class Index extends Component
         // Resolve the recipient so MessageDeleted can dual-broadcast to both
         // chat.{id} (active conversation) and user.{id} (any other screen).
         $conversation = Conversation::find($conversationId);
-        $recipientId  = $conversation
-            ? ($conversation->user_one_id === auth()->id()
-                ? $conversation->user_two_id
-                : $conversation->user_one_id)
-            : 0;
 
-        broadcast(new MessageDeleted($messageId, $conversationId, $recipientId))->toOthers();
+        broadcast(new MessageDeleted($messageId, $conversationId, $conversation?->recipientIds(auth()->id()) ?? []))->toOthers();
 
         foreach ($this->messages as $i => $msg) {
             if ($msg->id === $messageId) {
@@ -1898,16 +2056,12 @@ class Index extends Component
         // Broadcast edit to the other participant in realtime
         $conversation = $this->selectedConversation;
         if ($conversation) {
-            $recipientId = $conversation->user_one_id === auth()->id()
-                ? $conversation->user_two_id
-                : $conversation->user_one_id;
-
             broadcast(new MessageEdited(
                 $message->id,
                 $message->conversation_id,
                 $newBody,
                 $now->toISOString(),
-                $recipientId,
+                $conversation->recipientIds(auth()->id()),
             ))->toOthers();
         }
 
@@ -2352,26 +2506,24 @@ class Index extends Component
 
         $query = Conversation::query()
             ->where('status', 'accepted')
-            ->where(fn($q) => $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId))
+            ->withParticipant($userId)
             ->with(['userOne', 'userTwo']);
 
         $query->where(function ($q) use ($term, $userId) {
             $q->whereHas('userOne', fn($sq) => $sq->where('id', '!=', $userId)->where('name', 'like', $term))
-              ->orWhereHas('userTwo', fn($sq) => $sq->where('id', '!=', $userId)->where('name', 'like', $term));
+              ->orWhereHas('userTwo', fn($sq) => $sq->where('id', '!=', $userId)->where('name', 'like', $term))
+              ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $term));
         });
 
         $this->forwardTargets = $query->limit(30)->get()
             ->reject(fn ($conv) => $this->isBlockedConversation($conv))
             ->take(10)->values()
-            ->map(function ($conv) {
-            $other = $conv->otherUser();
-            return [
+            ->map(fn ($conv) => [
                 'id'            => $conv->id,
-                'other_name'    => $other->name,
-                'other_initial' => strtoupper(substr($other->name, 0, 1)),
-                'avatar_url'    => $other->profile_image ? Storage::url($other->profile_image) : null,
-            ];
-        })->toArray();
+                'other_name'    => $conv->chatName(),
+                'other_initial' => $conv->chatInitial(),
+                'avatar_url'    => $conv->chatPhotoUrl(),
+            ])->toArray();
     }
 
     /**
@@ -2392,7 +2544,7 @@ class Index extends Component
         $original = Message::withTrashed()->findOrFail($this->forwardingMessageId);
         abort_unless(
             Conversation::where('id', $original->conversation_id)
-                ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+                ->withParticipant($authId)
                 ->exists(),
             403
         );
@@ -2406,7 +2558,7 @@ class Index extends Component
         abort_unless(
             Conversation::where('id', $convId)
                 ->where('status', 'accepted')
-                ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+                ->withParticipant($authId)
                 ->exists(),
             403
         );
@@ -2430,7 +2582,7 @@ class Index extends Component
         $conv = Conversation::findOrFail($convId);
         $conv->update(['last_message_at' => now()]);
         $this->restoreForRecipient($conv);
-        broadcast(new MessageSent($newMessage))->toOthers();
+        MessageSent::announce($newMessage);
 
         if ((int) $convId === (int) $this->selectedConversationId) {
             $this->addOwnMessage($newMessage);
@@ -2454,7 +2606,7 @@ class Index extends Component
         // Verify source conversation access
         abort_unless(
             Conversation::where('id', $original->conversation_id)
-                ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+                ->withParticipant($authId)
                 ->exists(),
             403
         );
@@ -2462,7 +2614,7 @@ class Index extends Component
         // Verify target conversation access
         $targetConv = Conversation::where('id', $targetConversationId)
             ->where('status', 'accepted')
-            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->first();
 
         if (! $targetConv) {
@@ -2497,7 +2649,7 @@ class Index extends Component
         }
 
         $this->loadConversations();
-        broadcast(new MessageSent($newMessage))->toOthers();
+        MessageSent::announce($newMessage);
 
         $this->dispatch('drop-send-success',
             conversationId: $targetConv->id,
@@ -2627,6 +2779,7 @@ class Index extends Component
     public function broadcastTyping(bool $isTyping): void
     {
         if (! $this->selectedConversation) return;
+        if ($this->selectedConversation->is_group) return;   // groups do not show who is typing yet
         if ($this->isBlockedConversation($this->selectedConversation)) return;
 
         $recipientId = $this->selectedConversation->user_one_id === auth()->id()
@@ -2809,8 +2962,7 @@ class Index extends Component
         return Message::query()
             ->join('starred_messages', 'starred_messages.message_id', '=', 'messages.id')
             ->where('starred_messages.user_id', $authId)
-            ->whereHas('conversation', fn ($q) => $q->where(fn ($q) => $q
-                ->where('user_one_id', $authId)->orWhere('user_two_id', $authId)))
+            ->whereHas('conversation', fn ($q) => $q->withParticipant($authId))
             ->notClearedBy($authId)                 // hidden after "Delete chat"
             ->with(['sender:id,name', 'conversation.userOne:id,name', 'conversation.userTwo:id,name'])
             ->orderByDesc('starred_messages.created_at')
@@ -2873,7 +3025,7 @@ class Index extends Component
     #[Computed]
     public function blockState(): ?string
     {
-        if (! $this->selectedConversation) return null;
+        if (! $this->selectedConversation || $this->selectedConversation->is_group) return null;
 
         $authId  = auth()->id();
         $otherId = $this->selectedConversation->user_one_id === $authId
@@ -2918,7 +3070,7 @@ class Index extends Component
     /** True when either person in the conversation blocked the other. */
     private function isBlockedConversation(?Conversation $conversation): bool
     {
-        if (! $conversation) return false;
+        if (! $conversation || $conversation->is_group) return false;   // a block is between two people
         return User::blockedBetween($conversation->user_one_id, $conversation->user_two_id);
     }
 
@@ -2964,7 +3116,7 @@ class Index extends Component
     public function showMessageInfo(int $messageId): void
     {
         $this->messageInfo = [];
-        if (! $this->selectedConversationId) return;
+        if (! $this->selectedConversationId || $this->selectedConversation?->is_group) return;
 
         $msg = Message::where('conversation_id', $this->selectedConversationId)
             ->where('sender_id', auth()->id())
@@ -3074,14 +3226,37 @@ class Index extends Component
     |--------------------------------------------------------------------------
     */
 
-    /** True when the signed-in user is one of the two people in the conversation. */
+    /** True when the signed-in user is in the conversation (one-to-one or group). */
     private function isParticipant(int $conversationId): bool
     {
         $authId = auth()->id();
 
         return Conversation::where('id', $conversationId)
-            ->where(fn($q) => $q->where('user_one_id', $authId)->orWhere('user_two_id', $authId))
+            ->withParticipant($authId)
             ->exists();
+    }
+
+    private function isGroup(int $conversationId): bool
+    {
+        return Conversation::whereKey($conversationId)->where('is_group', true)->exists();
+    }
+
+    /** Remember how far the signed-in user has read a group. */
+    private function setGroupReadUpTo(int $conversationId, int $messageId): void
+    {
+        DB::table('group_members')
+            ->where('conversation_id', $conversationId)
+            ->where('user_id', auth()->id())
+            ->update(['last_read_message_id' => $messageId, 'updated_at' => now()]);
+    }
+
+    /** Store a file sent in a chat; a group's files go where only its members can open them. */
+    private function storeChatFile(TemporaryUploadedFile $file, Conversation $conversation, ?string $as = null): string
+    {
+        $folder = Message::folderFor($conversation);
+        $disk   = Message::diskFor($folder . '/');
+
+        return $as ? $file->storeAs($folder, $as, $disk) : $file->store($folder, $disk);
     }
 
     /** ID of the last message the signed-in user cleared with "Delete chat" (0 if none). */
@@ -3093,16 +3268,12 @@ class Index extends Component
             ->value('last_seen_message_id');
     }
 
-    /** Bring the chat back for the other person if they had deleted it. */
+    /** Bring the chat back for the other people in it who had deleted it. */
     private function restoreForRecipient(Conversation $conversation): void
     {
-        $recipientId = $conversation->user_one_id === auth()->id()
-            ? $conversation->user_two_id
-            : $conversation->user_one_id;
-
         DB::table('conversation_user')
             ->where('conversation_id', $conversation->id)
-            ->where('user_id', $recipientId)
+            ->whereIn('user_id', $conversation->recipientIds(auth()->id()))
             ->where('is_deleted', true)
             ->update(['is_deleted' => false, 'deleted_at' => null]);
     }

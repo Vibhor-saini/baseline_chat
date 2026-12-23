@@ -42,18 +42,14 @@ Broadcast::channel('user.{id}', function ($user, $id) {
 
 /*
 |--------------------------------------------------------------------------
-| PUBLIC CONVERSATION CHANNEL
-| Used for: MessageSent
-| No auth check — participants are validated at the DB level.
+| CONVERSATION CHANNEL
+| Only the two people of a one-to-one chat, or the members of a group.
 |--------------------------------------------------------------------------
 */
 
 Broadcast::channel('chat.{conversationId}', function ($user, $conversationId) {
     return \App\Models\Conversation::where('id', $conversationId)
-        ->where(function ($q) use ($user) {
-            $q->where('user_one_id', $user->id)
-              ->orWhere('user_two_id', $user->id);
-        })
+        ->withParticipant($user->id)
         ->exists();
 });
 /*

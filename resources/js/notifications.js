@@ -106,6 +106,12 @@
         return body.length > 120 ? body.slice(0, 117) + '…' : body;
     }
 
+    /** "Asha", or "Asha in Office Group" for a group message. */
+    function notificationTitle(message) {
+        const name = message.sender?.name || 'New message';
+        return message.group ? `${name} in ${message.group.name}` : name;
+    }
+
     function openConversation(conversationId) {
         window.focus();
         const component = window._getChatComponent && window._getChatComponent();
@@ -119,7 +125,7 @@
     function showDesktop(message) {
         if (!supported || Notification.permission !== 'granted') return;
         try {
-            const n = new Notification(message.sender?.name || 'New message', {
+            const n = new Notification(notificationTitle(message), {
                 body: previewText(message),
                 icon: document.body.dataset.notifyIcon || undefined,
                 tag:  'conv-' + message.conversation_id, // one per chat, newest replaces older
@@ -138,6 +144,8 @@
     window._bcNotifyIncoming = function (message, isOpenChat) {
         if (!message || String(message.sender_id) === myId()) return;
         if (message.recipient_muted) return; // the user muted this chat
+        // The open chat's channel is shared by everyone in it, so ask the page
+        if (isOpenChat && document.querySelector('.teams-chat-root')?.dataset.chatMuted === '1') return;
         if (isDoNotDisturb()) return;
 
         const away = userIsAway();

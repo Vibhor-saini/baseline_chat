@@ -8293,3 +8293,105 @@ a.conv-menu-item { text-decoration: none; box-sizing: border-box; }
 }
 .pp-theme-btn:hover { background: light-dark(rgba(20,20,45,.07), rgba(255,255,255,.08)); }
 .pp-theme-btn--active { border-color: var(--accent-bright); background: var(--accent-dim); color: var(--text-primary); }
+
+/* ══ GROUP CHATS ══ */
+.sidebar-header .sidebar-title-row { margin-bottom: 0; }
+.new-group-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: light-dark(rgba(20,20,45,.03), rgba(255,255,255,.04));
+    border: 1px solid var(--border-dim);
+    border-radius: 9px;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: .76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+.new-group-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.new-group-btn:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
+
+.conv-group-icon { display: inline-block; margin-right: 5px; vertical-align: -1px; color: var(--text-muted); }
+.conv-avatar--group-photo { object-fit: cover; }
+
+.chat-header-group-photo {
+    width: 100%; height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: .9rem; color: #fff;
+}
+.chat-header-members {
+    display: block;
+    font-size: .73rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.group-modal { overflow-y: auto; }
+.group-modal .fwd-modal-section { flex-shrink: 0; }
+.group-modal-top { display: flex; align-items: flex-end; gap: 14px; }
+.group-photo-pick {
+    position: relative;
+    width: 58px; height: 58px;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%;
+    border: 1px dashed var(--border-accent);
+    background: var(--bg-raised);
+    color: var(--text-secondary);
+    cursor: pointer;
+    overflow: hidden;
+}
+.group-photo-pick:hover { color: var(--text-primary); background: var(--bg-hover); }
+.group-photo-pick:focus-within { outline: 2px solid var(--border-accent); outline-offset: 2px; }
+.group-photo-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.group-photo-pick img { width: 100%; height: 100%; object-fit: cover; }
+.group-photo-busy {
+    position: absolute; inset: 0;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,.5); color: #fff; font-weight: 700;
+}
+.group-photo-remove {
+    align-self: flex-start;
+    margin: -6px 22px 10px;
+    padding: 0;
+    background: none; border: none;
+    color: var(--text-secondary);
+    font: inherit; font-size: .75rem; text-decoration: underline;
+    cursor: pointer;
+}
+.group-name-wrap { flex: 1; min-width: 0; }
+.group-name-input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-dim);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: .88rem;
+    outline: none;
+}
+.group-name-input:focus { border-color: var(--accent); }
+.group-name-input::placeholder { color: var(--text-muted); }
+.group-count { float: right; text-transform: none; letter-spacing: 0; color: var(--text-muted); }
+.group-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto; margin-bottom: 8px; }
+.group-list { max-height: 220px; }
+.group-check {
+    width: 18px; height: 18px;
+    flex-shrink: 0;
+    border-radius: 5px;
+    border: 1px solid var(--text-muted);
+    background-color: transparent;
+    cursor: pointer;
+}
+.group-check:checked, .group-check:checked:hover, .group-check:checked:focus { background-color: var(--accent); border-color: transparent; }
+.group-modal .fwd-modal-btn[disabled] { opacity: .45 !important; cursor: not-allowed !important; }
+.group-error { margin: 0 22px 12px; font-size: .78rem; color: light-dark(#c0263a, #ff7a8a); }

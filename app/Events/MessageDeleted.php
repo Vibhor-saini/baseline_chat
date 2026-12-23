@@ -14,13 +14,13 @@ class MessageDeleted implements ShouldBroadcastNow
 
     public int $messageId;
     public int $conversationId;
-    public int $recipientId;
+    public array $recipientIds;
 
-    public function __construct(int $messageId, int $conversationId, int $recipientId)
+    public function __construct(int $messageId, int $conversationId, array $recipientIds)
     {
         $this->messageId      = $messageId;
         $this->conversationId = $conversationId;
-        $this->recipientId    = $recipientId;
+        $this->recipientIds   = $recipientIds;
     }
 
     public function broadcastOn(): array
@@ -29,7 +29,7 @@ class MessageDeleted implements ShouldBroadcastNow
             // Recipient is actively viewing this conversation
             new PrivateChannel('chat.' . $this->conversationId),
             // Recipient has a different chat open — still needs to update sidebar/preview
-            new PrivateChannel('user.' . $this->recipientId),
+            ...array_map(fn ($id) => new PrivateChannel('user.' . $id), $this->recipientIds),
         ];
     }
 

@@ -59,6 +59,11 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/chat', ChatIndex::class)->name('chat.index');
 
+    // Photo, file or voice message sent in a group (members only)
+    Route::get('/chat/files/{message}', \App\Http\Controllers\ChatFileController::class)
+        ->whereNumber('message')
+        ->name('chat.file');
+
     // Download a chat as a text file
     Route::get('/chat/{conversation}/export', \App\Http\Controllers\ChatExportController::class)
         ->whereNumber('conversation')

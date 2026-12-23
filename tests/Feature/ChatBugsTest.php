@@ -163,7 +163,7 @@ class ChatBugsTest extends TestCase
 
         $this->openChat()->call('deleteMessage', $msg->id)->call('setActiveTab', 'files')->assertDontSee('Invoice.pdf');
 
-        Event::assertDispatched(MessageDeleted::class, fn ($e) => $e->recipientId === $this->friend->id);
+        Event::assertDispatched(MessageDeleted::class, fn ($e) => $e->recipientIds === [$this->friend->id]);
         Storage::disk('public')->assertMissing('chat-files/abc123.pdf');
     }
 

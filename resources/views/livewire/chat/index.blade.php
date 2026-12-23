@@ -2,6 +2,7 @@
 <div
     class="teams-chat-root"
     data-conversation="{{ $selectedConversationId }}"
+    data-chat-muted="{{ in_array($selectedConversationId, $mutedConvIds, true) ? '1' : '0' }}"
     wire:key="chat-root">
 
 {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
@@ -151,7 +152,13 @@
   <aside class="teams-sidebar" id="teamsSidebar">
 
     <div class="sidebar-header">
-      <div class="sidebar-title-row"><h2 class="sidebar-title">Chat</h2></div>
+      <div class="sidebar-title-row">
+        <h2 class="sidebar-title">Chat</h2>
+        <button type="button" class="new-group-btn" wire:click="openGroupModal" title="Make a new group">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          <span>New group</span>
+        </button>
+      </div>
     </div>
 
     {{-- Announcements and starred messages --}}
@@ -443,6 +450,15 @@
         <button class="mobile-back-btn" id="mobileBackBtn" title="Back" aria-label="Back to conversations">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
         </button>
+        @if($selectedConversation->is_group)
+        <div class="chat-header-avatar" style="overflow:hidden;">
+          @if($selectedConversation->chatPhotoUrl())
+            <img src="{{ $selectedConversation->chatPhotoUrl() }}" alt="" class="chat-header-group-photo">
+          @else
+            <div class="chat-header-group-photo" style="background:{{ $selectedConversation->chatColor() }}">{{ $selectedConversation->chatInitial() }}</div>
+          @endif
+        </div>
+        @else
         <div class="chat-header-avatar upc-trigger"
              data-user-id="{{ $selectedConversation->otherUser()->id }}"
              data-uid="{{ $selectedConversation->otherUser()->id }}"
@@ -461,12 +477,17 @@
             </div>
           @endif
         </div>
+        @endif
         <div class="chat-header-info">
           <div style="display: flex; align-items: center; gap: 12px;">
+            @if($selectedConversation->is_group)
+            <h2 class="chat-header-name" style="margin:0;" title="{{ $selectedConversation->name }}">{{ $selectedConversation->name }}</h2>
+            @else
             <h2 class="chat-header-name upc-trigger"
                 data-uid="{{ $selectedConversation->otherUser()->id }}"
                 style="cursor:pointer;margin:0;"
                 title="View profile">{{ $selectedConversation->otherUser()->name }}</h2>
+            @endif
             
             {{-- Tabs inline with name (Microsoft Teams style) --}}
             <div class="chat-header-tabs">
@@ -492,6 +513,10 @@
           </div>
           
           {{-- Status below name and tabs --}}
+          @if($selectedConversation->is_group)
+          @php $memberNames = $this->groupMemberNames; @endphp
+          <span class="chat-header-members" title="{{ implode(', ', $memberNames) }}">{{ count($memberNames) }} members · {{ implode(', ', $memberNames) }}</span>
+          @else
           <span class="chat-header-status"
                 id="chat-header-status"
                 data-presence-uid="{{ $selectedConversation->otherUser()->id }}"
@@ -500,6 +525,7 @@
             <span class="status-dot" id="chat-header-status-dot"></span>
             <span id="chat-header-status-text">{{ $selectedConversation->otherUser()->lastSeenTextFor(auth()->user()) }}</span>
           </span>
+          @endif
         </div>
 
         {{-- Search icon button (only show on Chat tab) --}}
@@ -555,19 +581,19 @@
         @if(count($messages) === 0)
         <div class="conversation-start-header">
           <div class="conv-start-avatar">
-            @if($selectedConversation->otherUser()->profile_image)
-              <img src="{{ Storage::url($selectedConversation->otherUser()->profile_image) }}" 
-                   alt="{{ $selectedConversation->otherUser()->name }}"
+            @if($selectedConversation->chatPhotoUrl())
+              <img src="{{ $selectedConversation->chatPhotoUrl() }}"
+                   alt="{{ $selectedConversation->chatName() }}"
                    class="conv-start-avatar-img">
             @else
-              <div class="conv-start-avatar-initials" style="background:{{ \App\Helpers\AvatarColor::gradient($selectedConversation->otherUser()->id) }}">
-                {{ strtoupper(substr($selectedConversation->otherUser()->name, 0, 1)) }}
+              <div class="conv-start-avatar-initials" style="background:{{ $selectedConversation->chatColor() }}">
+                {{ $selectedConversation->chatInitial() }}
               </div>
             @endif
           </div>
-          <h3 class="conv-start-title">{{ $selectedConversation->otherUser()->name }}</h3>
-          <p class="conv-start-subtitle">This is the start of your conversation</p>
-          <p class="conv-start-cta">Say hi to {{ $selectedConversation->otherUser()->name }}! 👋</p>
+          <h3 class="conv-start-title">{{ $selectedConversation->chatName() }}</h3>
+          <p class="conv-start-subtitle">This is the start of {{ $selectedConversation->is_group ? 'the group' : 'your conversation' }}</p>
+          <p class="conv-start-cta">Say hi to {{ $selectedConversation->is_group ? 'everyone' : $selectedConversation->chatName() }}! 👋</p>
         </div>
         @endif
 
@@ -1056,7 +1082,7 @@
                       {{ $isStarred ? 'Unstar' : 'Star' }}
                     </button>
                     @endif
-                    @if($isMine && !$message->deleted_at)
+                    @if($isMine && !$message->deleted_at && !$selectedConversation->is_group)
                     <button type="button" class="msg-more-item" role="menuitem"
                             wire:click="showMessageInfo({{ $message->id }})"
                             onclick="window._closeAllMsgMenus()">
@@ -1626,8 +1652,6 @@
         <div class="announce-list">
           @forelse($this->starredMessages as $starred)
           @php
-            $chatWith = $starred->conversation->user_one_id === auth()->id()
-                ? $starred->conversation->userTwo : $starred->conversation->userOne;
             $fromMe   = $starred->sender_id === auth()->id();
           @endphp
           <article class="announce-card starred-card" wire:key="starred-{{ $starred->id }}"
@@ -1637,7 +1661,7 @@
                    title="Open in chat">
             <header class="announce-card-head">
               <span class="announce-author">{{ $fromMe ? 'You' : ($starred->sender?->name ?? 'Unknown') }}</span>
-              <span class="starred-chat">in chat with {{ $chatWith?->name ?? 'Unknown' }}</span>
+              <span class="starred-chat">{{ $starred->conversation->is_group ? 'in group' : 'in chat with' }} {{ $starred->conversation->chatName() }}</span>
               <time class="announce-time" datetime="{{ $starred->created_at->toIso8601String() }}"
                     title="{{ $starred->created_at->format('j M Y, g:i A') }}">{{ $starred->created_at->format('j M, g:i A') }}</time>
               <button type="button" class="announce-delete starred-unstar"
@@ -1758,6 +1782,10 @@
     </ul>
   </div>
 </div>
+@endif
+
+@if($showGroupModal)
+@include('livewire.chat.partials.group-modal')
 @endif
 
 @if($showForwardModal)
