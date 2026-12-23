@@ -78,7 +78,7 @@
 
         .field-error {
             font-size: .78rem;
-            color: #e05b5b;
+            color: light-dark(#c62828, #e05b5b);
             margin-top: 5px;
             display: flex;
             align-items: center;

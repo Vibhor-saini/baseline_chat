@@ -4,29 +4,29 @@
 
         /* ── Design tokens (matches chat UI) ── */
         :root {
-            --dash-bg:          #1f1f1f;
-            --dash-surface:     #2d2d30;
-            --dash-raised:      #3e3e42;
-            --dash-overlay:     #2b2b2b;
-            --dash-hover:       #37373d;
-            --border-sub:       rgba(255,255,255,.08);
-            --border-dim:       rgba(255,255,255,.12);
+            --dash-bg:          light-dark(#eef0f6, #1f1f1f);
+            --dash-surface:     light-dark(#ffffff, #2d2d30);
+            --dash-raised:      light-dark(#f1f1f7, #3e3e42);
+            --dash-overlay:     light-dark(#f7f7fb, #2b2b2b);
+            --dash-hover:       light-dark(#ebebf4, #37373d);
+            --border-sub:       light-dark(rgba(20,20,45,.1), rgba(255,255,255,.08));
+            --border-dim:       light-dark(rgba(20,20,45,.17), rgba(255,255,255,.12));
             --border-acc:       rgba(98,100,167,.3);
             --accent:           #6264a7;
-            --accent-b:         #7b7dd6;
+            --accent-b:         light-dark(#4f52b2, #7b7dd6);
             --accent-dim:       rgba(98,100,167,.15);
             --accent-glow:      rgba(98,100,167,.25);
-            --teal:             #00bcf2;
+            --teal:             light-dark(#0078a8, #00bcf2);
             --teal-dim:         rgba(0,188,242,.15);
-            --green:            #92c353;
+            --green:            light-dark(#3f7a0c, #92c353);
             --green-dim:        rgba(146,195,83,.15);
-            --amber:            #ffaa44;
+            --amber:            light-dark(#8f5600, #ffaa44);
             --amber-dim:        rgba(255,170,68,.15);
-            --red:              #f85149;
-            --text-1:           #ffffff;
-            --text-2:           #b4b4b4;
-            --text-3:           #8a8a8a;
-            --shadow-card:      0 4px 16px rgba(0,0,0,.5);
+            --red:              light-dark(#c62828, #f85149);
+            --text-1:           light-dark(#1b1b28, #ffffff);
+            --text-2:           light-dark(#4a4a5e, #b4b4b4);
+            --text-3:           light-dark(#66667a, #8a8a8a);
+            --shadow-card:      0 4px 16px light-dark(rgba(20,20,45,.1), rgba(0,0,0,.5));
             --shadow-glow:      0 0 16px var(--accent-glow);
         }
 

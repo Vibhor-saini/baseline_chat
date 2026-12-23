@@ -25,6 +25,7 @@ class User extends Authenticatable
         'status_manually_set',
         'show_last_seen',
         'show_read_receipts',
+        'theme',
     ];
 
     protected $hidden = [

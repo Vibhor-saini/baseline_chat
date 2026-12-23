@@ -22,6 +22,12 @@
         offline:   'Offline',
     };
 
+    // Same colours as text: the bright ones can't be read on a white page
+    const STATUS_TEXT_LIGHT = { available: '#1b7a3d', busy: '#c62828', away: '#8f5600', dnd: '#c62828', offline: '#66667a' };
+    function statusTextColor(s) {
+        return `light-dark(${STATUS_TEXT_LIGHT[s] || STATUS_TEXT_LIGHT.available}, ${s === 'offline' ? '#8a8aaa' : statusColor(s)})`;
+    }
+    window._statusTextColor = statusTextColor;
     function statusColor(s) { return STATUS_COLORS[s] || STATUS_COLORS.available; }
     function statusLabel(s) { return STATUS_LABELS[s] || 'Available'; }
 
@@ -841,8 +847,8 @@
                 dot.classList.add('status-online');
                 dot.classList.remove('status-offline');
             }
-            if (text) { text.textContent = label; text.style.color = color; }
-            headerStatus.style.color = color;
+            if (text) { text.textContent = label; text.style.color = statusTextColor(status); }
+            headerStatus.style.color = statusTextColor(status);
         }
 
         /* 4. Update name in conversation list for OTHER users */
@@ -874,7 +880,7 @@
                 const upcStatusRing  = document.getElementById('upcStatusRing');
                 const upcQuoteEl     = document.getElementById('upcQuote');
                 if (upcStatusDot)   { upcStatusDot.style.background = color; }
-                if (upcStatusLabel) { upcStatusLabel.textContent = label; upcStatusLabel.style.color = color; }
+                if (upcStatusLabel) { upcStatusLabel.textContent = label; upcStatusLabel.style.color = statusTextColor(status); }
                 if (upcStatusRing)  { upcStatusRing.style.background = color; upcStatusRing.style.boxShadow = `0 0 8px ${color}`; }
                 if (upcQuoteEl && statusQuote !== undefined) {
                     if (statusQuote) {
@@ -1262,10 +1268,10 @@
                         }
                         if (text) {
                             text.textContent   = statusLabel(userStatus);
-                            text.style.color   = c;
+                            text.style.color   = statusTextColor(userStatus);
                         }
                         // Also tint the parent wrapper
-                        el.style.color = c;
+                        el.style.color = statusTextColor(userStatus);
                     } else {
                         if (dot) {
                             dot.classList.remove('status-online');
@@ -1281,9 +1287,9 @@
                             text.textContent = (lastSeen && lastSeen !== 'Online')
                                 ? lastSeen
                                 : 'Offline';
-                            text.style.color = '#8a8aaa';
+                            text.style.color = statusTextColor('offline');
                         }
-                        el.style.color = '#8a8aaa';
+                        el.style.color = statusTextColor('offline');
                     }
                 }
             });
@@ -2714,7 +2720,7 @@
             dot.style.background = color;
             dot.style.boxShadow  = isOnlineNow ? `0 0 5px ${color}` : 'none';
             document.getElementById('upcStatusLabel').textContent = label;
-            document.getElementById('upcStatusLabel').style.color = color;
+            document.getElementById('upcStatusLabel').style.color = window._statusTextColor(resolvedStatus);
 
             // Quote — only show when user is online (offline users show no active status)
             const quoteEl = document.getElementById('upcQuote');
@@ -4058,12 +4064,12 @@
         if (targetSection === 'favorites') {
             badge.textContent = '★ Add to Favourites';
             badge.style.background = 'rgba(255,181,71,.18)';
-            badge.style.color = '#ffb547';
+            badge.style.color = 'light-dark(#8f5600, #ffb547)';
             badge.style.border = '1px solid rgba(255,181,71,.35)';
         } else {
             badge.textContent = '✕ Remove from Favourites';
             badge.style.background = 'rgba(255,95,114,.12)';
-            badge.style.color = '#ff5f72';
+            badge.style.color = 'light-dark(#c62828, #ff5f72)';
             badge.style.border = '1px solid rgba(255,95,114,.3)';
         }
     }
@@ -4676,15 +4682,15 @@
                 arrowEl.style.right = '-6px';
                 arrowEl.style.borderLeft  = 'none';
                 arrowEl.style.borderBottom = 'none';
-                arrowEl.style.borderRight = '1px solid rgba(255,255,255,.08)';
-                arrowEl.style.borderTop   = '1px solid rgba(255,255,255,.08)';
+                arrowEl.style.borderRight = '1px solid light-dark(rgba(20,20,45,.1), rgba(255,255,255,.08))';
+                arrowEl.style.borderTop   = '1px solid light-dark(rgba(20,20,45,.1), rgba(255,255,255,.08))';
                 arrowEl.style.borderRadius = '0 3px 0 0';
                 arrowEl.style.rotate = '45deg';
             } else {
                 arrowEl.style.left   = '-6px';
                 arrowEl.style.right  = 'auto';
-                arrowEl.style.borderLeft   = '1px solid rgba(255,255,255,.08)';
-                arrowEl.style.borderBottom = '1px solid rgba(255,255,255,.08)';
+                arrowEl.style.borderLeft   = '1px solid light-dark(rgba(20,20,45,.1), rgba(255,255,255,.08))';
+                arrowEl.style.borderBottom = '1px solid light-dark(rgba(20,20,45,.1), rgba(255,255,255,.08))';
                 arrowEl.style.borderRight  = 'none';
                 arrowEl.style.borderTop    = 'none';
                 arrowEl.style.borderRadius = '0 0 0 3px';

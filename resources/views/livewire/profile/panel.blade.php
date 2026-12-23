@@ -145,6 +145,24 @@
         </div>
     </div>
 
+    {{-- ── Theme ── --}}
+    <div class="pp-section">
+        <div class="pp-section-label">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            Theme
+        </div>
+        <div class="pp-theme-grid" role="group" aria-label="Choose a theme">
+            @foreach(['dark' => 'Dark', 'light' => 'Light', 'system' => 'System'] as $value => $label)
+            <button type="button"
+                    class="pp-theme-btn {{ $theme === $value ? 'pp-theme-btn--active' : '' }}"
+                    aria-pressed="{{ $theme === $value ? 'true' : 'false' }}"
+                    onclick="document.documentElement.dataset.theme = '{{ $value }}'"
+                    wire:click="changeTheme('{{ $value }}')"
+                    title="{{ $value === 'system' ? 'Same as your device' : $label . ' theme' }}">{{ $label }}</button>
+            @endforeach
+        </div>
+    </div>
+
     {{-- ── Privacy ── --}}
     <div class="pp-section">
         <div class="pp-section-label">

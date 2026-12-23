@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme="{{ auth()->user()?->theme ?? 'dark' }}">
 
 <head>
     <meta charset="utf-8">
@@ -12,20 +12,20 @@
     @livewireStyles
     <style>
         :root {
-            --nav-bg: #292929;
+            --nav-bg: light-dark(#e6e7f0, #292929);
             --nav-width: 68px;
-            --content-bg: #1f1f1f;
-            --surface: #2d2d30;
-            --surface-2: #3e3e42;
-            --border: #464649;
+            --content-bg: light-dark(#eef0f6, #1f1f1f);
+            --surface: light-dark(#ffffff, #2d2d30);
+            --surface-2: light-dark(#f1f1f7, #3e3e42);
+            --border: light-dark(#d5d6e2, #464649);
             --accent: #6264a7;
-            --accent-h: #7b7dd6;
+            --accent-h: light-dark(#4f52b2, #7b7dd6);
             --accent-dim: rgba(98, 100, 167, .15);
-            --text-1: #ffffff;
-            --text-2: #b4b4b4;
-            --text-3: #8a8a8a;
-            --online: #92c353;
-            --danger: #f85149;
+            --text-1: light-dark(#1b1b28, #ffffff);
+            --text-2: light-dark(#4a4a5e, #b4b4b4);
+            --text-3: light-dark(#66667a, #8a8a8a);
+            --online: light-dark(#4f8a10, #92c353);
+            --danger: light-dark(#c62828, #f85149);
             --radius: 8px;
         }
 
@@ -111,7 +111,7 @@
         .nav-link svg { flex-shrink: 0; }
 
         .nav-link:hover {
-            background: rgba(255,255,255,.08);
+            background: light-dark(rgba(20,20,45,.06), rgba(255,255,255,.08));
             color: var(--text-1);
         }
 
@@ -331,7 +331,7 @@
             justify-content: flex-end;
             margin-top: 3px; padding: 0 2px;
         }
-        .msg-time { font-size: .68rem; color: rgba(255,255,255,.6); }
+        .msg-time { font-size: .68rem; color: light-dark(rgba(20,20,45,.75), rgba(255,255,255,.6)); }
         .bubble-theirs .msg-time { color: var(--text-3); }
 
         /* ── Image & file bubbles ───────────────── */
@@ -341,7 +341,7 @@
         .msg-file-wrap {
             display: flex; align-items: center; gap: 10px;
             padding: 8px 12px;
-            background: rgba(0,0,0,.15);
+            background: light-dark(rgba(20,20,45,.04), rgba(0,0,0,.15));
             border-radius: 8px;
             text-decoration: none; color: inherit;
             min-width: min(180px, 100%);
@@ -354,11 +354,11 @@
         /* -- PDF file card variant -- */
         .msg-file-wrap--pdf { cursor: pointer; }
         .msg-file-wrap--pdf:hover { background: rgba(224,90,90,.18); }
-        .msg-file-icon--pdf svg { stroke: #e05a5a; }
+        .msg-file-icon--pdf svg { stroke: light-dark(#c62828, #e05a5a); }
         .msg-file-preview-badge {
             flex-shrink: 0;
             font-size: .68rem; font-weight: 600; letter-spacing: .04em;
-            color: #e05a5a;
+            color: light-dark(#c62828, #e05a5a);
             border: 1px solid rgba(224,90,90,.5);
             border-radius: 4px;
             padding: 1px 6px;
@@ -439,7 +439,7 @@
             padding: 4px 6px;
             z-index: 20;
             align-items: center;
-            box-shadow: 0 4px 20px rgba(0,0,0,.35);
+            box-shadow: 0 4px 20px light-dark(rgba(20,20,45,.1), rgba(0,0,0,.35));
         }
         .msg-actions--mine   { right: 0; }
         .msg-actions--theirs { left: 0; }
@@ -536,7 +536,7 @@
 
         /* ── Draft preview label in sidebar ─────────── */
         .draft-label {
-            color: #e05a5a;
+            color: light-dark(#c62828, #e05a5a);
             font-size: .7rem;
             font-weight: 600;
         }
@@ -736,27 +736,27 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #7b7dd6;
+            color: light-dark(#4f52b2, #7b7dd6);
         }
 
         .pending-page-title {
             margin: 0;
             font-size: 2rem;
             font-weight: 700;
-            color: #fff;
+            color: light-dark(#1b1b28, #fff);
         }
 
         .pending-page-subtitle {
             margin-top: 6px;
-            color: #9090b0;
+            color: light-dark(#66667a, #9090b0);
             font-size: .95rem;
         }
 
         .pending-grid { display: grid; gap: 18px; }
 
         .pending-card {
-            background: #252532;
-            border: 1px solid #35354a;
+            background: light-dark(#ffffff, #252532);
+            border: 1px solid light-dark(#dcdde8, #35354a);
             border-radius: 22px;
             padding: 22px;
             display: flex;
@@ -790,21 +790,21 @@
             font-weight: 700;
         }
 
-        .pending-user-name { font-size: 1.1rem; font-weight: 700; color: #fff; }
-        .pending-user-email { margin-top: 4px; color: #9090b0; font-size: .92rem; }
+        .pending-user-name { font-size: 1.1rem; font-weight: 700; color: light-dark(#1b1b28, #fff); }
+        .pending-user-email { margin-top: 4px; color: light-dark(#66667a, #9090b0); font-size: .92rem; }
 
         .pending-user-time {
             margin-top: 10px;
             display: flex;
             align-items: center;
             gap: 8px;
-            color: #77779a;
+            color: light-dark(#66667a, #77779a);
             font-size: .85rem;
         }
 
         .pending-status-badge {
             background: rgba(255,166,0,.12);
-            color: #ffb347;
+            color: light-dark(#8f5600, #ffb347);
             padding: 10px 16px;
             border-radius: 999px;
             font-size: .85rem;
@@ -814,14 +814,14 @@
 
         .pending-empty {
             height: 320px;
-            border: 1px dashed #35354a;
+            border: 1px dashed light-dark(#dcdde8, #35354a);
             border-radius: 24px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             text-align: center;
-            color: #9090b0;
+            color: light-dark(#66667a, #9090b0);
         }
 
         /* ── Sent Requests sidebar banner ───────── */
@@ -877,7 +877,7 @@
 
         /* ── Search action badges ───────────────── */
         .search-action-btn--open { background: var(--accent-dim); color: var(--accent-h); }
-        .search-action-btn--accept { background: rgba(87,199,90,.15); color: #57c75a; border-color: rgba(87,199,90,.3); }
+        .search-action-btn--accept { background: rgba(87,199,90,.15); color: light-dark(#1b7a3d, #57c75a); border-color: rgba(87,199,90,.3); }
 
         .search-status-badge {
             font-size: .75rem;
@@ -889,7 +889,7 @@
 
         .search-status-badge--pending {
             background: rgba(255,179,71,.1);
-            color: #ffb347;
+            color: light-dark(#8f5600, #ffb347);
             border-color: rgba(255,179,71,.3);
         }
 
@@ -949,20 +949,20 @@
         .flash-toast--success {
             background: rgba(87,199,90,.1);
             border-color: rgba(87,199,90,.4);
-            color: #57c75a;
+            color: light-dark(#1b7a3d, #57c75a);
         }
 
         /* ── Copy toast ─────────────────────────── */
         .copy-toast {
             position: fixed;
             bottom: 80px; left: 50%; transform: translateX(-50%) translateY(6px);
-            background: #2a2a3d; color: #e0e0f0;
-            border: 1px solid rgba(255,255,255,.12);
+            background: light-dark(#ffffff, #2a2a3d); color: light-dark(#1b1b28, #e0e0f0);
+            border: 1px solid light-dark(rgba(20,20,45,.1), rgba(255,255,255,.12));
             border-radius: 8px; padding: 7px 18px;
             font-size: .82rem; font-weight: 500;
             pointer-events: none; z-index: 9999;
             opacity: 0; transition: opacity .18s ease, transform .18s ease;
-            box-shadow: 0 4px 16px rgba(0,0,0,.4);
+            box-shadow: 0 4px 16px light-dark(rgba(20,20,45,.12), rgba(0,0,0,.4));
         }
         .copy-toast--visible {
             opacity: 1; transform: translateX(-50%) translateY(0);
@@ -980,7 +980,7 @@
         }
         .lm-dot {
             width: 7px; height: 7px; border-radius: 50%;
-            background: rgba(255,255,255,.25);
+            background: light-dark(rgba(20,20,45,.2), rgba(255,255,255,.25));
             animation: lmPulse 1.2s ease-in-out infinite;
         }
         .lm-dot:nth-child(1) { animation-delay: 0s; }
@@ -997,20 +997,20 @@
             display: flex; align-items: center; justify-content: center;
             width: 34px; height: 34px; border-radius: 8px;
             background: transparent; border: none; cursor: pointer;
-            color: #9090b0; flex-shrink: 0;
+            color: light-dark(#66667a, #9090b0); flex-shrink: 0;
             transition: background .15s, color .15s;
         }
         .chat-header-search-btn:hover,
         .chat-header-search-btn[aria-expanded="true"] {
-            background: rgba(255,255,255,.08); color: #e0e0f0;
+            background: light-dark(rgba(20,20,45,.06), rgba(255,255,255,.08)); color: light-dark(#1b1b28, #e0e0f0);
         }
 
         /* Side panel */
         .find-in-chat-panel {
             width: 0;
             flex-shrink: 0;
-            background: #13131e;
-            border-left: 0px solid rgba(255,255,255,.07);
+            background: light-dark(#ffffff, #13131e);
+            border-left: 0px solid light-dark(rgba(20,20,45,.06), rgba(255,255,255,.07));
             display: flex;
             flex-direction: column;
             height: 100%;
@@ -1037,47 +1037,47 @@
         .fic-header {
             display: flex; align-items: center; justify-content: space-between;
             padding: 14px 16px 10px;
-            border-bottom: 1px solid rgba(255,255,255,.07);
+            border-bottom: 1px solid light-dark(rgba(20,20,45,.06), rgba(255,255,255,.07));
             flex-shrink: 0;
         }
         .fic-title {
-            font-size: .95rem; font-weight: 600; color: #e0e0f0;
+            font-size: .95rem; font-weight: 600; color: light-dark(#1b1b28, #e0e0f0);
             white-space: nowrap;
         }
         .fic-close {
             display: flex; align-items: center; justify-content: center;
             width: 28px; height: 28px; border-radius: 6px;
             background: transparent; border: none; cursor: pointer;
-            color: #8080a0; transition: background .15s, color .15s;
+            color: light-dark(#66667a, #8080a0); transition: background .15s, color .15s;
         }
-        .fic-close:hover { background: rgba(255,255,255,.08); color: #e0e0f0; }
+        .fic-close:hover { background: light-dark(rgba(20,20,45,.06), rgba(255,255,255,.08)); color: light-dark(#1b1b28, #e0e0f0); }
 
         /* Search input */
         .fic-search-wrap {
             display: flex; align-items: center;
             margin: 10px 12px 8px;
-            background: rgba(255,255,255,.06);
-            border: 1px solid rgba(255,255,255,.1);
+            background: light-dark(rgba(20,20,45,.05), rgba(255,255,255,.06));
+            border: 1px solid light-dark(rgba(20,20,45,.08), rgba(255,255,255,.1));
             border-radius: 8px;
             padding: 7px 10px;
             gap: 6px;
             flex-shrink: 0;
             transition: border-color .15s;
         }
-        .fic-search-wrap:focus-within { border-color: rgba(255,255,255,.25); }
+        .fic-search-wrap:focus-within { border-color: light-dark(rgba(20,20,45,.2), rgba(255,255,255,.25)); }
         .fic-search-input {
             flex: 1; background: transparent; border: none; outline: none;
-            color: #e0e0f0; font-size: .88rem; min-width: 0;
+            color: light-dark(#1b1b28, #e0e0f0); font-size: .88rem; min-width: 0;
         }
-        .fic-search-input::placeholder { color: #5050a0; }
-        .fic-search-icon { flex-shrink: 0; color: #6060a0; }
+        .fic-search-input::placeholder { color: light-dark(#66667a, #5050a0); }
+        .fic-search-icon { flex-shrink: 0; color: light-dark(#66667a, #6060a0); }
         .fic-clear-btn {
             background: transparent; border: none; cursor: pointer;
-            color: #6868a8; font-size: .8rem; font-weight: 500;
+            color: light-dark(#66667a, #6868a8); font-size: .8rem; font-weight: 500;
             padding: 0; flex-shrink: 0;
             transition: color .15s;
         }
-        .fic-clear-btn:hover { color: #e0e0f0; }
+        .fic-clear-btn:hover { color: light-dark(#1b1b28, #e0e0f0); }
 
         /* Body / results */
         .fic-body {
@@ -1092,15 +1092,15 @@
         }
         .fic-empty-icon { opacity: .5; margin-bottom: 4px; }
         .fic-empty-title {
-            font-size: .95rem; font-weight: 600; color: #c0c0e0;
+            font-size: .95rem; font-weight: 600; color: light-dark(#4a4a5e, #c0c0e0);
         }
         .fic-empty-sub {
-            font-size: .8rem; color: #6060a0; margin: 0;
+            font-size: .8rem; color: light-dark(#66667a, #6060a0); margin: 0;
         }
 
         /* Month label */
         .fic-month-label {
-            font-size: .74rem; font-weight: 600; color: #6060a0;
+            font-size: .74rem; font-weight: 600; color: light-dark(#66667a, #6060a0);
             text-transform: uppercase; letter-spacing: .06em;
             padding: 14px 14px 4px;
         }
@@ -1110,19 +1110,19 @@
             display: flex; gap: 10px; width: 100%;
             text-align: left; background: transparent; border: none;
             padding: 10px 14px; cursor: pointer;
-            border-bottom: 1px solid rgba(255,255,255,.04);
+            border-bottom: 1px solid light-dark(rgba(20,20,45,.03), rgba(255,255,255,.04));
             transition: background .12s;
         }
         .fic-result-item:last-child { border-bottom: none; }
-        .fic-result-item:hover { background: rgba(255,255,255,.05); }
+        .fic-result-item:hover { background: light-dark(rgba(20,20,45,.04), rgba(255,255,255,.05)); }
 
         .fic-result-left { flex-shrink: 0; }
         .fic-result-avatar {
             position: relative;
             width: 34px; height: 34px; border-radius: 50%;
-            background: #2a2a4a;
+            background: light-dark(#e6e7f2, #2a2a4a);
             display: flex; align-items: center; justify-content: center;
-            font-size: .82rem; font-weight: 600; color: #a0a0d0;
+            font-size: .82rem; font-weight: 600; color: light-dark(#4a4a5e, #a0a0d0);
             overflow: hidden;
         }
         .fic-result-avatar img {
@@ -1132,7 +1132,7 @@
             position: absolute; bottom: 0; right: 0;
             width: 9px; height: 9px; border-radius: 50%;
             background: #23e07a;
-            border: 1.5px solid #13131e;
+            border: 1.5px solid light-dark(#ffffff, #13131e);
         }
 
         .fic-result-content { flex: 1; min-width: 0; }
@@ -1141,14 +1141,14 @@
             margin-bottom: 3px;
         }
         .fic-result-sender {
-            font-size: .8rem; font-weight: 600; color: #b0b0d8;
+            font-size: .8rem; font-weight: 600; color: light-dark(#4a4a5e, #b0b0d8);
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .fic-result-date {
-            font-size: .72rem; color: #5050a0; flex-shrink: 0; margin-left: 6px;
+            font-size: .72rem; color: light-dark(#66667a, #5050a0); flex-shrink: 0; margin-left: 6px;
         }
         .fic-result-body {
-            font-size: .83rem; color: #9090b8; margin: 0;
+            font-size: .83rem; color: light-dark(#66667a, #9090b8); margin: 0;
             word-break: break-word; white-space: pre-wrap;
             display: -webkit-box; -webkit-line-clamp: 3;
             -webkit-box-orient: vertical; overflow: hidden;
@@ -1156,7 +1156,7 @@
         }
         .fic-mark {
             background: rgba(255,200,0,.22);
-            color: #ffe066; border-radius: 2px; padding: 0 1px;
+            color: light-dark(#8f5600, #ffe066); border-radius: 2px; padding: 0 1px;
         }
 
         /* Highlight animation when jumping to a message */
@@ -1172,7 +1172,7 @@
         .flash-toast--error {
             background: rgba(224,91,91,.1);
             border-color: rgba(224,91,91,.4);
-            color: #e05b5b;
+            color: light-dark(#c62828, #e05b5b);
         }
 
         /* ── Custom Confirm Modal ───────────────── */
@@ -1195,7 +1195,7 @@
             border-radius: 16px;
             width: calc(100vw - 32px); max-width: 380px;
             padding: 28px 24px 22px;
-            box-shadow: 0 24px 60px rgba(0,0,0,.5);
+            box-shadow: 0 24px 60px light-dark(rgba(20,20,45,.15), rgba(0,0,0,.5));
             animation: cfSlideIn .2s cubic-bezier(.16,1,.3,1);
         }
 
@@ -1211,9 +1211,9 @@
             margin: 0 auto 16px;
         }
 
-        .confirm-icon--danger  { background: rgba(224,91,91,.12); color: #e05b5b; border: 1px solid rgba(224,91,91,.25); }
-        .confirm-icon--warning { background: rgba(255,181,71,.1);  color: #ffb347; border: 1px solid rgba(255,181,71,.25); }
-        .confirm-icon--info    { background: rgba(98,100,167,.12); color: #7b7dd6; border: 1px solid rgba(98,100,167,.25); }
+        .confirm-icon--danger  { background: rgba(224,91,91,.12); color: light-dark(#c62828, #e05b5b); border: 1px solid rgba(224,91,91,.25); }
+        .confirm-icon--warning { background: rgba(255,181,71,.1);  color: light-dark(#8f5600, #ffb347); border: 1px solid rgba(255,181,71,.25); }
+        .confirm-icon--info    { background: rgba(98,100,167,.12); color: light-dark(#4f52b2, #7b7dd6); border: 1px solid rgba(98,100,167,.25); }
 
         .confirm-title {
             font-size: 1rem; font-weight: 700;
@@ -1243,12 +1243,12 @@
         .confirm-btn:active { transform: scale(.97); }
 
         .confirm-btn--cancel {
-            background: rgba(255,255,255,.06);
+            background: light-dark(rgba(20,20,45,.05), rgba(255,255,255,.06));
             border: 1px solid var(--border);
             color: var(--text-2);
         }
 
-        .confirm-btn--cancel:hover { background: rgba(255,255,255,.1); color: var(--text-1); }
+        .confirm-btn--cancel:hover { background: light-dark(rgba(20,20,45,.08), rgba(255,255,255,.1)); color: var(--text-1); }
 
         .confirm-btn--danger {
             background: #e05b5b; color: #fff;
