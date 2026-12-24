@@ -125,6 +125,13 @@
         });
     };
 
+    // A change can arrive on my own channel and on the open chat's: reload once
+    let _taskTimer = null;
+    function refreshTasksSoon() {
+        clearTimeout(_taskTimer);
+        _taskTimer = setTimeout(() => getChatComponent()?.call('refreshTasks'), 300);
+    }
+
     /* ── Open a starred message in its chat ───────────────────────────────── */
     window._openStarred = function (conversationId, messageId) {
         const component = getChatComponent();
@@ -1497,6 +1504,7 @@
                     clearTimeout(window._pollTimer);
                     window._pollTimer = setTimeout(() => getChatComponent()?.call('refreshPolls'), 300);
                 })
+                .listen('.task.changed', refreshTasksSoon)
                 .listen('.link.preview', (event) => {
                     // A link card was fetched for a message here: redraw that message
                     window._refreshLinkCard?.(event.messageId);
@@ -1671,6 +1679,10 @@
 
         const _receiptTimers = new Map();
         Echo.private(`user.${userId}`)
+            .listen('.task.changed', (event) => {
+                refreshTasksSoon();
+                window._bcNotifyTask?.(event);
+            })
             .listen('.conversation.updated', (event) => {
                 const component = getChatComponent();
                 if (component) component.call('refreshConversationData');
@@ -1946,7 +1958,7 @@
     }
     window._setConversationOpen = setConversationOpen;
 
-    // Opened straight on the announcements screen (?announcements=1): on a
+    // Opened straight on announcements or tasks (?announcements=1, ?tasks=1): on a
     // phone, show that screen instead of the chat list.
     document.addEventListener('DOMContentLoaded', () => {
         if (document.querySelector('.announce-page')) setConversationOpen(true);
@@ -1985,7 +1997,7 @@
     document.addEventListener('livewire:commit',       _guardMorphClass);
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn')) {
+        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn')) {
             setConversationOpen(true);
         }
         if (e.target.closest('#mobileBackBtn')) {

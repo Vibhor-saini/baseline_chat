@@ -7864,3 +7864,50 @@ button.chat-header-members:hover { color: var(--text-primary); }
     .chat-header-status, .chat-header-members { grid-column: 1; align-self: start; margin-top: 3px; }
     .chat-header-tab { padding: 7px 12px; border-radius: 8px; }
 }
+
+/* ── Tasks ──────────────────────────────────────────────────────────────── */
+.announce-page .tasks-page-icon { color: var(--accent-bright); background: var(--accent-dim); border-color: var(--border-accent); }
+.tasks-page .announce-page-header, .task-tabs, .task-list { max-width: 760px; }
+.tasks-page .tasks-new { width: auto; margin-left: auto; padding: 9px 16px; white-space: nowrap; }
+.task-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+
+.task-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--border-subtle); }
+.task-main { flex: 1; min-width: 0; }
+.task-title { margin: 0; font-size: .9rem; line-height: 1.45; color: var(--text-primary); overflow-wrap: anywhere; }
+.task-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 3px 0 0; font-size: .76rem; color: var(--text-secondary); }
+.task-late { color: var(--danger); font-weight: 600; }
+.task-today { color: light-dark(#8f5600, #ffc773); font-weight: 600; }
+
+.task-check {
+    flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; margin-top: 1px; padding: 0;
+    border: 1.5px solid var(--text-muted); border-radius: 50%;
+    background: none; color: transparent; cursor: pointer;
+}
+.task-check:hover { border-color: var(--accent-bright); color: var(--accent-bright); }
+.task-check--done, .task-check--done:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.task-check:focus-visible, .task-actions button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+
+.task-actions { display: flex; gap: 2px; }
+.task-actions button { display: inline-flex; padding: 7px; background: none; border: 0; border-radius: 7px; color: var(--text-muted); cursor: pointer; }
+.task-actions button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.task-actions .task-remove:hover { background: var(--danger-dim); color: var(--danger); }
+
+.task-modal .group-name-input { height: 42px; }
+.task-modal select { appearance: auto; cursor: pointer; }
+.task-modal-row { display: flex; }
+.task-modal-row .fwd-modal-section { flex: 1; min-width: 0; }
+.task-modal-row .fwd-modal-section + .fwd-modal-section { padding-left: 0; }
+
+/* under the message a task was made from */
+.task-line { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; margin-top: 5px; font-size: .75rem; line-height: 1.4; color: var(--text-secondary); }
+.task-line b { font-weight: 600; }
+.task-line .task-check { width: 16px; height: 16px; margin: 0; }
+.msg-mine .task-line { margin-left: auto; }
+
+@media (max-width: 480px) {
+    .task-modal-row { flex-direction: column; }
+    .task-modal-row .fwd-modal-section + .fwd-modal-section { padding-left: 22px; }
+    .tasks-page .pending-page-icon { display: none; }
+}

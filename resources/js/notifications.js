@@ -186,29 +186,54 @@
         } catch (e) { /* no storage: just notify */ }
 
         if (setting(KEY_SOUND)) playSound();
-        if (away && setting(KEY_DESKTOP) && supported && Notification.permission === 'granted') {
-            try {
-                const n = new Notification('📢 Announcement from ' + (a.author || 'Admin'), {
-                    body: a.preview || '',
-                    icon: document.body.dataset.notifyIcon || undefined,
-                    tag:  'announcement',
-                    renotify: true,
-                });
-                n.onclick = () => {
-                    window.focus();
-                    const component = window._getChatComponent && window._getChatComponent();
-                    if (component && document.body.classList.contains('is-chat-page')) {
-                        component.call('openAnnouncements');
-                        window._setConversationOpen?.(true);
-                    } else {
-                        window.location.href = (document.body.dataset.chatUrl || '/chat') + '?announcements=1';
-                    }
-                    n.close();
-                };
-                setTimeout(() => n.close(), 8000);
-            } catch (e) { /* notifications not allowed here */ }
-        }
+        if (away) showScreenNotice('📢 Announcement from ' + (a.author || 'Admin'), a.preview, 'announcements');
     };
+
+    /**
+     * Called by chat.js when a task of mine changed.
+     * @param {object} t  { action: 'given'|'done'|'changed', notifyId, key, by, title }
+     */
+    window._bcNotifyTask = function (t) {
+        if (!t || !t.notifyId || String(t.notifyId) !== myId()) return;
+        if (isDoNotDisturb()) return;
+
+        const away = userIsAway();
+        if (!away && document.querySelector('.tasks-page')) return; // they see it in the list
+
+        if (away) { unseen++; showCount(); }
+        try {
+            if (localStorage.getItem('bc_notify_last_task') === t.key) return; // another tab told them
+            localStorage.setItem('bc_notify_last_task', t.key);
+        } catch (e) { /* no storage: just notify */ }
+
+        if (setting(KEY_SOUND)) playSound();
+        if (away) showScreenNotice(t.action === 'done' ? `✅ ${t.by} finished a task` : `📝 ${t.by} gave you a task`, t.title, 'tasks');
+    };
+
+    /** Desktop notification that opens the announcements or tasks screen. */
+    function showScreenNotice(title, body, screen) {
+        if (!setting(KEY_DESKTOP) || !supported || Notification.permission !== 'granted') return;
+        try {
+            const n = new Notification(title, {
+                body: body || '',
+                icon: document.body.dataset.notifyIcon || undefined,
+                tag:  screen,
+                renotify: true,
+            });
+            n.onclick = () => {
+                window.focus();
+                const component = window._getChatComponent && window._getChatComponent();
+                if (component && document.body.classList.contains('is-chat-page')) {
+                    component.call(screen === 'tasks' ? 'openTasks' : 'openAnnouncements');
+                    window._setConversationOpen?.(true);
+                } else {
+                    window.location.href = (document.body.dataset.chatUrl || '/chat') + `?${screen}=1`;
+                }
+                n.close();
+            };
+            setTimeout(() => n.close(), 8000);
+        } catch (e) { /* notifications not allowed here */ }
+    }
 
     /* ── Settings in the profile panel ───────────────────────────────── */
     function permissionNote() {
