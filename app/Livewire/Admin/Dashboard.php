@@ -18,8 +18,8 @@ class Dashboard extends Component
             'messagesToday' => $status->messagesToday(),
             'storageUsed'   => $status->storageUsed(),
             'services'      => [
-                'Background Jobs' => $status->jobs(),
-                'Realtime Engine' => $status->realtime(),
+                'Background jobs' => $status->jobs(),
+                'Realtime engine' => $status->realtime(),
             ],
         ]);
     }

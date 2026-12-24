@@ -45,6 +45,12 @@ class Index extends Component
         ]);
     }
 
+    /** A search starts from the first page; staying on page 2 would hide the matches. */
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
     public function delete($id)
     {
         $user = User::findOrFail($id);

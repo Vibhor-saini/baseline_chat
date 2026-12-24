@@ -138,7 +138,7 @@ class AdminDashboardTest extends TestCase
         });
 
         Livewire::actingAs($this->user(['is_admin' => true]))->test(Dashboard::class)
-            ->assertSeeInOrder(['Online Now', '7', 'Messages Today', '1,234', '8.4 MB', 'Nothing waiting', 'Start it', 'Not running'])
+            ->assertSeeInOrder(['Online now', '7', 'Messages today', '1,234', '8.4 MB', 'Nothing waiting', 'Start it', 'Not running'])
             ->assertSeeHtml('wire:poll.15s');
 
         $this->actingAs($this->user(['is_admin' => false]))->get('/dashboard')->assertRedirect(route('chat.index'));

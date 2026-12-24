@@ -6,6 +6,7 @@ use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Users\Index as UsersIndex;
 use App\Livewire\Admin\Users\Create as UsersCreate;
 use App\Livewire\Admin\Users\Edit as UsersEdit;
+use App\Livewire\Admin\Users\Import as UsersImport;
 use App\Livewire\Chat\Index as ChatIndex;
 
 use App\Http\Controllers\PresenceController;
@@ -46,6 +47,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/users/create', UsersCreate::class)
             ->name('users.create');
+
+        Route::get('/users/import', UsersImport::class)
+            ->name('users.import');
 
         Route::get('/users/{user}/edit', UsersEdit::class)
             ->name('users.edit');
