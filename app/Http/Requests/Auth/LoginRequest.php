@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,15 +35,26 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Attempt to authenticate the request's credentials. Returns the user when the
+     * password is right but the two-factor code is still needed; otherwise null, signed in.
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): ?User
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $needsCode = null;
+        $signedIn  = Auth::attemptWhen(
+            $this->only('email', 'password'),
+            function (User $user) use (&$needsCode) {
+                if ($user->hasTwoFactor()) $needsCode = $user;
+                return $needsCode === null;
+            },
+            $this->boolean('remember'),
+        );
+
+        if (! $signedIn && ! $needsCode) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -51,6 +63,8 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        return $needsCode;
     }
 
     /**

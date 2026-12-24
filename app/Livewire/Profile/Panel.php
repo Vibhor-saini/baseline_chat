@@ -13,6 +13,8 @@ use Livewire\Component;
 
 class Panel extends Component
 {
+    use ManagesTwoFactor;
+
     /*
     |--------------------------------------------------------------------------
     | PUBLIC STATE
@@ -107,6 +109,7 @@ class Panel extends Component
     public function toggle(): void
     {
         $this->isOpen = ! $this->isOpen;
+        $this->resetTwoFactor();
 
         if ($this->isOpen) {
             $this->syncFromUser();
@@ -129,6 +132,7 @@ class Panel extends Component
     public function closePanel(): void
     {
         $this->isOpen = false;
+        $this->resetTwoFactor();
     }
 
     /**

@@ -82,6 +82,20 @@ class Index extends Component
         session()->flash('success', "{$user->name}'s account has been {$status}.");
     }
 
+    /** For someone who lost their phone and their recovery codes. */
+    public function turnOffTwoFactor(int $userId): void
+    {
+        $user = User::findOrFail($userId);
+
+        if ($user->id === auth()->id()) {
+            session()->flash('error', 'Use the profile panel to change your own two-factor login.');
+            return;
+        }
+
+        $user->disableTwoFactor();
+        session()->flash('success', "Two-factor login is off for {$user->name}.");
+    }
+
     // ── Custom confirm modal ─────────────────────────────
     public function openConfirm(string $action, int $userId, string $type): void
     {
@@ -95,6 +109,10 @@ class Index extends Component
             $this->confirmTitle    = 'Delete User?';
             $this->confirmMessage  = "This will permanently delete {$user->name}'s account and all their data. This cannot be undone.";
             $this->confirmBtnLabel = 'Delete';
+        } elseif ($action === 'two-factor') {
+            $this->confirmTitle    = 'Turn off two-factor login?';
+            $this->confirmMessage  = "{$user->name} will sign in with only the password, and can turn it on again in the profile. Do this only if you are sure it is really {$user->name} who lost the phone.";
+            $this->confirmBtnLabel = 'Turn off';
         } elseif ($type === 'suspend') {
             $this->confirmTitle    = 'Suspend Account?';
             $this->confirmMessage  = "{$user->name} will be logged out immediately and won't be able to sign in until you activate the account again.";
@@ -133,6 +151,8 @@ class Index extends Component
             $this->delete($userId);
         } elseif ($action === 'toggle') {
             $this->toggleSuspended($userId);
+        } elseif ($action === 'two-factor') {
+            $this->turnOffTwoFactor($userId);
         }
     }
     public function openResetModal(int $userId): void
