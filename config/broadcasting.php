@@ -42,6 +42,9 @@ return [
                 'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
             ],
             'client_options' => [
+                // Sent while someone waits for their page, so give up quickly
+                'connect_timeout' => 2,
+                'timeout' => 5,
                 // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
             ],
         ],
