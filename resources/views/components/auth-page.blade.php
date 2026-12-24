@@ -163,7 +163,7 @@
         .pv-list-title { padding: 0 8px; font: 700 1.02rem 'Space Grotesk', sans-serif; }
         .pv-search { margin: 14px 6px 12px; padding: 9px 12px; border-radius: 7px; background: #1f1f1f; color: #96969f; font-size: .8rem; }
         .pv-chat { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-radius: 8px; }
-        .pv-chat.is-open { background: #094771; }
+        .pv-chat.is-open { background: #3b3c5c; }
         .pv-chat-text { min-width: 0; flex: 1; }
         .pv-chat-text b, .pv-chat-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .pv-chat-text b { font-weight: 600; }

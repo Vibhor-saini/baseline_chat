@@ -11,7 +11,7 @@
         busy:      '#ff5f72',
         away:      '#ffb547',
         dnd:       '#ff5f72',
-        offline:   '#4e4e6e',
+        offline:   '#85858f',
     };
 
     const STATUS_LABELS = {
@@ -25,7 +25,7 @@
     // Same colours as text: the bright ones can't be read on a white page
     const STATUS_TEXT_LIGHT = { available: '#1b7a3d', busy: '#c62828', away: '#8f5600', dnd: '#c62828', offline: '#66667a' };
     function statusTextColor(s) {
-        return `light-dark(${STATUS_TEXT_LIGHT[s] || STATUS_TEXT_LIGHT.available}, ${s === 'offline' ? '#8a8aaa' : statusColor(s)})`;
+        return `light-dark(${STATUS_TEXT_LIGHT[s] || STATUS_TEXT_LIGHT.available}, ${s === 'offline' ? '#b4b4b4' : statusColor(s)})`;
     }
     window._statusTextColor = statusTextColor;
     function statusColor(s) { return STATUS_COLORS[s] || STATUS_COLORS.available; }
@@ -573,17 +573,12 @@
 
         /* ── Avatar colour helper (matches AvatarColor::gradient on server) ── */
         function avatarGradient(id) {
-            const gradients = [
-                'linear-gradient(135deg,#7c5cfc,#38d9c0)',
-                'linear-gradient(135deg,#f97316,#ec4899)',
-                'linear-gradient(135deg,#06b6d4,#6366f1)',
-                'linear-gradient(135deg,#10b981,#3b82f6)',
-                'linear-gradient(135deg,#f59e0b,#ef4444)',
-                'linear-gradient(135deg,#8b5cf6,#ec4899)',
-                'linear-gradient(135deg,#14b8a6,#7c5cfc)',
-                'linear-gradient(135deg,#f43f5e,#f97316)',
+            const colours = [
+                '#b4532a', '#6d55b8', '#2563a8', '#1f7a5c',
+                '#96610f', '#a3407f', '#167a85', '#5558a8',
+                '#b03a48', '#4d7a22', '#b23a66', '#2a6f9e',
             ];
-            return gradients[(Number(id) || 0) % gradients.length];
+            return colours[(Number(id) || 0) % colours.length];
         }
 
         /**
@@ -1246,7 +1241,7 @@
                 const isOnline = onlineUserIds.has(uid);
                 // Determine color: use known status if online, else grey
                 const status  = isOnline ? (userStatusMap.get(uid) || 'available') : 'offline';
-                const color   = isOnline ? statusColor(status) : '#4e4e6e';
+                const color   = isOnline ? statusColor(status) : '#85858f';
                 const label   = isOnline ? statusLabel(status) : 'Offline';
 
                 if (el.classList.contains('presence-dot')) {
@@ -1279,7 +1274,7 @@
                         if (dot) {
                             dot.classList.remove('status-online');
                             dot.classList.add('status-offline');
-                            dot.style.background = '#4e4e6e';
+                            dot.style.background = '#85858f';
                             dot.style.boxShadow  = 'none';
                         }
                         if (text) {
@@ -2298,7 +2293,7 @@
         busy:      '#ff5f72',
         away:      '#ffb547',
         dnd:       '#ff5f72',
-        offline:   '#4e4e6e',
+        offline:   '#85858f',
     };
 
     const STATUS_LABELS_UPC = {

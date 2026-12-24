@@ -1,4 +1,4 @@
-﻿{{-- resources/views/livewire/chat/index.blade.php --}}
+{{-- resources/views/livewire/chat/index.blade.php --}}
 <div
     class="teams-chat-root"
     data-conversation="{{ $selectedConversationId }}"
@@ -162,22 +162,39 @@
       </div>
     </div>
 
-    {{-- Announcements and starred messages --}}
-    <div class="announce-banner side-shortcuts">
+    {{-- Sidebar Conversation Search --}}
+    <div class="sidebar-search-wrap">
+      <svg class="sidebar-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+      </svg>
+      <input type="text" 
+             wire:model.live.debounce.300ms="conversationSearch" 
+             placeholder="Search conversations…"
+             class="sidebar-search-input" 
+             autocomplete="off"
+             aria-label="Search conversations">
+      @if($conversationSearch)
+        <button type="button" wire:click="clearConversationSearch" class="sidebar-search-clear" aria-label="Clear search">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      @endif
+    </div>
+
+    {{-- Unread filter, announcements and starred messages --}}
+    <div class="side-chips">
+      <label class="side-chip">
+        <input type="checkbox" wire:model.live="showUnreadOnly">
+        <span>Unread</span>
+      </label>
       <button type="button" wire:click="openAnnouncements"
-              class="announce-btn {{ $activeScreen === 'announcements' ? 'announce-btn-active' : '' }}">
-        <span class="announce-btn-left">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-          <span>Announcements</span>
-        </span>
+              class="announce-btn side-chip {{ $activeScreen === 'announcements' ? 'announce-btn-active side-chip--on' : '' }}">
+        <span>Announcements</span>
         @if($unreadAnnouncements > 0)
           <span class="announce-badge" aria-label="{{ $unreadAnnouncements }} new">{{ $unreadAnnouncements > 99 ? '99+' : $unreadAnnouncements }}</span>
         @endif
       </button>
-      <button type="button" wire:click="openStarred"
-              class="starred-btn {{ $activeScreen === 'starred' ? 'starred-btn-active' : '' }}"
-              title="Messages you starred">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      <button type="button" wire:click="openStarred" title="Messages you starred"
+              class="starred-btn side-chip {{ $activeScreen === 'starred' ? 'side-chip--on' : '' }}">
         <span>Starred</span>
       </button>
     </div>
@@ -240,34 +257,6 @@
       @endif
     </div>
     @endif
-
-    {{-- Unread Filter --}}
-    <div class="unread-filter-wrap">
-      <label class="unread-filter-label">
-        <input type="checkbox" 
-               wire:model.live="showUnreadOnly" 
-               class="unread-filter-checkbox">
-        <span class="unread-filter-text">Unread</span>
-      </label>
-    </div>
-
-    {{-- Sidebar Conversation Search --}}
-    <div class="sidebar-search-wrap">
-      <svg class="sidebar-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-      </svg>
-      <input type="text" 
-             wire:model.live.debounce.300ms="conversationSearch" 
-             placeholder="Search conversations…"
-             class="sidebar-search-input" 
-             autocomplete="off"
-             aria-label="Search conversations">
-      @if($conversationSearch)
-        <button type="button" wire:click="clearConversationSearch" class="sidebar-search-clear" aria-label="Clear search">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      @endif
-    </div>
 
     {{-- Conversations List --}}
     <div class="conversations-list" role="list">
@@ -669,8 +658,8 @@
 
             <div class="msg-body-wrap">
 
-              {{-- Sender name: only first message of a group, theirs side --}}
-              @if(!$isMine && $isNewGroup)
+              {{-- Sender name: in a group chat, on the first of a run of messages --}}
+              @if($selectedConversation->is_group && !$isMine && $isNewGroup)
                 <div class="msg-sender-name" data-user-id="{{ $message->sender->id }}">{{ $message->sender->name }}</div>
               @endif
 
@@ -1113,24 +1102,6 @@
               @endif
 
             </div>{{-- /msg-body-wrap --}}
-
-            @if($isMine)
-              <div class="msg-avatar msg-avatar-mine" data-user-id="{{ $message->sender->id }}">
-                @if($message->sender->profile_image)
-                  <img src="{{ Storage::url($message->sender->profile_image) }}"
-                       alt="{{ $message->sender->name }}"
-                       class="msg-avatar-img"
-                       data-user-id="{{ $message->sender->id }}"
-                       data-initials="{{ strtoupper(substr($message->sender->name,0,1)) }}"
-                       onerror="this.onerror=null;this.style.display='none';var s=this.nextElementSibling;if(s){s.style.display='flex';}">
-                  <div data-user-id="{{ $message->sender->id }}"
-                       style="display:none;width:100%;height:100%;border-radius:50%;background:{{ \App\Helpers\AvatarColor::gradient($message->sender->id) }};color:#fff;font-weight:700;font-size:.82rem;align-items:center;justify-content:center;">{{ strtoupper(substr($message->sender->name,0,1)) }}</div>
-                @else
-                  <div data-user-id="{{ $message->sender->id }}"
-                       style="display:flex;width:100%;height:100%;border-radius:50%;background:{{ \App\Helpers\AvatarColor::gradient($message->sender->id) }};color:#fff;font-weight:700;font-size:.82rem;align-items:center;justify-content:center;">{{ strtoupper(substr($message->sender->name,0,1)) }}</div>
-                @endif
-              </div>
-            @endif
 
           </div>{{-- /msg-row --}}
           @endif
