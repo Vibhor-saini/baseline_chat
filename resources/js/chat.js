@@ -126,6 +126,37 @@
     };
 
     // A change can arrive on my own channel and on the open chat's: reload once
+    /* ── Threads ─────────────────────────────────────────────────────────── */
+    let _threadTimer = null;
+    function onThreadChanged(event) {
+        // Only when something on this screen shows it: the badge, the list or the open group
+        const open = document.querySelector('.teams-chat-root')?.dataset.conversation;
+        if (event.follows || open === String(event.conversationId) || document.querySelector('.threads-page')) {
+            clearTimeout(_threadTimer);
+            _threadTimer = setTimeout(() => {
+                const box      = document.getElementById('threadScroll');
+                const atBottom = box && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+                getChatComponent()?.call('refreshThreads').then(() => { if (atBottom) scrollThread(); });
+            }, 300);
+        }
+        window._bcNotifyThread?.(event);
+    }
+    function scrollThread() {
+        requestAnimationFrame(() => {
+            const box = document.getElementById('threadScroll');
+            if (box) box.scrollTop = box.scrollHeight;
+        });
+    }
+    document.addEventListener('livewire:init', () => {
+        Livewire.on('thread-replied', () => setTimeout(scrollThread, 30));
+        Livewire.on('thread-opened', () => setTimeout(() => {
+            window._setConversationOpen?.(true);
+            scrollThread();
+            // Not on a phone, where the keyboard would cover the replies
+            if (window.innerWidth > 900) document.getElementById('threadInput')?.focus();
+        }, 30));
+    });
+
     let _taskTimer = null;
     function refreshTasksSoon() {
         clearTimeout(_taskTimer);
@@ -1688,6 +1719,7 @@
                 refreshTasksSoon();
                 window._bcNotifyTask?.(event);
             })
+            .listen('.thread.changed', onThreadChanged)
             .listen('.conversation.updated', (event) => {
                 const component = getChatComponent();
                 if (component) component.call('refreshConversationData');
@@ -2002,7 +2034,7 @@
     document.addEventListener('livewire:commit',       _guardMorphClass);
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn')) {
+        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn') || e.target.closest('.threads-btn')) {
             setConversationOpen(true);
         }
         if (e.target.closest('#mobileBackBtn')) {
@@ -5201,8 +5233,10 @@ document.addEventListener('livewire:init', () => {
     let matches = [], active = 0, start = -1;
 
     const box    = () => document.getElementById('mentionBox');
-    const menu   = () => document.getElementById('mentionMenu');
-    const input  = () => document.getElementById('messageInput');
+    // In the thread panel when that is where they type, else in the chat
+    const inThread = () => document.activeElement?.id === 'threadInput';
+    const menu   = () => document.getElementById(inThread() ? 'threadMentionMenu' : 'mentionMenu');
+    const input  = () => document.getElementById(inThread() ? 'threadInput' : 'messageInput');
     const people = () => { try { return JSON.parse(box()?.dataset.people || '[]'); } catch (e) { return []; } };
 
     /** Finds "@Ravi" for everyone in the open group (null when it isn't a group). */
@@ -5216,8 +5250,10 @@ document.addEventListener('livewire:init', () => {
 
     function close() {
         matches = [];
-        const list = menu();
-        if (list) { list.hidden = true; list.replaceChildren(); }
+        for (const id of ['mentionMenu', 'threadMentionMenu']) {
+            const list = document.getElementById(id);
+            if (list) { list.hidden = true; list.replaceChildren(); }
+        }
         input()?.removeAttribute('aria-activedescendant');
     }
 
@@ -5284,7 +5320,7 @@ document.addEventListener('livewire:init', () => {
 
     document.addEventListener('input', (e) => { if (e.target === input()) update(); });
     document.addEventListener('click', (e) => { if (e.target === input()) update(); else close(); });
-    document.addEventListener('focusout', (e) => { if (e.target.id === 'messageInput') close(); });
+    document.addEventListener('focusout', (e) => { if (e.target.id === 'messageInput' || e.target.id === 'threadInput') close(); });
 
     // Before the message box's own keys: Enter picks a name instead of sending
     document.addEventListener('keydown', (e) => {

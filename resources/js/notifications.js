@@ -210,6 +210,26 @@
         if (away) showScreenNotice(t.action === 'done' ? `✅ ${t.by} finished a task` : `📝 ${t.by} gave you a task`, t.title, 'tasks');
     };
 
+    /**
+     * Called by chat.js when somebody answered in a thread.
+     * @param {object} t  { messageId, replyId, by, group, text } — no replyId: nobody to tell
+     */
+    window._bcNotifyThread = function (t) {
+        if (!t || !t.replyId || isDoNotDisturb()) return;
+
+        const away = userIsAway();
+        if (!away && document.getElementById('threadPanel')?.dataset.messageId === String(t.messageId)) return; // they see it
+
+        if (away) { unseen++; showCount(); }
+        try {
+            if (t.replyId <= parseInt(localStorage.getItem('bc_notify_last_thread') || '0', 10)) return; // another tab told them
+            localStorage.setItem('bc_notify_last_thread', String(t.replyId));
+        } catch (e) { /* no storage: just notify */ }
+
+        if (setting(KEY_SOUND)) playSound();
+        if (away) showScreenNotice(`${t.by} replied in a thread (${t.group})`, t.text, 'thread', t.messageId);
+    };
+
     /** Called by chat.js for admins. @param {object} r  { newId } — empty when a report was only closed */
     window._bcNotifyReport = function (r) {
         if (!r || !r.newId || isDoNotDisturb()) return;
@@ -225,14 +245,14 @@
         if (away) showScreenNotice('🚩 A message was reported', 'Open Reports to check it.', 'reports');
     };
 
-    /** Desktop notification that opens the announcements, tasks or reports screen. */
-    function showScreenNotice(title, body, screen) {
+    /** Desktop notification that opens the announcements, tasks or reports screen, or one thread. */
+    function showScreenNotice(title, body, screen, threadId) {
         if (!setting(KEY_DESKTOP) || !supported || Notification.permission !== 'granted') return;
         try {
             const n = new Notification(title, {
                 body: body || '',
                 icon: document.body.dataset.notifyIcon || undefined,
-                tag:  screen,
+                tag:  threadId ? `${screen}-${threadId}` : screen,
                 renotify: true,
             });
             n.onclick = () => {
@@ -241,10 +261,11 @@
                 if (screen === 'reports') {
                     window.location.href = '/reports';
                 } else if (component && document.body.classList.contains('is-chat-page')) {
-                    component.call(screen === 'tasks' ? 'openTasks' : 'openAnnouncements');
+                    if (threadId) component.call('openThreadOf', threadId);
+                    else component.call(screen === 'tasks' ? 'openTasks' : 'openAnnouncements');
                     window._setConversationOpen?.(true);
                 } else {
-                    window.location.href = (document.body.dataset.chatUrl || '/chat') + `?${screen}=1`;
+                    window.location.href = (document.body.dataset.chatUrl || '/chat') + `?${screen}=${threadId || 1}`;
                 }
                 n.close();
             };

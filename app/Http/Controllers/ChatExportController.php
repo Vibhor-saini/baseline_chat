@@ -50,10 +50,14 @@ class ChatExportController extends Controller
             Message::withTrashed()
                 ->where('conversation_id', $chat->id)
                 ->where('id', '>', $clearedUpTo)
-                ->with(['sender:id,name', 'replyTo.sender:id,name'])
+                ->with(['sender:id,name', 'replyTo.sender:id,name', 'threadReplies.sender:id,name'])
                 ->chunkById(500, function ($messages) use ($out, &$count) {
                     foreach ($messages as $message) {
                         fwrite($out, $this->line($message) . "\r\n");
+                        foreach ($message->threadReplies as $reply) {
+                            fwrite($out, '    ↳ [' . $reply->created_at->format('d/m/Y, g:i A') . '] ' . ($reply->sender?->name ?? 'Unknown') . ': '
+                                . str_replace(["\r\n", "\n"], "\r\n", $reply->body) . "\r\n");
+                        }
                         $count++;
                     }
                 });
