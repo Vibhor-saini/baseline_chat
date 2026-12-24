@@ -321,6 +321,8 @@
 
     @include('livewire.profile.two-factor')
 
+    @include('livewire.profile.logins')
+
     {{-- ── Footer ───────────────────────────────────────────────────────── --}}
     <div class="pp-footer">
         <form method="POST" action="{{ route('logout') }}">

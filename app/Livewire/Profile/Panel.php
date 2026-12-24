@@ -13,7 +13,7 @@ use Livewire\Component;
 
 class Panel extends Component
 {
-    use ManagesTwoFactor;
+    use ManagesLogins, ManagesTwoFactor;
 
     /*
     |--------------------------------------------------------------------------
@@ -120,6 +120,8 @@ class Panel extends Component
             $this->isSaving             = false;
             $this->isChangingStatus     = false;
             $this->showPasswordSection  = false;
+            $this->showLogins           = false;
+            $this->loginsMessage        = '';
             $this->currentPassword      = '';
             $this->newPasswordField     = '';
             $this->confirmPasswordField = '';

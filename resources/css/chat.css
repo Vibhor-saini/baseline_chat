@@ -4977,6 +4977,12 @@ body.sidebar-resizing * {
 .pp-pw-chevron--open { transform: rotate(180deg); }
 .pp-pw-form { padding-top: 14px; }
 
+.pp-logins { max-height: 280px; margin: 0 0 12px; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-dim); border-radius: 8px; }
+.pp-login { padding: 9px 12px; border-bottom: 1px solid var(--border-subtle); font-size: .75rem; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.pp-login:last-child { border-bottom: none; }
+.pp-login-device { font-size: .82rem; font-weight: 600; color: var(--text-primary); }
+.pp-logins + .pp-logins-note, .pp-save-btn + .pp-logins-note { margin: 12px 0 0; }
+
 .pp-footer { padding: 8px; }
 .pp-signout-btn {
     display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; padding: 0 10px;
