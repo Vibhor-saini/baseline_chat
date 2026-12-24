@@ -1,10 +1,7 @@
 {{-- Two-factor login: a code from the phone after the password --}}
 @php $twoFactorOn = auth()->user()->hasTwoFactor(); @endphp
 <div class="pp-section" id="ppTwoFactor">
-    <div class="pp-section-label">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        Two-factor login
-    </div>
+    <h3 class="pp-section-label">Two-factor login</h3>
 
     @if($twoFactorRecovery)
         <div class="pp-alert pp-alert--success" role="status">Two-factor login is on.</div>
