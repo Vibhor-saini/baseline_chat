@@ -1102,6 +1102,15 @@
                       Info
                     </button>
                     @endif
+                    @if(!$isMine && !$message->deleted_at)
+                    @php $isReported = in_array($message->id, $this->reportedInChat); @endphp
+                    <button type="button" class="msg-more-item" role="menuitem" @disabled($isReported)
+                            wire:click="openReport({{ $message->id }})"
+                            onclick="window._closeAllMsgMenus()">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                      {{ $isReported ? 'Reported' : 'Report' }}
+                    </button>
+                    @endif
                     @if($isMine || $iAmGroupAdmin)
                     <div class="msg-more-divider" role="separator"></div>
                     <button type="button" class="msg-more-item msg-more-item--danger" role="menuitem"
@@ -1816,6 +1825,10 @@
 
 @if($showPollModal)
 @include('livewire.chat.partials.poll-modal')
+@endif
+
+@if($reportMessageId)
+@include('livewire.chat.partials.report-modal')
 @endif
 
 @if($showTaskModal)

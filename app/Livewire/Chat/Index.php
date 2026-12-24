@@ -21,7 +21,6 @@ use App\Models\MessageReaction;
 use App\Events\MessageSent;
 use App\Events\MessageDelivered;
 use App\Events\MessageRead;
-use App\Events\MessageDeleted;
 use App\Events\MessageEdited;
 use App\Events\MessageReactionUpdated;
 use App\Events\ConversationUpdated;
@@ -34,7 +33,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesGroup, GroupPolls, ManagesTasks;
+    use WithFileUploads, ManagesGroup, GroupPolls, ManagesTasks, ReportsMessages;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -2016,20 +2015,7 @@ class Index extends Component
             }
         }
 
-        $message->deleteFileIfUnused();
-        $message->delete(); // soft delete
-
-        // A deleted message cannot stay pinned
-        $unpinned = Conversation::where('id', $message->conversation_id)
-            ->where('pinned_message_id', $messageId)
-            ->update(['pinned_message_id' => null, 'pinned_by' => null]);
-        if ($unpinned) {
-            broadcast(new MessagePinned($message->conversation_id))->toOthers();
-        }
-
-        // Resolve the recipient so MessageDeleted can dual-broadcast to both
-        // chat.{id} (active conversation) and user.{id} (any other screen).
-        broadcast(new MessageDeleted($messageId, $conversationId, $conversation->recipientIds(auth()->id())))->toOthers();
+        $message->removeForEveryone(auth()->id());
 
         foreach ($this->messages as $i => $msg) {
             if ($msg->id === $messageId) {
