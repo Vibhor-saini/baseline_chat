@@ -3,12 +3,13 @@
 namespace App\Livewire\Admin;
 
 use App\Models\User;
+use App\Services\Backup;
 use App\Services\PlatformStatus;
 use Livewire\Component;
 
 class Dashboard extends Component
 {
-    public function render(PlatformStatus $status)
+    public function render(PlatformStatus $status, Backup $backup)
     {
         return view('livewire.admin.dashboard', [
             'totalUsers'    => User::count(),
@@ -20,6 +21,7 @@ class Dashboard extends Component
             'services'      => [
                 'Background jobs' => $status->jobs(),
                 'Realtime engine' => $status->realtime(),
+                'Last backup'     => $backup->status(),
             ],
         ]);
     }
