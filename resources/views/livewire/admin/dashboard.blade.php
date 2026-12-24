@@ -329,6 +329,9 @@
 
         .activity-val.c-green  { color: var(--green); }
         .activity-val.c-amber  { color: var(--amber); }
+        .activity-val.c-red    { color: var(--red); }
+        .activity-val          { white-space: nowrap; }
+        .activity-help         { display: block; margin-top: 3px; font-size: .74rem; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; }
 
         /* ── Quick actions ── */
         .actions-list {
@@ -395,7 +398,8 @@
 
     </style>
 
-    <div class="dash-page">
+    {{-- Refreshes itself, and pauses while the tab is hidden --}}
+    <div class="dash-page" wire:poll.15s>
 
         {{-- ── Profile header ── --}}
         <div class="hd-profile">
@@ -478,8 +482,8 @@
                     </svg>
                 </div>
                 <div class="stat-label">Online Now</div>
-                <div class="stat-value c-green">0</div>
-                <div class="stat-sub">Active sessions</div>
+                <div class="stat-value c-green">{{ $onlineUsers }}</div>
+                <div class="stat-sub">Using the app right now</div>
             </div>
 
         </div>
@@ -504,7 +508,7 @@
                         <span class="activity-pip" style="background:var(--accent-b);box-shadow:0 0 5px var(--accent-b)"></span>
                         Messages Today
                     </span>
-                    <span class="activity-val">0</span>
+                    <span class="activity-val">{{ number_format($messagesToday) }}</span>
                 </div>
 
                 <div class="activity-row">
@@ -512,24 +516,21 @@
                         <span class="activity-pip" style="background:var(--amber);box-shadow:0 0 5px var(--amber)"></span>
                         Storage Usage
                     </span>
-                    <span class="activity-val c-amber">0 MB</span>
+                    <span class="activity-val c-amber">{{ $storageUsed }}</span>
                 </div>
 
-                <div class="activity-row">
-                    <span class="activity-label">
-                        <span class="activity-pip" style="background:var(--green);box-shadow:0 0 5px var(--green)"></span>
-                        Queue Status
-                    </span>
-                    <span class="activity-val c-green">Active</span>
-                </div>
-
-                <div class="activity-row">
-                    <span class="activity-label">
-                        <span class="activity-pip" style="background:var(--teal);box-shadow:0 0 5px var(--teal)"></span>
-                        Realtime Engine
-                    </span>
-                    <span class="activity-val c-green">Connected</span>
-                </div>
+                @foreach ($services as $label => $service)
+                    <div class="activity-row" wire:key="service-{{ $loop->index }}">
+                        <span class="activity-label">
+                            <span class="activity-pip" style="background:var(--{{ $service['tone'] }});box-shadow:0 0 5px var(--{{ $service['tone'] }})"></span>
+                            <span>
+                                {{ $label }}
+                                @if ($service['help']) <small class="activity-help">{{ $service['help'] }}</small> @endif
+                            </span>
+                        </span>
+                        <span class="activity-val c-{{ $service['tone'] }}">{{ $service['text'] }}</span>
+                    </div>
+                @endforeach
 
             </div>
 
