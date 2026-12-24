@@ -204,6 +204,13 @@
           <span class="announce-badge" aria-label="{{ $newTasks }} new">{{ $newTasks > 99 ? '99+' : $newTasks }}</span>
         @endif
       </button>
+      <button type="button" wire:click="openThreads" title="Replies to group messages"
+              class="threads-btn side-chip {{ $activeScreen === 'threads' ? 'side-chip--on' : '' }}">
+        <span>Threads</span>
+        @if($newThreads > 0)
+          <span class="announce-badge" aria-label="{{ $newThreads }} with new replies">{{ $newThreads > 99 ? '99+' : $newThreads }}</span>
+        @endif
+      </button>
     </div>
 
     {{-- Sent Requests --}}
@@ -988,6 +995,9 @@
               @if(isset($this->tasksInChat[$message->id]))
               @include('livewire.chat.partials.task-lines', ['tasks' => $this->tasksInChat[$message->id]])
               @endif
+              @isset($this->threadsInChat[$message->id])
+              @include('livewire.chat.partials.thread-line', ['id' => $message->id, 'about' => $this->threadsInChat[$message->id]])
+              @endisset
 
               {{-- â”€â”€ Teams-style message action bar (hover) â”€â”€ --}}
               @if(!$message->deleted_at && $editingMessageId !== $message->id)
@@ -1055,6 +1065,14 @@
                             onclick="window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
                       Reply
+                    </button>
+                    @endif
+                    @if($selectedConversation->is_group && ! $message->deleted_at && ($canSend || isset($this->threadsInChat[$message->id])))
+                    <button type="button" class="msg-more-item" role="menuitem"
+                            wire:click="openThread({{ $message->id }})"
+                            onclick="window._closeAllMsgMenus()">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="13" y2="12"/></svg>
+                      Reply in thread
                     </button>
                     @endif
                     @if($message->type !== 'poll')
@@ -1714,6 +1732,10 @@
     @elseif($activeScreen === 'tasks')
       @include('livewire.chat.partials.tasks-screen')
 
+    {{-- == THREADS == --}}
+    @elseif($activeScreen === 'threads')
+      @include('livewire.chat.partials.threads-screen')
+
     @else
       <div class="empty-state" role="status">
         <div class="empty-state-icon"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
@@ -1723,6 +1745,10 @@
     @endif
 
   </main>
+
+  @if($thread = $this->thread)
+  @include('livewire.chat.partials.thread-panel')
+  @endif
 
   {{-- â•â• TEAMS-STYLE FIND IN CHAT PANEL â•â• --}}
   {{-- wire:ignore prevents Livewire morphing from wiping the fic-panel--open class --}}

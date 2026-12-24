@@ -7918,3 +7918,66 @@ button.chat-header-members:hover { color: var(--text-primary); }
 .report-reasons input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); color: var(--accent); }
 .report-reasons input:not(:checked) { background-color: var(--bg-raised); border-color: var(--text-muted); }
 .msg-more-item:disabled { opacity: .55; cursor: default; }
+
+/* ── Threads ────────────────────────────────────────────────────────────── */
+/* under a message with answers */
+.thread-line { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 5px; padding: 4px 9px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-raised); font: inherit; font-size: .75rem; line-height: 1.4; color: var(--text-secondary); cursor: pointer; }
+.thread-line svg { flex-shrink: 0; color: var(--accent-bright); }
+.thread-line b { font-weight: 600; white-space: nowrap; color: var(--accent-bright); }
+.thread-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-line:hover { border-color: var(--accent-bright); }
+.thread-line em, .thread-row em { padding: 0 6px; border-radius: 6px; background: var(--accent); color: #fff; font-size: .68rem; font-style: normal; font-weight: 600; }
+.msg-mine .thread-line { margin-left: auto; }
+
+/* the panel */
+.thread-panel { display: flex; flex-direction: column; flex-shrink: 0; width: 360px; min-height: 0; border-left: 1px solid var(--border-subtle); background: var(--bg-base); }
+.thread-head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--border-subtle); }
+.thread-head-text { flex: 1; min-width: 0; }
+.thread-head h3 { margin: 0; font-size: .95rem; font-weight: 600; color: var(--text-primary); }
+.thread-head p { margin: 1px 0 0; overflow: hidden; font-size: .76rem; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.thread-icon-btn { display: inline-flex; padding: 8px; border: 0; border-radius: 7px; background: none; color: var(--text-secondary); cursor: pointer; }
+.thread-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.thread-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; }
+.thread-by { margin: 0 0 2px; font-size: .84rem; color: var(--text-primary); }
+.thread-by b { font-weight: 600; }
+.thread-by time { margin-left: 4px; font-size: .72rem; color: var(--text-secondary); }
+.thread-text { margin: 0; font-size: .88rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-primary); }
+.thread-root-photo { display: block; max-width: 100%; max-height: 180px; margin: 6px 0; border-radius: 8px; }
+.thread-count { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; font-size: .75rem; color: var(--text-secondary); }
+.thread-count::after { content: ''; flex: 1; border-top: 1px solid var(--border-subtle); }
+.thread-older { padding: 4px 0; border: 0; background: none; font: inherit; font-size: .8rem; color: var(--accent-bright); cursor: pointer; }
+.thread-reply { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; }
+.thread-avatar { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 30px; height: 30px; overflow: hidden; border-radius: 50%; font-size: .78rem; font-weight: 700; color: #fff; }
+.thread-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.thread-reply-main { flex: 1; min-width: 0; }
+.thread-delete { padding: 5px; opacity: 0; }
+.thread-reply:hover .thread-delete, .thread-delete:focus-visible { opacity: 1; }
+.thread-delete:hover { background: var(--danger-dim); color: var(--danger); }
+@media (hover: none) { .thread-delete { opacity: 1; } }
+.thread-form { position: relative; display: flex; align-items: flex-end; gap: 8px; margin: 10px 12px 14px; padding: 6px 6px 6px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-raised); }
+.thread-form:focus-within { border-color: var(--accent-bright); }
+.thread-form textarea { flex: 1; min-width: 0; min-height: 36px; max-height: 160px; padding: 7px 0; border: 0; outline: 0; box-shadow: none; resize: none; field-sizing: content; background: transparent; font: inherit; font-size: .9rem; line-height: 1.5; color: var(--text-primary); }
+.thread-form textarea:focus { border: 0; outline: 0; box-shadow: none; }
+.thread-form textarea::placeholder { color: var(--text-secondary); }
+.thread-form .send-btn { flex-shrink: 0; }
+.thread-form .send-btn:disabled { opacity: .45; cursor: default; }
+.thread-form .mention-menu { bottom: calc(100% + 6px); }
+.thread-closed { margin: 0; padding: 14px 16px; border-top: 1px solid var(--border-subtle); font-size: .82rem; color: var(--text-secondary); }
+
+/* the Threads screen */
+.thread-row { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 12px; border: 0; border-bottom: 1px solid var(--border-subtle); background: none; font: inherit; font-size: .84rem; text-align: left; color: var(--text-secondary); cursor: pointer; }
+.thread-row:hover { background: var(--bg-hover); }
+.thread-row-top { display: flex; justify-content: space-between; gap: 12px; font-size: .75rem; }
+.thread-row-root { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: .9rem; color: var(--text-primary); }
+.thread-row-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-row--new .thread-row-last { font-weight: 600; color: var(--text-primary); }
+.thread-row-count { font-size: .75rem; color: var(--accent-bright); }
+.thread-line:focus-visible, .thread-row:focus-visible, .thread-icon-btn:focus-visible, .thread-older:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+
+/* no room for three columns: over the chat, and on a phone the whole screen */
+@media (max-width: 1240px) {
+    .thread-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; box-shadow: -8px 0 28px rgba(0,0,0,.28); }
+}
+@media (max-width: 900px) {
+    .thread-panel { left: 0; width: 100%; border-left: 0; }
+}
