@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Broadcasting\ReverbBroadcaster;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\URL;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -21,6 +23,9 @@ class AppServiceProvider extends ServiceProvider
         if (config('app.env') === 'production') {
             URL::forceScheme('https');
         }
+
+        // A stopped Reverb must not turn a page into an error
+        Broadcast::extend('reverb', fn ($app, array $config) => new ReverbBroadcaster(Broadcast::pusher($config)));
 
         // Livewire actions post to /livewire/update, which skips route middleware
         // unless it is registered here. Without this, a suspended user or a removed
