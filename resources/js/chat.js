@@ -1698,6 +1698,8 @@
                 setPresenceSharing(!!event.showLastSeen);
                 getChatComponent()?.call('refreshPrivacy');
             })
+            // The other devices of this person were logged out: the ping finds out if this is one
+            .listen('.logins.ended', pingLastSeen)
             .listen('.message.delivered', (event) => {
                 // If this conversation is open, Subscription A (chat channel) already handled it.
                 if (String(event.conversationId) === String(currentConversationId)) return;

@@ -61,6 +61,11 @@ class User extends Authenticatable
             Conversation::whereKey($groups[$user->id] ?? [])->get()->each->ensureAdmin();
             unset($groups[$user->id]);
         });
+
+        // A new password logs out the other sessions (AuthenticateSession); the history says so too
+        static::updated(function (User $user) {
+            if ($user->wasChanged('password')) LoginRecord::endOthers($user);
+        });
     }
 
     /**

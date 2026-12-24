@@ -4,6 +4,8 @@
 
     @if (session('status'))
         <div class="si-note" role="status">{{ session('status') }}</div>
+    @elseif (request('from') === 'other-device')
+        <div class="si-note" role="status">You were logged out from another device.</div>
     @endif
 
     <form method="POST" action="{{ route('login') }}">
