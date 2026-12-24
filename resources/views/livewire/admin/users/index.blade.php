@@ -204,12 +204,13 @@
         }
 
         /* Actions */
-        .actions-cell { display: flex; align-items: center; gap: 4px; }
+        .actions-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 
         .act-btn {
             display: inline-flex;
             align-items: center;
             gap: 5px;
+            white-space: nowrap;
             padding: 6px 12px;
             border-radius: 7px;
             font-size: .8rem;
@@ -434,7 +435,7 @@
             .user-name { min-width: 0; overflow-wrap: anywhere; }
 
             /* Actions: equal-width buttons, icon above its label */
-            .actions-cell { gap: 6px; }
+            .actions-cell { flex-wrap: nowrap; gap: 6px; }
             .act-btn {
                 flex: 1 1 0;
                 min-width: 0;
@@ -589,6 +590,15 @@
                                             <span class="act-label">Activate</span>
                                         @endif
                                     </button>
+                                    @if($user->hasTwoFactor())
+                                    <button
+                                        wire:click="openConfirm('two-factor', {{ $user->id }}, 'two-factor')"
+                                        class="act-btn act-btn-reset"
+                                        title="Turn off two-factor login for {{ $user->name }}">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                                        <span class="act-label">Reset 2FA</span>
+                                    </button>
+                                    @endif
                                     @endif
                                     <button
                                         wire:click="openConfirm('delete', {{ $user->id }}, 'delete')"
@@ -623,7 +633,7 @@
     <div class="confirm-backdrop" wire:click.self="closeConfirm" role="dialog" aria-modal="true">
         <div class="confirm-box">
 
-            <div class="confirm-icon confirm-icon--{{ $confirmType === 'delete' ? 'danger' : ($confirmType === 'suspend' ? 'warning' : 'info') }}">
+            <div class="confirm-icon confirm-icon--{{ $confirmType === 'delete' ? 'danger' : (in_array($confirmType, ['suspend', 'two-factor'], true) ? 'warning' : 'info') }}">
                 @if($confirmType === 'delete')
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
                 @elseif($confirmType === 'suspend')
@@ -641,7 +651,7 @@
                     Cancel
                 </button>
                 <button type="button"
-                        class="confirm-btn confirm-btn--{{ $confirmType === 'delete' ? 'danger' : ($confirmType === 'suspend' ? 'warning' : 'primary') }}"
+                        class="confirm-btn confirm-btn--{{ $confirmType === 'delete' ? 'danger' : (in_array($confirmType, ['suspend', 'two-factor'], true) ? 'warning' : 'primary') }}"
                         wire:click="executeConfirm"
                         wire:loading.attr="disabled">
                     <span wire:loading.remove wire:target="executeConfirm">{{ $confirmBtnLabel }}</span>

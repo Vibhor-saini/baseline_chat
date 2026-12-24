@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Storage;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasFactory, HasTwoFactor, Notifiable;
 
     protected $fillable = [
         'name',
@@ -31,6 +31,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery',
+        'two_factor_step',
     ];
 
     protected $casts = [
@@ -42,6 +45,8 @@ class User extends Authenticatable
         'status_manually_set' => 'boolean',
         'show_last_seen'      => 'boolean',
         'show_read_receipts'  => 'boolean',
+        'two_factor_secret'   => 'encrypted',
+        'two_factor_recovery' => 'array',
     ];
 
     /** Groups this person was the only admin of get a new one when the account is deleted. */

@@ -17,6 +17,12 @@ Route::middleware('guest')->group(function () {
 
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
 
+    // The code from the authenticator app, after the password
+    Route::get('two-factor', [AuthenticatedSessionController::class, 'challenge'])
+        ->name('two-factor.login');
+
+    Route::post('two-factor', [AuthenticatedSessionController::class, 'verify']);
+
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
 

@@ -8591,3 +8591,14 @@ button.chat-header-members:hover { color: var(--text-primary); }
 .group-activity li { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); font-size: .84rem; color: var(--text-primary); overflow-wrap: anywhere; }
 .group-activity li:last-child { border-bottom: none; }
 .group-activity time { font-size: .72rem; color: var(--text-secondary); }
+
+/* ── Two-factor login (profile panel) ────────────────────── */
+.pp-2fa-text { margin: 0 0 10px; font-size: .8rem; line-height: 1.5; color: var(--text-secondary); }
+.pp-2fa-text strong { color: var(--text-primary); }
+.pp-2fa-qr { width: 180px; height: 180px; margin: 0 auto 12px; border-radius: 10px; background: #fff; overflow: hidden; }
+.pp-2fa-qr svg { display: block; width: 100%; height: 100%; }
+.pp-2fa-key { font-family: Consolas, monospace; font-size: .8rem; color: var(--text-primary); overflow-wrap: anywhere; user-select: all; }
+.pp-2fa-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0 0 12px; padding: 10px 14px; list-style: none; border: 1px solid var(--border-dim); border-radius: 10px; font-family: Consolas, monospace; font-size: .85rem; color: var(--text-primary); }
+.pp-2fa-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pp-2fa-actions .pp-2fa-main { background: #6264a7; border-color: transparent; color: #fff; }
+.pp-2fa-actions .pp-2fa-main:hover { background: #7072b8; color: #fff; }
