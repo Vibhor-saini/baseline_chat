@@ -73,7 +73,6 @@
             color: #fff;
             margin-bottom: 20px;
             flex-shrink: 0;
-            box-shadow: 0 0 0 3px rgba(98,100,167,.25);
         }
 
         .nav-items {
@@ -97,10 +96,8 @@
             border-radius: var(--radius);
             text-decoration: none;
             color: var(--text-2);
-            font-size: .6rem;
+            font-size: .68rem;
             font-weight: 500;
-            letter-spacing: .02em;
-            text-transform: uppercase;
             transition: background .15s, color .15s;
             position: relative;
             cursor: pointer;
@@ -300,7 +297,6 @@
             font-size: .75rem; font-weight: 700; flex-shrink: 0;
         }
         .msg-avatar-hidden { visibility: hidden; }
-        .msg-avatar-mine { background: var(--surface-2); }
 
         .msg-body-wrap { max-width: 65%; display: flex; flex-direction: column; position: relative; }
         .msg-mine .msg-body-wrap  { align-items: flex-end; }
@@ -321,7 +317,7 @@
             position: relative;
         }
         .bubble-mine   { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
-        .bubble-theirs { background: var(--surface-2); color: var(--text-1); border-bottom-left-radius: 4px; }
+        .bubble-theirs { color: var(--text-1); border-bottom-left-radius: 4px; }
         .bubble-deleted { background: transparent !important; border: 1px solid var(--border); color: var(--text-3) !important; font-style: italic; }
 
         .deleted-text { display: flex; align-items: center; gap: 5px; font-size: .82rem; }
@@ -557,7 +553,7 @@
         .unread-badge {
             min-width: 20px; height: 20px; padding: 0 5px;
             border-radius: 999px;
-            background: var(--online);
+            background: var(--accent);
             color: #fff;
             font-size: .65rem; font-weight: 700;
             display: flex; align-items: center; justify-content: center;

@@ -4,26 +4,16 @@ namespace App\Helpers;
 
 class AvatarColor
 {
-    // Vibrant gradient pairs [from, to]
-    private static array $gradients = [
-        ['#f97316', '#ef4444'], // orange → red
-        ['#8b5cf6', '#6366f1'], // violet → indigo
-        ['#06b6d4', '#3b82f6'], // cyan → blue
-        ['#10b981', '#059669'], // emerald → green
-        ['#f59e0b', '#f97316'], // amber → orange
-        ['#ec4899', '#a855f7'], // pink → purple
-        ['#14b8a6', '#06b6d4'], // teal → cyan
-        ['#6366f1', '#8b5cf6'], // indigo → violet
-        ['#ef4444', '#f43f5e'], // red → rose
-        ['#84cc16', '#22c55e'], // lime → green
-        ['#f43f5e', '#ec4899'], // rose → pink
-        ['#0ea5e9', '#6366f1'], // sky → indigo
+    /** Calm colours that white initials are easy to read on. avatarGradient() in chat.js has the same list. */
+    private const COLOURS = [
+        '#b4532a', '#6d55b8', '#2563a8', '#1f7a5c',
+        '#96610f', '#a3407f', '#167a85', '#5558a8',
+        '#b03a48', '#4d7a22', '#b23a66', '#2a6f9e',
     ];
 
+    /** The value for a "background" style; the same person always gets the same colour. */
     public static function gradient(int $userId): string
     {
-        $index = $userId % count(self::$gradients);
-        [$from, $to] = self::$gradients[$index];
-        return "linear-gradient(135deg, {$from}, {$to})";
+        return self::COLOURS[$userId % count(self::COLOURS)];
     }
 }
