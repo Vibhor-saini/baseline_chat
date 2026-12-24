@@ -197,6 +197,13 @@
               class="starred-btn side-chip {{ $activeScreen === 'starred' ? 'side-chip--on' : '' }}">
         <span>Starred</span>
       </button>
+      <button type="button" wire:click="openTasks" title="Things to do"
+              class="tasks-btn side-chip {{ $activeScreen === 'tasks' ? 'side-chip--on' : '' }}">
+        <span>Tasks</span>
+        @if($newTasks > 0)
+          <span class="announce-badge" aria-label="{{ $newTasks }} new">{{ $newTasks > 99 ? '99+' : $newTasks }}</span>
+        @endif
+      </button>
     </div>
 
     {{-- Sent Requests --}}
@@ -978,6 +985,10 @@
                 @endif
               </div>
 
+              @if(isset($this->tasksInChat[$message->id]))
+              @include('livewire.chat.partials.task-lines', ['tasks' => $this->tasksInChat[$message->id]])
+              @endif
+
               {{-- â”€â”€ Teams-style message action bar (hover) â”€â”€ --}}
               @if(!$message->deleted_at && $editingMessageId !== $message->id)
               <div class="msg-actions {{ $isMine ? 'msg-actions--mine' : 'msg-actions--theirs' }}"
@@ -1075,6 +1086,12 @@
                             onclick="window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                       {{ $isStarred ? 'Unstar' : 'Star' }}
+                    </button>
+                    <button type="button" class="msg-more-item" role="menuitem"
+                            wire:click="openTaskModal({{ $message->id }})"
+                            onclick="window._closeAllMsgMenus()">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                      Make task
                     </button>
                     @endif
                     @if($isMine && !$message->deleted_at)
@@ -1684,6 +1701,10 @@
         </div>
       </div>
 
+    {{-- == TASKS == --}}
+    @elseif($activeScreen === 'tasks')
+      @include('livewire.chat.partials.tasks-screen')
+
     @else
       <div class="empty-state" role="status">
         <div class="empty-state-icon"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
@@ -1795,6 +1816,10 @@
 
 @if($showPollModal)
 @include('livewire.chat.partials.poll-modal')
+@endif
+
+@if($showTaskModal)
+@include('livewire.chat.partials.task-modal')
 @endif
 
 @if($pollVotesFor && isset($this->polls[$pollVotesFor]))
