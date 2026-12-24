@@ -571,16 +571,6 @@
             el.className = classes.join(' ');
         }
 
-        /* ── Avatar colour helper (matches AvatarColor::gradient on server) ── */
-        function avatarGradient(id) {
-            const colours = [
-                '#b4532a', '#6d55b8', '#2563a8', '#1f7a5c',
-                '#96610f', '#a3407f', '#167a85', '#5558a8',
-                '#b03a48', '#4d7a22', '#b23a66', '#2a6f9e',
-            ];
-            return colours[(Number(id) || 0) % colours.length];
-        }
-
         /**
          * Create an <img> for an avatar. Attaches an onerror that swaps itself
          * back to a coloured-initials div if the file can't be served (404/403).
@@ -698,7 +688,7 @@
                     } else {
                         const img = makeAvatarImg(avatarUrl, name, uid,
                             el.classList.contains('pp-avatar-initials')
-                                ? 'width:76px;height:76px;border-radius:50%;object-fit:cover;border:3px solid rgba(124,92,252,.5);box-shadow:0 0 0 4px rgba(124,92,252,.12),0 8px 28px rgba(0,0,0,.5);'
+                                ? ''
                                 : 'width:100%;height:100%;border-radius:50%;object-fit:cover;',
                             el.classList.contains('pp-avatar-initials') ? 'pp-avatar-img' : '',
                             el.id || '');
@@ -774,7 +764,7 @@
                 /* Profile panel preview */
                 if (img.classList.contains('pp-avatar-img') || img.id === 'avatarPreviewImg') {
                     const d = makeInitialsDiv(
-                        `width:76px;height:76px;border-radius:50%;background:${gradient};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.6rem;color:#fff;border:3px solid rgba(124,92,252,.5);box-shadow:0 0 0 4px rgba(124,92,252,.12),0 8px 28px rgba(0,0,0,.5);`,
+                        `background:${gradient};`,
                         'pp-avatar-initials',
                         'avatarPreviewImg'
                     );
@@ -828,7 +818,7 @@
             dot.dataset.userStatus = status;
             if (dot.classList.contains('presence-online')) {
                 dot.style.background = color;
-                dot.style.boxShadow  = `0 0 5px ${color}`;
+                dot.style.boxShadow  = 'none';
                 dot.title = label;
             }
         });
@@ -841,7 +831,7 @@
             const text = document.getElementById('chat-header-status-text');
             if (dot) {
                 dot.style.background = color;
-                dot.style.boxShadow  = `0 0 6px ${color}`;
+                dot.style.boxShadow  = 'none';
                 dot.classList.add('status-online');
                 dot.classList.remove('status-offline');
             }
@@ -879,7 +869,7 @@
                 const upcQuoteEl     = document.getElementById('upcQuote');
                 if (upcStatusDot)   { upcStatusDot.style.background = color; }
                 if (upcStatusLabel) { upcStatusLabel.textContent = label; upcStatusLabel.style.color = statusTextColor(status); }
-                if (upcStatusRing)  { upcStatusRing.style.background = color; upcStatusRing.style.boxShadow = `0 0 8px ${color}`; }
+                if (upcStatusRing)  { upcStatusRing.style.background = color; upcStatusRing.style.boxShadow = 'none'; }
                 if (upcQuoteEl && statusQuote !== undefined) {
                     if (statusQuote) {
                         upcQuoteEl.textContent = statusQuote;
@@ -976,7 +966,7 @@
             // ── Nav-rail self dot ─────────────────────────────────────────
             document.querySelectorAll('.nav-profile .presence').forEach(dot => {
                 dot.style.background = color;
-                dot.style.boxShadow  = `0 0 4px ${color}`;
+                dot.style.boxShadow  = 'none';
             });
 
             // ── Profile name ──────────────────────────────────────────────
@@ -1248,7 +1238,7 @@
                     el.classList.toggle('presence-online',  isOnline);
                     el.classList.toggle('presence-offline', !isOnline);
                     el.style.background = color;
-                    el.style.boxShadow  = isOnline ? `0 0 5px ${color}` : 'none';
+                    el.style.boxShadow  = 'none';
                     el.title = label;
                 }
 
@@ -1262,7 +1252,7 @@
                             dot.classList.add('status-online');
                             dot.classList.remove('status-offline');
                             dot.style.background = c;
-                            dot.style.boxShadow  = `0 0 6px ${c}`;
+                            dot.style.boxShadow  = 'none';
                         }
                         if (text) {
                             text.textContent   = statusLabel(userStatus);
@@ -2134,6 +2124,16 @@
     }
 
 
+    /* ── Avatar colour helper (matches AvatarColor::gradient on server) ── */
+    function avatarGradient(id) {
+        const colours = [
+            '#b4532a', '#6d55b8', '#2563a8', '#1f7a5c',
+            '#96610f', '#a3407f', '#167a85', '#5558a8',
+            '#b03a48', '#4d7a22', '#b23a66', '#2a6f9e',
+        ];
+        return colours[(Number(id) || 0) % colours.length];
+    }
+
     /* ── Listen for avatar removal event ─────────────────────────────────── */
     document.addEventListener('livewire:init', () => {
         // Listen for browser event
@@ -2165,12 +2165,7 @@
                     initialsDiv.dataset.userId = userId;
                     initialsDiv.textContent = initial;
                     
-                    // Get gradient color from a helper function or use a default
-                    // Since we can't access PHP here, we'll fetch from existing elements
-                    const existingColoredAvatar = document.querySelector(`[data-user-id="${userId}"].conv-avatar`);
-                    if (existingColoredAvatar && existingColoredAvatar.style.background) {
-                        initialsDiv.style.background = existingColoredAvatar.style.background;
-                    }
+                    initialsDiv.style.background = avatarGradient(userId);
                     
                     initialsDiv.setAttribute('aria-hidden', 'true');
                     previewWrap.appendChild(initialsDiv);
@@ -2193,7 +2188,8 @@
                     parent.id = 'topbarAvatarInitials';
                     parent.classList.remove('profile-avatar--has-img');
                     parent.dataset.userId = userId;
-                    parent.textContent = initial;
+                    parent.prepend(initial);  // the status dot stays
+                    parent.style.background = avatarGradient(userId);
                 }
             }
 
@@ -2703,7 +2699,7 @@
             const ring = document.getElementById('upcStatusRing');
             if (ring) {
                 ring.style.background = color;
-                ring.style.boxShadow  = isOnlineNow ? `0 0 8px ${color}` : 'none';
+                ring.style.boxShadow  = 'none';
             }
 
             // Name
@@ -2712,7 +2708,7 @@
             // Status dot + label
             const dot = document.getElementById('upcStatusDot');
             dot.style.background = color;
-            dot.style.boxShadow  = isOnlineNow ? `0 0 5px ${color}` : 'none';
+            dot.style.boxShadow  = 'none';
             document.getElementById('upcStatusLabel').textContent = label;
             document.getElementById('upcStatusLabel').style.color = window._statusTextColor(resolvedStatus);
 
