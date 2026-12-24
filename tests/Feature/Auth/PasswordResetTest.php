@@ -32,6 +32,16 @@ class PasswordResetTest extends TestCase
         Notification::assertSentTo($user, ResetPasswordNotification::class);
     }
 
+    public function test_a_failed_email_is_not_shown_as_sent(): void
+    {
+        $user = User::factory()->create();
+        Notification::shouldReceive('send')->once()->andThrow(new \RuntimeException('Domain not verified'));
+
+        $this->post('/forgot-password', ['email' => $user->email])
+            ->assertSessionHasErrors('email')
+            ->assertSessionMissing('status');
+    }
+
     public function test_reset_password_screen_can_be_rendered(): void
     {
         Notification::fake();

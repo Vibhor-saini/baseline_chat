@@ -37,8 +37,10 @@ class PasswordResetLinkController extends Controller
             );
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Password reset failed: ' . $e->getMessage());
-            // Still return success-like response to avoid user enumeration
-            return back()->with('status', 'success');
+            // Say so: "Check your inbox" would leave the person waiting for nothing
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'We could not send the email right now. Please try again in a few minutes, or ask your admin to reset your password.']);
         }
 
         if ($status == Password::RESET_LINK_SENT) {
