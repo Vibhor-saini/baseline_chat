@@ -1343,6 +1343,18 @@
                     </svg>
                     Users
                 </a>
+
+                <a href="{{ route('reports.index') }}"
+                   wire:navigate
+                   class="nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}"
+                   title="Reports">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                        <livewire:admin.report-count wire:key="count-nav-link" />
+                    </span>
+                    Reports
+                </a>
                 @endif
 
                 <a href="{{ route('chat.index') }}"
@@ -1437,6 +1449,18 @@
                         <circle cx="9" cy="7" r="4" />
                     </svg>
                     Users
+                </a>
+
+                <a href="{{ route('reports.index') }}"
+                   wire:navigate
+                   class="mob-nav-btn {{ request()->routeIs('reports.*') ? 'active' : '' }}"
+                   title="Reports">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                        <livewire:admin.report-count wire:key="count-mob-nav-btn" />
+                    </span>
+                    Reports
                 </a>
                 @endif
 

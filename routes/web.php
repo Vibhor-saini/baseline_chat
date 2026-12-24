@@ -53,6 +53,13 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/users/{user}/edit', UsersEdit::class)
             ->name('users.edit');
+
+        Route::get('/reports', \App\Livewire\Admin\Reports::class)
+            ->name('reports.index');
+
+        Route::get('/reports/{report}/file', [\App\Http\Controllers\ChatFileController::class, 'reported'])
+            ->whereNumber('report')
+            ->name('reports.file');
     });
 
     // ── Regular user routes ───────────────────────────────────────────────

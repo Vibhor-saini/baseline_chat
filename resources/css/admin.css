@@ -182,3 +182,22 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
     .adm-form-end .adm-btn, .adm-box-end .adm-btn { flex: 1; }
     .adm .adm-input { font-size: 16px; } /* smaller text makes iPhones zoom in */
 }
+
+/* ── Reports ── */
+.adm-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.adm-reports { display: grid; gap: 14px; }
+.adm-report { display: grid; gap: 12px; max-width: 820px; }
+.adm-report header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.adm-report blockquote { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--content-bg); border: 1px solid var(--border); font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.adm-report blockquote p { margin: 0; white-space: pre-line; }
+.adm-report blockquote small { display: block; margin-bottom: 4px; font-size: .78rem; color: var(--text-2); }
+.adm-report blockquote a { color: light-dark(#4f52b2, #a5a7ec); }
+.adm-report blockquote img { display: block; max-width: min(320px, 100%); max-height: 260px; border-radius: 6px; }
+.adm-report audio { display: block; width: min(360px, 100%); }
+.adm-report .adm-hint { margin: 0; }
+.adm-report ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: .85rem; color: var(--text-2); overflow-wrap: anywhere; }
+.adm-report ul b { font-weight: 600; color: var(--text-1); }
+.adm-report ul span { display: block; color: var(--text-1); }
+.adm-report .adm-count { white-space: normal; }
+.adm-none { padding: 52px 18px; text-align: center; font-size: .87rem; color: var(--text-2); }
+.adm-check:has(:disabled) { opacity: .6; cursor: default; }

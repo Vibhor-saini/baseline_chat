@@ -40,7 +40,7 @@ trait ManagesTasks
         $this->taskFor = auth()->id();
 
         if ($messageId) {
-            $message = $this->messageForTask($messageId);
+            $message = $this->visibleMessage($messageId);
             if (! $message) return;
 
             $this->taskMessageId = $message->id;
@@ -80,7 +80,7 @@ trait ManagesTasks
     {
         $me   = auth()->id();
         $task = $this->taskId ? Task::where('created_by', $me)->find($this->taskId) : null;
-        $chat = $task ? $task->conversation : ($this->taskMessageId ? $this->messageForTask($this->taskMessageId)?->conversation : null);
+        $chat = $task ? $task->conversation : ($this->taskMessageId ? $this->visibleMessage($this->taskMessageId)?->conversation : null);
 
         $ids = [];
         // Someone who can't write in a chat can't hand out tasks in it either
@@ -98,7 +98,7 @@ trait ManagesTasks
     {
         $me   = auth()->id();
         $task = $this->taskId ? Task::where('created_by', $me)->find($this->taskId) : null;
-        $from = ! $this->taskId && $this->taskMessageId ? $this->messageForTask($this->taskMessageId) : null;
+        $from = ! $this->taskId && $this->taskMessageId ? $this->visibleMessage($this->taskMessageId) : null;
         // Removed meanwhile, in another window or by the sender
         if (($this->taskId && ! $task) || (! $this->taskId && $this->taskMessageId && ! $from)) {
             $this->closeTaskModal();
@@ -283,7 +283,7 @@ trait ManagesTasks
     }
 
     /** A message this user can see, with its chat. */
-    private function messageForTask(int $messageId): ?Message
+    private function visibleMessage(int $messageId): ?Message
     {
         $message = Message::fromPeople()->with('conversation', 'sender:id,name')->find($messageId);
         if (! $message?->conversation || ! $this->isParticipant($message->conversation_id)) return null;

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Events\AccountSuspended;
 use App\Notifications\ResetPasswordNotification;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -153,6 +154,13 @@ class User extends Authenticatable
                 ->where(fn ($q) => $q->where('blocker_id', $a)->where('blocked_id', $b))
                 ->orWhere(fn ($q) => $q->where('blocker_id', $b)->where('blocked_id', $a)))
             ->exists();
+    }
+
+    /** Close the account and log the person out of every open page straight away. */
+    public function suspend(): void
+    {
+        $this->update(['account_status' => 'suspended']);
+        broadcast(new AccountSuspended($this->id, 'Your account has been suspended by an administrator'));
     }
 
     public function isSuspended(): bool

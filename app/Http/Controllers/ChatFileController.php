@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Message;
+use App\Models\MessageReport;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -24,6 +25,20 @@ class ChatFileController extends Controller
             ->first();
         abort_unless($msg, 404);
 
+        return $this->send($msg);
+    }
+
+    /** The file of a reported message, for an admin and only until the report is closed. */
+    public function reported(int $report): BinaryFileResponse
+    {
+        $msg = MessageReport::open()->for(auth()->id())->findOrFail($report)->message;
+        abort_unless($msg?->file_path, 404);
+
+        return $this->send($msg);
+    }
+
+    private function send(Message $msg): BinaryFileResponse
+    {
         $disk = Storage::disk(Message::diskFor($msg->file_path));
         abort_unless($disk->exists($msg->file_path), 404);
 

@@ -210,7 +210,22 @@
         if (away) showScreenNotice(t.action === 'done' ? `✅ ${t.by} finished a task` : `📝 ${t.by} gave you a task`, t.title, 'tasks');
     };
 
-    /** Desktop notification that opens the announcements or tasks screen. */
+    /** Called by chat.js for admins. @param {object} r  { newId } — empty when a report was only closed */
+    window._bcNotifyReport = function (r) {
+        if (!r || !r.newId || isDoNotDisturb()) return;
+
+        const away = userIsAway();
+        if (away) { unseen++; showCount(); }
+        try {
+            if (r.newId <= parseInt(localStorage.getItem('bc_notify_last_report') || '0', 10)) return;
+            localStorage.setItem('bc_notify_last_report', String(r.newId));
+        } catch (e) { /* no storage: just notify */ }
+
+        if (setting(KEY_SOUND)) playSound();
+        if (away) showScreenNotice('🚩 A message was reported', 'Open Reports to check it.', 'reports');
+    };
+
+    /** Desktop notification that opens the announcements, tasks or reports screen. */
     function showScreenNotice(title, body, screen) {
         if (!setting(KEY_DESKTOP) || !supported || Notification.permission !== 'granted') return;
         try {
@@ -223,7 +238,9 @@
             n.onclick = () => {
                 window.focus();
                 const component = window._getChatComponent && window._getChatComponent();
-                if (component && document.body.classList.contains('is-chat-page')) {
+                if (screen === 'reports') {
+                    window.location.href = '/reports';
+                } else if (component && document.body.classList.contains('is-chat-page')) {
                     component.call(screen === 'tasks' ? 'openTasks' : 'openAnnouncements');
                     window._setConversationOpen?.(true);
                 } else {

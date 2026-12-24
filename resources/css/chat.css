@@ -7911,3 +7911,10 @@ button.chat-header-members:hover { color: var(--text-primary); }
     .task-modal-row .fwd-modal-section + .fwd-modal-section { padding-left: 22px; }
     .tasks-page .pending-page-icon { display: none; }
 }
+
+/* ── Report a message ───────────────────────────────────────────────────── */
+.report-reasons { border: 0; margin: 0; }
+.report-reasons label { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: .88rem; color: var(--text-primary); cursor: pointer; }
+.report-reasons input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); color: var(--accent); }
+.report-reasons input:not(:checked) { background-color: var(--bg-raised); border-color: var(--text-muted); }
+.msg-more-item:disabled { opacity: .55; cursor: default; }

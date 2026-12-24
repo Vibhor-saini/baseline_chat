@@ -1663,6 +1663,7 @@
             window._setConversationOpen?.(false);
             window.appAlert({ title: name, message: 'You are no longer in this group.' });
         });
+        Livewire.on('report-notice', ({ title, message }) => window.appAlert({ title, message }));
         // A line like "Asha added Ravi": follow it only when already at the bottom
         Livewire.on('group-lines-added', () => {
             const box = document.getElementById('messages-container');
@@ -1679,6 +1680,10 @@
 
         const _receiptTimers = new Map();
         Echo.private(`user.${userId}`)
+            .listen('.reports.changed', (event) => {
+                Livewire.dispatch('reports-changed');
+                window._bcNotifyReport?.(event);
+            })
             .listen('.task.changed', (event) => {
                 refreshTasksSoon();
                 window._bcNotifyTask?.(event);

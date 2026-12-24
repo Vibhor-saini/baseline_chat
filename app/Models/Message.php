@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
+use App\Events\MessageDeleted;
+use App\Events\MessagePinned;
 use App\Models\MessageReaction;
 
 class Message extends Model
@@ -203,6 +205,22 @@ class Message extends Model
         return $html;
     }
 
+    /** Delete the message in everybody's chat, live. Who may do this is checked by the caller. */
+    public function removeForEveryone(int $byUserId): void
+    {
+        $this->deleteFileIfUnused();
+        $this->delete(); // soft delete
+
+        // A deleted message cannot stay pinned
+        $unpinned = Conversation::whereKey($this->conversation_id)
+            ->where('pinned_message_id', $this->id)
+            ->update(['pinned_message_id' => null, 'pinned_by' => null]);
+        if ($unpinned) broadcast(new MessagePinned($this->conversation_id))->toOthers();
+
+        // To the open chat (chat.{id}) and to people on another screen (user.{id})
+        broadcast(new MessageDeleted($this->id, $this->conversation_id, $this->conversation?->recipientIds($byUserId) ?? []))->toOthers();
+    }
+
     /**
      * Delete the stored file, unless another message still uses it
      * (forwarded messages share the original's file).
@@ -210,6 +228,12 @@ class Message extends Model
     public function deleteFileIfUnused(): void
     {
         if (! $this->file_path) return;
+
+        // An admin still has to look at it; closing the report deletes it
+        $reported = MessageReport::open()
+            ->whereIn('message_id', static::withTrashed()->where('file_path', $this->file_path)->select('id'))
+            ->exists();
+        if ($reported) return;
 
         $stillUsed = static::where('file_path', $this->file_path)
             ->whereKeyNot($this->getKey())
