@@ -172,7 +172,8 @@ class SearchAllTest extends TestCase
         $this->say($this->direct, $this->ravi, 'hi');
         $page = Livewire::actingAs($this->asha)->test(Chat::class)->call('openSearch')->instance();
 
-        $this->assertSame([$this->group->id => 'Office', $this->direct->id => 'Ravi'], $page->findChats());
+        $own  = Conversation::selfChatOf($this->asha->id);
+        $this->assertSame([$own->id => 'Asha (You)', $this->group->id => 'Office', $this->direct->id => 'Ravi'], $page->findChats());
         $this->assertSame([$this->ravi->id => 'Ravi'], $page->findPeople());
     }
 

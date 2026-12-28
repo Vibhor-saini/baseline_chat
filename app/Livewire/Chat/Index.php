@@ -234,6 +234,7 @@ class Index extends Component
 
     public function mount(): void
     {
+        Conversation::selfChatOf(auth()->id());   // everyone has a chat with themselves
         $this->loadConversations();
         $this->loadPendingRequests();
         $this->loadSentRequests();
@@ -314,6 +315,7 @@ class Index extends Component
                 })
                 // Search by group name
                 ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $searchTerm))
+                ->orSelfChatNamed(auth()->user(), $this->conversationSearch)
                 // Search in message content
                 ->orWhereHas('messages', function ($msgQuery) use ($searchTerm, $userId) {
                     $msgQuery->fromPeople()->where('body', 'like', $searchTerm)
@@ -560,7 +562,6 @@ class Index extends Component
         $authId  = auth()->id();
 
         $users = User::query()
-            ->where('id', '!=', $authId)
             ->canSignIn()
             ->where(fn($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term))
             ->limit(8)
@@ -582,7 +583,7 @@ class Index extends Component
         // Privacy: Only show emails to admins (S-3 security fix)
         $this->searchResults = $users->map(fn($u) => [
             'id'       => $u->id,
-            'name'     => $u->name,
+            'name'     => $u->name . ($u->id === $authId ? ' (You)' : ''),
             'email'    => auth()->user()->is_admin ? $u->email : null, // Hide for non-admins
             'is_admin' => $u->is_admin,
             'profile_image' => $u->profile_image, // Add profile image
@@ -636,7 +637,11 @@ class Index extends Component
     {
         $authId = auth()->id();
 
-        if ($userId === $authId) return; // no chats with yourself
+        if ($userId === $authId) {   // my own chat, always there
+            $this->clearSearch();
+            $this->openChat(Conversation::selfChatOf($authId)->id);
+            return;
+        }
 
         $conversation = $this->findConversationBetween($authId, $userId);
 
@@ -1029,7 +1034,7 @@ class Index extends Component
             ->withParticipant($authId)
             ->first();
 
-        if (!$conversation) return;
+        if (!$conversation || $conversation->isSelf()) return;   // my own notes are never unread
 
         // Mark only the LAST message from the other user as unread
         // (Microsoft Teams style - just 1 message for reminder)
@@ -1367,6 +1372,7 @@ class Index extends Component
         // NOTE: the orWhere must be nested inside a single where() closure to
         // prevent it from escaping the outer `status = 'accepted'` constraint.
         $conversations = Conversation::where('status', 'accepted')
+            ->whereColumn('user_one_id', '!=', 'user_two_id')   // my own chat shows no ticks
             ->where(function ($q) use ($onlineUserIds) {
                 $q->where(function ($inner) use ($onlineUserIds) {
                     $inner->where('user_one_id', auth()->id())
@@ -1938,7 +1944,7 @@ class Index extends Component
             $this->activeScreen === 'chat'
                 ? $this->setGroupReadUpTo($incomingConvId, $message->id)
                 : MessageReceipt::deliver(auth()->id());
-        } else {
+        } elseif ($message->sender_id !== auth()->id()) {   // sent by me on another device: not read by anyone yet
             // Always mark as delivered (recipient's device received it)
             if (! $message->delivered_at) {
                 $message->update(['delivered_at' => $now]);
@@ -2572,7 +2578,8 @@ class Index extends Component
         $query->where(function ($q) use ($term, $userId) {
             $q->whereHas('userOne', fn($sq) => $sq->where('id', '!=', $userId)->where('name', 'like', $term))
               ->orWhereHas('userTwo', fn($sq) => $sq->where('id', '!=', $userId)->where('name', 'like', $term))
-              ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $term));
+              ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $term))
+              ->orSelfChatNamed(auth()->user(), $this->forwardSearch);
         });
 
         $this->forwardTargets = $query->limit(30)->get()
@@ -2841,7 +2848,7 @@ class Index extends Component
 
     public function broadcastTyping(bool $isTyping): void
     {
-        if (! $this->selectedConversation) return;
+        if (! $this->selectedConversation || $this->selectedConversation->isSelf()) return;
         if ($this->isSendingOff($this->selectedConversation)) return;
 
         $avatarColor = \App\Helpers\AvatarColor::gradient(auth()->id());
@@ -3183,7 +3190,7 @@ class Index extends Component
     public function showMessageInfo(int $messageId): void
     {
         $this->messageInfo = [];
-        if (! $this->selectedConversationId) return;
+        if (! $this->selectedConversationId || $this->selectedConversation?->isSelf()) return;   // nobody else to read it
 
         $msg = Message::where('conversation_id', $this->selectedConversationId)
             ->where('sender_id', auth()->id())
@@ -3354,7 +3361,7 @@ class Index extends Component
     {
         DB::table('conversation_user')
             ->where('conversation_id', $conversation->id)
-            ->whereIn('user_id', $conversation->recipientIds(auth()->id()))
+            ->whereIn('user_id', $conversation->isSelf() ? [auth()->id()] : $conversation->recipientIds(auth()->id()))
             ->where('is_deleted', true)
             ->update(['is_deleted' => false, 'deleted_at' => null]);
     }

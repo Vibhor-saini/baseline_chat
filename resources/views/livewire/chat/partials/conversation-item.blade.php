@@ -28,6 +28,7 @@
   $isGroup   = $conversation->is_group;              // $other is null for a group
   $chatName  = $conversation->chatName();
   $isBlocked = ! $isGroup && in_array($other->id, $blockedUserIds ?? [], true);
+  $isSelf     = $conversation->isSelf();             // my own chat: no ticks, mute, unread or block
   $isArchived = $isArchived ?? false;
 @endphp
 <div wire:click="selectConversation({{ $conversation->id }})"
@@ -72,10 +73,12 @@
                style="background:{{ \App\Helpers\AvatarColor::gradient($other->id) }}">{{ strtoupper(substr($other->name,0,1)) }}</div>
         @endif
       </button>
+    @unless($isSelf)
     <span class="presence-dot"
           data-presence-uid="{{ $other->id }}"
           data-user-status="{{ $other->status instanceof \App\Enums\UserStatus ? $other->status->value : 'available' }}"
           aria-hidden="true"></span>
+    @endunless
   </div>
   @endif
   <div class="conv-info">
@@ -87,7 +90,7 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
         </span>
         @endif
-        <span class="conv-time">{{ $conversation->last_message_at?->diffForHumans(short:true) ?? '' }}</span>
+        <span class="conv-time">{{ $isSelf && ! $latest ? '' : $conversation->last_message_at?->diffForHumans(short:true) ?? '' }}</span>
         <button type="button" 
                 class="conv-menu-btn" 
                 onclick="event.stopPropagation(); window._toggleConvMenu({{ $conversation->id }})"
@@ -137,14 +140,16 @@
         @elseif($isSystemLine)
           <span>{{ $latestPreviewShort }}</span>
         @elseif($latest)
-          @if($isMineLatest)
+          @if($isSelf)
+            <span>{{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
+          @elseif($isMineLatest)
             @include('livewire.chat.partials.tick', ['status' => $this->groupTicks[$latest->id] ?? $latest->deliveryStatus()])
             <span><span class="you-label">You:</span> {{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
           @else
             <span>@if($isGroup)<span class="you-label">{{ $latest->sender?->name ?? 'Unknown' }}:</span> @endif{{ $latest->deleted_at ? 'This message was deleted' : $latestPreviewShort }}</span>
           @endif
         @else
-          <span class="conv-preview-placeholder">Click to open chat</span>
+          <span class="conv-preview-placeholder">{{ $isSelf ? 'Message yourself' : 'Click to open chat' }}</span>
         @endif
       </p>
       @php
@@ -201,6 +206,7 @@
     </button>
     @endif
     
+    @unless($isSelf)
     <button type="button" 
             class="conv-menu-item"
             wire:click="markAsUnread({{ $conversation->id }})"
@@ -242,6 +248,7 @@
       <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, 'always')" onclick="event.stopPropagation();">Always</button>
     </div>
     @endif
+    @endunless
     @if($isArchived)
     <button type="button"
             class="conv-menu-item"
@@ -276,8 +283,8 @@
       <span>Export chat</span>
     </a>
     <div class="conv-menu-divider"></div>
-    @if($isGroup)
-    {{-- Blocking is between two people, so a group has no Block item --}}
+    @if($isGroup || $isSelf)
+    {{-- Blocking is between two people, so a group and my own chat have no Block item --}}
     @elseif($isBlocked)
     <button type="button"
             class="conv-menu-item"

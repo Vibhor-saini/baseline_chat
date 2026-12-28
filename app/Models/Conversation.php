@@ -110,6 +110,27 @@ class Conversation extends Model
             : $this->userOne;
     }
 
+    /** The chat a person has with themselves, for their own notes and files. */
+    public function isSelf(): bool
+    {
+        return ! $this->is_group && $this->user_one_id !== null && $this->user_one_id === $this->user_two_id;
+    }
+
+    /** That person's own chat; made the first time. */
+    public static function selfChatOf(int $userId): self
+    {
+        $find = fn () => static::where('user_one_id', $userId)->where('user_two_id', $userId)->first();
+
+        // The lock keeps two tabs opened together from making two of them
+        return $find() ?? DB::transaction(function () use ($find, $userId) {
+            User::whereKey($userId)->lockForUpdate()->first();
+
+            return $find() ?? static::create([
+                'user_one_id' => $userId, 'user_two_id' => $userId, 'status' => 'accepted', 'last_message_at' => now(),
+            ]);
+        });
+    }
+
     /** Everyone in this chat except the given user. */
     public function recipientIds(int $exceptUserId): array
     {
@@ -207,7 +228,9 @@ class Conversation extends Model
     /** What the signed-in user sees as this chat's name, photo and avatar colour. */
     public function chatName(): string
     {
-        return $this->is_group ? (string) $this->name : ($this->otherUser()?->name ?? 'Unknown');
+        if ($this->is_group) return (string) $this->name;
+
+        return ($this->otherUser()?->name ?? 'Unknown') . ($this->isSelf() ? ' (You)' : '');
     }
 
     public function chatPhotoUrl(): ?string
@@ -243,6 +266,13 @@ class Conversation extends Model
                 ->from('group_members')
                 ->whereColumn('group_members.conversation_id', 'conversations.id')
                 ->where('group_members.user_id', $userId)));
+    }
+
+    /** Scope: this person's chat with themselves, when the words fit "Asha (You)". */
+    public function scopeOrSelfChatNamed($query, User $user, string $words)
+    {
+        return $query->when(mb_stripos($user->name . ' (You)', trim($words)) !== false, fn ($q) => $q
+            ->orWhere(fn ($own) => $own->where('conversations.user_one_id', $user->id)->where('conversations.user_two_id', $user->id)));
     }
 
     /**

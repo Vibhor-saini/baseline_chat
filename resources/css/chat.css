@@ -8006,3 +8006,26 @@ button.chat-header-members:hover { color: var(--text-primary); }
 .search-more { display: block; margin: 12px auto; }
 .search-all-btn:focus-visible, .search-row:focus-visible, .search-status button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 @media (max-width: 768px) { .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ── Find in chat (side panel; shares the thread panel's and search's parts) ── */
+.find-panel { display: none; flex-direction: column; flex-shrink: 0; width: 340px; min-height: 0; border-left: 1px solid var(--border-subtle); background: var(--bg-base); }
+.find-panel.is-open { display: flex; }
+.find-box { display: flex; align-items: center; gap: 9px; height: 40px; margin: 14px 16px 0; padding: 0 5px 0 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-raised); color: var(--text-secondary); }
+.find-box:focus-within { border-color: var(--accent-bright); }
+.find-box > svg { flex-shrink: 0; }
+.find-box input, .find-box input:focus { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; font: inherit; font-size: .88rem; color: var(--text-primary); }
+.find-box input::placeholder { color: var(--text-secondary); opacity: 1; }
+.find-box .thread-icon-btn[hidden] { display: none; }
+.find-status { margin: 10px 16px 8px; overflow-wrap: anywhere; font-size: .78rem; color: var(--text-secondary); }
+.find-results { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
+.find-month { margin: 0; padding: 12px 8px 4px; font-size: .75rem; font-weight: 600; color: var(--text-secondary); }
+.find-row { gap: 10px; border-bottom: 0; border-radius: 8px; padding: 9px 8px; }
+.find-row[aria-current] { background: var(--bg-hover); }
+.find-row .search-row-text { font-size: .85rem; }
+
+@media (max-width: 1240px) {
+    .find-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; box-shadow: -8px 0 28px rgba(0,0,0,.28); }
+}
+@media (max-width: 900px) {
+    .find-panel { left: 0; width: 100%; border-left: 0; }
+}

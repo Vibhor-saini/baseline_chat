@@ -28,6 +28,13 @@ class MessageSent implements ShouldBroadcastNow
         $conversation = Conversation::find($message->conversation_id);
         if (! $conversation) return;
 
+        // Notes to myself: my other devices show them, with no sound or notification
+        if ($conversation->isSelf()) {
+            broadcast(new self($message, [], false))->toOthers();
+            broadcast(new ConversationUpdated($conversation, $message->sender_id))->toOthers();
+            return;
+        }
+
         $everyone = $conversation->recipientIds($message->sender_id);
         $muted    = self::mutedAmong($conversation->id, $everyone);
 

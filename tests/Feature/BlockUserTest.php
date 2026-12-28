@@ -123,7 +123,7 @@ class BlockUserTest extends TestCase
         // The blocked person cannot send a fresh request either
         $request->delete();
         Livewire::actingAs($stranger)->test(Chat::class)->call('startConversation', $this->me->id);
-        $this->assertNull(Conversation::where('user_one_id', $stranger->id)->first());
+        $this->assertNull(Conversation::where('user_one_id', $stranger->id)->where('user_two_id', $this->me->id)->first());
     }
 
     public function test_profile_panel_lists_blocked_people_and_can_unblock(): void

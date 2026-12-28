@@ -498,7 +498,7 @@
             <h2 class="chat-header-name upc-trigger"
                 data-uid="{{ $selectedConversation->otherUser()->id }}"
                 style="cursor:pointer;margin:0;"
-                title="View profile">{{ $selectedConversation->otherUser()->name }}</h2>
+                title="View profile">{{ $selectedConversation->chatName() }}</h2>
             @endif
             
             {{-- Tabs inline with name (Microsoft Teams style) --}}
@@ -528,6 +528,8 @@
           @if($selectedConversation->is_group)
           @php $memberNames = $this->groupMemberNames; @endphp
           <button type="button" class="chat-header-members" wire:click="openGroupPanel" title="{{ implode(', ', $memberNames) }}">{{ count($memberNames) }} {{ count($memberNames) === 1 ? 'member' : 'members' }} · {{ implode(', ', $memberNames) }}</button>
+          @elseif($selectedConversation->isSelf())
+          <span class="chat-header-status">Message yourself</span>
           @else
           <span class="chat-header-status"
                 id="chat-header-status"
@@ -548,6 +550,7 @@
                 title="Search messages"
                 aria-label="Search messages"
                 aria-expanded="false"
+                wire:ignore.self
                 onclick="window._toggleMsgSearch()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -604,8 +607,13 @@
             @endif
           </div>
           <h3 class="conv-start-title">{{ $selectedConversation->chatName() }}</h3>
+          @if($selectedConversation->isSelf())
+          <p class="conv-start-subtitle">Keep notes, links and files here</p>
+          <p class="conv-start-cta">Only you see this chat.</p>
+          @else
           <p class="conv-start-subtitle">This is the start of {{ $selectedConversation->is_group ? 'the group' : 'your conversation' }}</p>
           <p class="conv-start-cta">Say hi to {{ $selectedConversation->is_group ? 'everyone' : $selectedConversation->chatName() }}! 👋</p>
+          @endif
         </div>
         @endif
 
@@ -960,7 +968,7 @@
                   <span class="msg-time"
                         data-timestamp="{{ $message->created_at->toISOString() }}"
                         title="{{ $message->created_at->format('M j, Y  g:i A') }}">{{ $message->created_at->format('g:i A') }}</span>
-                  @if($isMine)
+                  @if($isMine && ! $selectedConversation->isSelf())
                     <span class="msg-tick" id="tick-{{ $message->id }}">
                       @include('livewire.chat.partials.tick', ['status' => $this->groupTicks[$message->id] ?? $message->deliveryStatus()])
                     </span>
@@ -1120,7 +1128,7 @@
                       Make task
                     </button>
                     @endif
-                    @if($isMine && !$message->deleted_at)
+                    @if($isMine && !$message->deleted_at && ! $selectedConversation->isSelf())
                     <button type="button" class="msg-more-item" role="menuitem"
                             wire:click="showMessageInfo({{ $message->id }})"
                             onclick="window._closeAllMsgMenus()">
@@ -1140,7 +1148,7 @@
                     @if($isMine || $iAmGroupAdmin)
                     <div class="msg-more-divider" role="separator"></div>
                     <button type="button" class="msg-more-item msg-more-item--danger" role="menuitem"
-                            onclick="window._openDeleteConfirm({{ $message->id }}@if(!$isMine), @js($message->sender->name)@endif); window._closeAllMsgMenus()">
+                            onclick="window._openDeleteConfirm({{ $message->id }}@if(!$isMine), @js($message->sender->name)@elseif($selectedConversation->isSelf()), null, true @endif); window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
                       Delete
                     </button>
@@ -1762,41 +1770,27 @@
   @endif
 
   {{-- â•â• TEAMS-STYLE FIND IN CHAT PANEL â•â• --}}
-  {{-- wire:ignore prevents Livewire morphing from wiping the fic-panel--open class --}}
-  <div class="find-in-chat-panel" id="findInChatPanel" aria-hidden="true" role="complementary" aria-label="Find in chat" wire:ignore>
-
-    {{-- Panel header --}}
-    <div class="fic-header">
-      <span class="fic-title">Find in chat</span>
-      <button type="button" class="fic-close" id="ficClose" aria-label="Close search" onclick="window._toggleMsgSearch()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  {{-- wire:ignore prevents Livewire morphing from closing it while it is open --}}
+  <aside class="find-panel" id="findInChatPanel" aria-hidden="true" aria-label="Find in chat" wire:ignore>
+    <div class="thread-head">
+      <div class="thread-head-text"><h3>Find in chat</h3></div>
+      <button type="button" class="thread-icon-btn" onclick="window._toggleMsgSearch()" title="Close" aria-label="Close search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
 
-    {{-- Search input --}}
-    <div class="fic-search-wrap">
-      <input type="text"
-             id="msgSearchInput"
-             class="fic-search-input"
-             placeholder="Enter a search keyword…"
-             autocomplete="off"
-             aria-label="Search messages">
-      <button type="button" class="fic-clear-btn" id="ficClearBtn" style="display:none" aria-label="Clear">Clear</button>
-      <svg class="fic-search-icon" id="ficSearchIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <div class="find-box">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="msgSearchInput" placeholder="Search messages" autocomplete="off" aria-label="Search messages in this chat">
+      <button type="button" class="thread-icon-btn" id="findClear" title="Clear" aria-label="Clear" hidden>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
 
-    {{-- Results body â€” fully JS-managed --}}
-    <div class="fic-body" id="ficBody">
-      <div class="fic-empty-state" id="ficEmptyState">
-        <div class="fic-empty-icon">
-          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".3"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </div>
-        <p class="fic-empty-title">Search in this chat</p>
-        <p class="fic-empty-sub">Find messages shared in this chat.</p>
-      </div>
-      <div id="ficResults" style="display:none"></div>
-    </div>
-  </div>
+    {{-- chat.js writes the hint, the count and the messages found --}}
+    <p class="find-status" id="findStatus" role="status">Type a word to find messages in this chat.</p>
+    <div class="find-results" id="findResults"></div>
+  </aside>
 
 </div>
 

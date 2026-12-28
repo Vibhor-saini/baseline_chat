@@ -2365,215 +2365,118 @@
 
     /* ── Message Search ──────────────────────────────────────────────────── */
     let _msgSearchOpen = false;
+    let _findTimer     = null;
+    const FIND_HINT    = 'Type a word to find messages in this chat.';
 
     window._toggleMsgSearch = function () {
-        const panel  = document.getElementById('findInChatPanel');
-        const btn    = document.getElementById('msgSearchToggleBtn');
-        const layout = document.querySelector('.teams-layout');
+        if (_msgSearchOpen) { closeFind(); return; }
+        const panel = document.getElementById('findInChatPanel');
         if (!panel) return;
 
-        _msgSearchOpen = !_msgSearchOpen;
-
-        if (_msgSearchOpen) {
-            panel.classList.add('fic-panel--open');
-            panel.setAttribute('aria-hidden', 'false');
-            if (layout) layout.classList.add('fic-layout--open');
-            if (btn) btn.setAttribute('aria-expanded', 'true');
-            requestAnimationFrame(() => {
-                const input = document.getElementById('msgSearchInput');
-                if (input) input.focus();
-            });
-        } else {
-            panel.classList.remove('fic-panel--open');
-            panel.setAttribute('aria-hidden', 'true');
-            if (layout) layout.classList.remove('fic-layout--open');
-            if (btn) btn.setAttribute('aria-expanded', 'false');
-            const component = getChatComponent();
-            if (component) component.call('clearMsgSearch');
-            // reset input
-            const input = document.getElementById('msgSearchInput');
-            if (input) input.value = '';
-            _ficRenderEmpty();
-        }
+        _msgSearchOpen = true;
+        panel.classList.add('is-open');
+        panel.setAttribute('aria-hidden', 'false');
+        document.getElementById('msgSearchToggleBtn')?.setAttribute('aria-expanded', 'true');
+        document.getElementById('msgSearchInput')?.focus();
     };
 
-    // Search input — send to Livewire on input (debounced)
-    let _ficDebounceTimer = null;
+    function closeFind() {
+        _msgSearchOpen = false;
+        const panel = document.getElementById('findInChatPanel');
+        panel?.classList.remove('is-open');
+        panel?.setAttribute('aria-hidden', 'true');
+        document.getElementById('msgSearchToggleBtn')?.setAttribute('aria-expanded', 'false');
+        resetFind();
+    }
+
+    function resetFind() {
+        clearTimeout(_findTimer);
+        const input = document.getElementById('msgSearchInput');
+        if (input) input.value = '';
+        document.getElementById('findClear')?.setAttribute('hidden', '');
+        showFind(FIND_HINT);
+        getChatComponent()?.call('clearMsgSearch');
+    }
+
+    function showFind(status, html = '') {
+        const line = document.getElementById('findStatus');
+        const list = document.getElementById('findResults');
+        if (line) line.textContent = status;
+        if (list) list.innerHTML   = html;
+    }
+
     document.addEventListener('input', (e) => {
         if (e.target.id !== 'msgSearchInput') return;
-        const val     = e.target.value;
-        const clearBtn = document.getElementById('ficClearBtn');
-        const icon     = document.getElementById('ficSearchIcon');
-        if (clearBtn) clearBtn.style.display = val ? '' : 'none';
-        if (icon)     icon.style.display     = val ? 'none' : '';
-        clearTimeout(_ficDebounceTimer);
-        _ficDebounceTimer = setTimeout(() => {
-            const component = getChatComponent();
-            if (component) {
-                // Directly set Livewire property and trigger search
-                component.set('msgSearch', val);
-            }
-        }, 300);
+        const term = e.target.value.trim();
+        document.getElementById('findClear')?.toggleAttribute('hidden', e.target.value === '');
+        clearTimeout(_findTimer);
+        if (term.length < 2) showFind(term ? 'Type at least 2 letters.' : FIND_HINT);
+        _findTimer = setTimeout(() => getChatComponent()?.set('msgSearch', term), 300);
     });
 
-    // Result item click — event delegation on ficResults container
     document.addEventListener('click', (e) => {
-        const item = e.target.closest('.fic-result-item');
-        if (!item) return;
-        const msgId = item.dataset.msgId;
-        const term  = decodeURIComponent(item.dataset.term || '');
-        if (msgId) window._jumpToMessage(parseInt(msgId, 10), term);
-    });
-
-    // Clear button
-    document.addEventListener('click', (e) => {
-        if (e.target.id !== 'ficClearBtn' && !e.target.closest('#ficClearBtn')) return;
-        const input = document.getElementById('msgSearchInput');
-        if (input) { input.value = ''; input.focus(); }
-        const clearBtn = document.getElementById('ficClearBtn');
-        const icon     = document.getElementById('ficSearchIcon');
-        if (clearBtn) clearBtn.style.display = 'none';
-        if (icon)     icon.style.display     = '';
-        const component = getChatComponent();
-        if (component) component.set('msgSearch', '');
-        _ficRenderEmpty();
-    });
-
-    // Livewire dispatches results — render them in JS
-    document.addEventListener('livewire:init', () => {
-        Livewire.on('msg-search-results', ({ term, results }) => {
-            _ficRenderResults(term, results);
-        });
-    });
-
-    function _ficRenderEmpty() {
-        const body    = document.getElementById('ficBody');
-        const empty   = document.getElementById('ficEmptyState');
-        const results = document.getElementById('ficResults');
-        if (!body) return;
-        if (empty)   { empty.style.display = ''; empty.querySelector('p.fic-empty-title').textContent = 'Search in this chat'; empty.querySelector('p.fic-empty-sub').textContent = 'Find messages shared in this chat.'; }
-        if (results) { results.style.display = 'none'; results.innerHTML = ''; }
-    }
-
-    function _ficRenderResults(term, results) {
-        const empty   = document.getElementById('ficEmptyState');
-        const container = document.getElementById('ficResults');
-        if (!container) return;
-
-        if (!term || !results || results.length === 0) {
-            if (empty) {
-                empty.style.display = '';
-                const title = empty.querySelector('p.fic-empty-title');
-                const sub   = empty.querySelector('p.fic-empty-sub');
-                if (title) title.textContent = term ? 'No results found' : 'Search in this chat';
-                if (sub)   sub.textContent   = term ? 'Try a different keyword.' : 'Find messages shared in this chat.';
-            }
-            container.style.display = 'none';
-            container.innerHTML = '';
+        if (e.target.closest('#findClear')) {
+            resetFind();
+            document.getElementById('msgSearchInput')?.focus();
             return;
         }
+        const row = e.target.closest('.find-row');
+        if (!row) return;
+        document.querySelectorAll('.find-row[aria-current]').forEach(el => el.removeAttribute('aria-current'));
+        row.setAttribute('aria-current', 'true');
+        // Beside the chat the list stays, to go through the messages one by one;
+        // where it covers the chat it has to go.
+        if (getComputedStyle(document.getElementById('findInChatPanel')).position === 'absolute') closeFind();
+        window._jumpToPinned(parseInt(row.dataset.msgId, 10));
+    });
 
-        if (empty) empty.style.display = 'none';
-        container.style.display = '';
-
-        // Group by month
-        let html = '';
-        let currentMonth = null;
-        results.forEach(r => {
-            const d     = new Date(r.raw_date);
-            const month = d.toLocaleString([], { month: 'long', year: 'numeric' });
-            if (month !== currentMonth) {
-                currentMonth = month;
-                html += `<div class="fic-month-label">${month}</div>`;
-            }
-
-            // Highlight matched term in body
-            const escapedBody = r.body.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const highlighted = escapedBody.replace(new RegExp(`(${escapedTerm})`, 'gi'), '<mark class="fic-mark">$1</mark>');
-
-            const avatarHtml = r.avatar_url
-                ? `<img src="${r.avatar_url}" alt="${r.sender_name.replace(/"/g,'')}">`
-                : `<div style="width:100%;height:100%;border-radius:50%;background:${r.avatar_color};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:.85rem;">${r.sender_name.charAt(0).toUpperCase()}</div>`;
-            const youDot = r.is_mine ? `<span class="fic-result-you-dot"></span>` : '';
-
-            html += `
-                <button type="button" class="fic-result-item"
-                        data-msg-id="${r.id}" data-term="${encodeURIComponent(term)}">
-                  <div class="fic-result-left">
-                    <div class="fic-result-avatar">${avatarHtml}${youDot}</div>
-                  </div>
-                  <div class="fic-result-content">
-                    <div class="fic-result-meta">
-                      <span class="fic-result-sender">${r.is_mine ? 'You' : r.sender_name.replace(/</g,'&lt;')}</span>
-                      <span class="fic-result-date">${d.toLocaleDateString([], { day: '2-digit', month: '2-digit' })}</span>
-                    </div>
-                    <p class="fic-result-body">${highlighted}</p>
-                  </div>
-                </button>`;
+    document.addEventListener('livewire:init', () => {
+        Livewire.on('msg-search-results', ({ term, results }) => {
+            // An answer to something typed earlier
+            if (!term || term !== document.getElementById('msgSearchInput')?.value.trim()) return;
+            renderFound(term, results);
         });
+    });
 
-        container.innerHTML = html;
+    const findEscape = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    /** The text around the word found, as safe HTML with the word marked. */
+    function foundText(body, term) {
+        const at   = body.toLowerCase().indexOf(term.toLowerCase());
+        const text = at > 80 ? '…' + body.slice(at - 60).replace(/^\S*\s+/, '') : body;
+        const word = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+        return text.split(word).map((part, i) => i % 2 ? `<mark>${findEscape(part)}</mark>` : findEscape(part)).join('');
     }
 
-    window._jumpToMessage = function (messageId, term) {
-        // Close find-in-chat panel first
-        const panel  = document.getElementById('findInChatPanel');
-        const btn    = document.getElementById('msgSearchToggleBtn');
-        const layout = document.querySelector('.teams-layout');
-        if (panel)  panel.classList.remove('fic-panel--open');
-        if (panel)  panel.setAttribute('aria-hidden', 'true');
-        if (layout) layout.classList.remove('fic-layout--open');
-        if (btn)    btn.setAttribute('aria-expanded', 'false');
-        _msgSearchOpen = false;
+    function foundDate(date) {
+        const now = new Date();
+        if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return date.toLocaleDateString([], { day: 'numeric', month: 'short', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    }
 
-        // Reset search input UI
-        const input    = document.getElementById('msgSearchInput');
-        const clearBtn = document.getElementById('ficClearBtn');
-        const icon     = document.getElementById('ficSearchIcon');
-        if (input)    input.value = '';
-        if (clearBtn) clearBtn.style.display = 'none';
-        if (icon)     icon.style.display = '';
-        _ficRenderEmpty();
+    function renderFound(term, results) {
+        if (!results.length) { showFind(`No messages with "${term}".`); return; }
 
-        // Wait for panel close transition (220ms) then scroll
-        setTimeout(() => {
-            const el = document.getElementById(`msg-${messageId}`);
-            if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                _highlightSearchMatch(el, term);
-            } else {
-                // Message not in loaded 50 — load context then scroll
-                const component = getChatComponent();
-                if (component) {
-                    component.call('loadMessageContext', messageId).then(() => {
-                        setTimeout(() => {
-                            const target = document.getElementById(`msg-${messageId}`);
-                            if (target) {
-                                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                _highlightSearchMatch(target, term);
-                            }
-                        }, 250);
-                    });
-                }
-            }
+        let month = null;
+        const html = results.map(r => {
+            const date  = new Date(r.raw_date);
+            const label = date.toLocaleString([], { month: 'long', year: 'numeric' });
+            const head  = label === month ? '' : `<h4 class="find-month">${label}</h4>`;
+            month = label;
+            const avatar = r.avatar_url ? `<img src="${findEscape(r.avatar_url)}" alt="">` : findEscape(r.sender_name.charAt(0).toUpperCase());
+            return `${head}
+                <button type="button" class="search-row find-row" data-msg-id="${r.id}">
+                  <span class="thread-avatar" style="background:${r.avatar_color}" aria-hidden="true">${avatar}</span>
+                  <span class="search-row-main">
+                    <span class="search-row-top"><span><b>${r.is_mine ? 'You' : findEscape(r.sender_name)}</b></span><time title="${date.toLocaleString()}">${foundDate(date)}</time></span>
+                    <span class="search-row-text">${foundText(r.body, term)}</span>
+                  </span>
+                </button>`;
+        }).join('');
 
-            // Clear Livewire state after scroll is initiated
-            const component = getChatComponent();
-            if (component) component.call('clearMsgSearch');
-        }, 240);
-    };
-
-    function _highlightSearchMatch(el, term) {
-        if (!term) return;
-        el.classList.add('msg-search-highlight');
-        // Also flash the bubble
-        const bubble = el.querySelector('.msg-bubble');
-        if (bubble) bubble.classList.add('msg-search-highlight-bubble');
-        setTimeout(() => {
-            el.classList.remove('msg-search-highlight');
-            if (bubble) bubble.classList.remove('msg-search-highlight-bubble');
-        }, 2000);
+        // The server sends the newest 30 at most
+        const count = results.length === 30 ? 'Newest 30 messages' : `${results.length} ${results.length === 1 ? 'message' : 'messages'}`;
+        showFind(count, html);
     }
 
     // Close search on Escape
@@ -2583,22 +2486,16 @@
         }
     });
 
-    // Close search when conversation changes — NOT when typing in search
+    // Close it when another chat or a thread opens, or the chat is no longer on screen
     document.addEventListener('livewire:init', () => {
         Livewire.hook('commit', ({ commit, succeed }) => {
             succeed(() => {
-                const calls = commit?.calls ?? [];
-                const switched = calls.some(c => c.method === 'selectConversation');
-                if (switched && _msgSearchOpen) {
-                    const panel  = document.getElementById('findInChatPanel');
-                    const btn    = document.getElementById('msgSearchToggleBtn');
-                    const layout = document.querySelector('.teams-layout');
-                    if (panel)  panel.classList.remove('fic-panel--open');
-                    if (panel)  panel.setAttribute('aria-hidden', 'true');
-                    if (layout) layout.classList.remove('fic-layout--open');
-                    if (btn)    btn.setAttribute('aria-expanded', 'false');
-                    _msgSearchOpen = false;
-                }
+                if (!_msgSearchOpen) return;
+                const moved = (commit?.calls ?? []).some(c => ['selectConversation', 'openThread', 'openThreadOf'].includes(c.method));
+                setTimeout(() => {   // once the page is redrawn
+                    if (!_msgSearchOpen) return;
+                    if (moved || !document.getElementById('msgSearchToggleBtn')) closeFind();
+                }, 50);
             });
         });
     });
@@ -2636,12 +2533,13 @@
     };
 
     /** senderName is given when a group admin deletes someone else's message. */
-    window._openDeleteConfirm = function (messageId, senderName = null) {
+    window._openDeleteConfirm = function (messageId, senderName = null, selfChat = false) {
         _pendingDeleteId = messageId;
         const overlay = document.getElementById('deleteConfirmOverlay');
         if (!overlay) return;
         document.getElementById('delConfirmBody').textContent = senderName
             ? `This message from ${senderName} will be deleted for everyone, and the group will see that you deleted it. This action cannot be undone.`
+            : selfChat ? 'This message will be deleted. This action cannot be undone.'
             : 'This message will be deleted for everyone. This action cannot be undone.';
         overlay.style.display = 'flex';
         // Focus the cancel button for keyboard accessibility

@@ -149,11 +149,13 @@ class ChatBugsTest extends TestCase
     public function test_forward_brings_back_chat_the_recipient_deleted(): void
     {
         $msg = $this->message($this->me);
-        $this->page($this->friend)->call('deleteConversation', $this->chat->id)->assertSet('conversations', []);
+        $chats = fn () => array_column($this->page($this->friend)->get('conversations'), 'id');
+        $this->page($this->friend)->call('deleteConversation', $this->chat->id);
+        $this->assertNotContains($this->chat->id, $chats());
 
         $this->openChat()->call('openForwardModal', $msg->id)->call('forwardTo', $this->chat->id);
 
-        $this->assertCount(1, $this->page($this->friend)->get('conversations'));
+        $this->assertContains($this->chat->id, $chats());
     }
 
     public function test_deleting_a_file_notifies_the_other_person(): void
@@ -245,11 +247,13 @@ class ChatBugsTest extends TestCase
     }
 
     // 17
-    public function test_cannot_start_chat_with_yourself(): void
+    public function test_starting_a_chat_with_yourself_opens_your_own_chat(): void
     {
-        $this->page()->call('startConversation', $this->me->id);
+        $page = $this->page();
+        $own  = Conversation::selfChatOf($this->me->id);
+        $page->call('startConversation', $this->me->id)->assertSet('selectedConversationId', $own->id);
 
-        $this->assertSame(1, Conversation::count());
+        $this->assertSame([$this->chat->id, $own->id], Conversation::pluck('id')->all());
     }
 
     // 18
@@ -262,10 +266,10 @@ class ChatBugsTest extends TestCase
         $this->assertSame([$ok->id], array_column($found, 'id'));
 
         $this->page()->call('startConversation', $blocked->id);
-        $this->assertSame(1, Conversation::count());
+        $this->assertFalse($this->me->hasConversationWith($blocked->id));
 
         $this->page()->call('startConversation', $ok->id);
-        $this->assertSame(2, Conversation::count());
+        $this->assertTrue($this->me->hasConversationWith($ok->id));
     }
 
     // 19
