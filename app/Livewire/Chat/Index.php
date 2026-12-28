@@ -35,7 +35,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages, SearchesMessages, ShowsSides;
+    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesNotes, ManagesTods, ManagesThreads, ReportsMessages, SearchesMessages, ShowsSides;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -828,7 +828,10 @@ class Index extends Component
         $this->selectedConversationId = $conversationId;
         $this->showSideOf($conversation);
         $this->groupTaskTab           = 'open';
-        if ($this->activeTab === 'tasks' && ! $conversation->is_group) $this->activeTab = 'chat';
+        $this->switchNotesTo($conversationId);
+        $this->showTodDay('');
+        if (in_array($this->activeTab, ['tasks', 'notes'], true) && ! $conversation->is_group) $this->activeTab = 'chat';
+        if ($this->activeTab === 'tod' && ! $conversation->is_team) $this->activeTab = 'chat';
 
         // ── Restore draft for the new conversation ────────────────────────
         $this->body = $this->draftBodies[(string) $conversationId] ?? '';

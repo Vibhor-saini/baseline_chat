@@ -458,6 +458,14 @@
                       aria-label="Tasks{{ $openTasks ? ", $openTasks open" : '' }}">
                 Tasks @if($openTasks)<span class="chat-header-tab-count">{{ $openTasks > 99 ? '99+' : $openTasks }}</span>@endif
               </button>
+              <button type="button"
+                      class="chat-header-tab {{ $activeTab === 'notes' ? 'chat-header-tab--active' : '' }}"
+                      wire:click="setActiveTab('notes')">Notes</button>
+              @if($selectedConversation->is_team)
+              <button type="button" title="Tasks of the day"
+                      class="chat-header-tab {{ $activeTab === 'tod' ? 'chat-header-tab--active' : '' }}"
+                      wire:click="setActiveTab('tod')">TOD</button>
+              @endif
               @endif
             </div>
           </div>
@@ -1470,6 +1478,14 @@
 
       @if($activeTab === 'tasks' && $selectedConversation->is_group)
       @include('livewire.chat.partials.group-tasks')
+      @endif
+
+      @if($activeTab === 'notes' && $selectedConversation->is_group)
+      @include('livewire.chat.partials.group-notes')
+      @endif
+
+      @if($activeTab === 'tod' && $selectedConversation->is_team)
+      @include('livewire.chat.partials.team-tods')
       @endif
 
     {{-- == CHAT REQUESTS == --}}

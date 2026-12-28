@@ -52,6 +52,9 @@ trait ManagesGroup
         $this->cancelReply();
         $this->cancelEdit();
         $this->clearMsgSearch();
+        $this->stopNote();
+        $this->closeNoteHistory();
+        $this->closeTodForm();
         $this->reset(
             'selectedConversation', 'selectedConversationId', 'messages', 'body', 'attachments',
             'conversationFiles', 'conversationPhotos', 'messageInfo', 'activeTab',
