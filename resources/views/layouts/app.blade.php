@@ -710,12 +710,6 @@
         .mob-nav-btn.danger:hover { color: var(--danger); }
 
         /* ── Pending page ───────────────────────── */
-        .pending-page {
-            padding: 32px;
-            width: 100%;
-            height: 100%;
-            overflow: auto;
-        }
 
         .pending-page-header {
             display: flex;
@@ -748,65 +742,13 @@
             font-size: .95rem;
         }
 
-        .pending-grid { display: grid; gap: 18px; }
 
-        .pending-card {
-            background: light-dark(#ffffff, #252532);
-            border: 1px solid light-dark(#dcdde8, #35354a);
-            border-radius: 22px;
-            padding: 22px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 20px;
-            transition: border-color .2s, transform .2s;
-        }
 
-        .pending-card:hover {
-            border-color: #6264a7;
-            transform: translateY(-2px);
-        }
 
-        .pending-card-left {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-        }
 
-        .pending-avatar {
-            width: 68px;
-            height: 68px;
-            border-radius: 50%;
-            background: #6264a7;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #fff;
-            font-size: 1.5rem;
-            font-weight: 700;
-        }
 
-        .pending-user-name { font-size: 1.1rem; font-weight: 700; color: light-dark(#1b1b28, #fff); }
-        .pending-user-email { margin-top: 4px; color: light-dark(#66667a, #9090b0); font-size: .92rem; }
 
-        .pending-user-time {
-            margin-top: 10px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: light-dark(#66667a, #77779a);
-            font-size: .85rem;
-        }
 
-        .pending-status-badge {
-            background: rgba(255,166,0,.12);
-            color: light-dark(#8f5600, #ffb347);
-            padding: 10px 16px;
-            border-radius: 999px;
-            font-size: .85rem;
-            font-weight: 600;
-            border: 1px solid rgba(255,166,0,.2);
-        }
 
         .pending-empty {
             height: 320px;
@@ -821,73 +763,16 @@
         }
 
         /* ── Sent Requests sidebar banner ───────── */
-        .sent-requests-banner {
-            padding: 6px 12px;
-            border-bottom: 1px solid var(--border);
-        }
 
-        .sent-requests-btn {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 12px;
-            border-radius: var(--radius);
-            background: rgba(98,100,167,.08);
-            border: 1px solid rgba(98,100,167,.2);
-            color: var(--text-2);
-            font-size: .82rem;
-            font-weight: 500;
-            cursor: pointer;
-            transition: background .15s, color .15s;
-        }
 
-        .sent-requests-btn:hover,
-        .sent-requests-btn-active {
-            background: rgba(98,100,167,.18);
-            color: var(--accent-h);
-            border-color: var(--accent);
-        }
 
-        .sent-req-left { display: flex; align-items: center; gap: 8px; }
 
-        .sent-req-badge {
-            min-width: 20px;
-            height: 20px;
-            padding: 0 6px;
-            border-radius: 999px;
-            background: var(--accent);
-            color: #fff;
-            font-size: .7rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
 
         /* ── Active request item in sidebar ─────── */
-        .request-toggle-active {
-            background: var(--accent-dim) !important;
-            color: var(--accent-h) !important;
-        }
 
         /* ── Search action badges ───────────────── */
-        .search-action-btn--open { background: var(--accent-dim); color: var(--accent-h); }
-        .search-action-btn--accept { background: rgba(87,199,90,.15); color: light-dark(#1b7a3d, #57c75a); border-color: rgba(87,199,90,.3); }
 
-        .search-status-badge {
-            font-size: .75rem;
-            font-weight: 600;
-            padding: 4px 10px;
-            border-radius: 999px;
-            border: 1px solid;
-        }
 
-        .search-status-badge--pending {
-            background: rgba(255,179,71,.1);
-            color: light-dark(#8f5600, #ffb347);
-            border-color: rgba(255,179,71,.3);
-        }
 
         .search-clear-btn {
             position: absolute;
@@ -1110,12 +995,7 @@
             body.is-chat-page .mobile-topbar { display: none; }
             .mobile-bottomnav { display: flex; }
             .page-area:not(.no-pad) { padding: 16px; }
-            .pending-page { padding: 18px; }
             .pending-page-title { font-size: 1.4rem; }
-            .pending-card { flex-direction: column; align-items: flex-start; }
-            .pending-card-left { width: 100%; }
-            .pending-status { width: 100%; }
-            .pending-status-badge { width: 100%; display: flex; justify-content: center; }
             /* Confirm modal safe on mobile */
             .confirm-backdrop { padding: 16px; align-items: flex-end; }
             .confirm-box { border-radius: 20px; padding: 24px 20px 20px; }

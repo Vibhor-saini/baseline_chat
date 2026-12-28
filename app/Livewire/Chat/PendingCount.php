@@ -4,6 +4,7 @@ namespace App\Livewire\Chat;
 
 use Livewire\Component;
 use App\Models\Conversation;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A tiny component that only tracks the pending-request badge count.
@@ -26,6 +27,7 @@ class PendingCount extends Component
         $this->count = Conversation::query()
             ->where('status', 'pending')
             ->where('user_two_id', auth()->id())
+            ->whereNotIn('user_one_id', DB::table('user_blocks')->where('blocker_id', auth()->id())->select('blocked_id'))   // as in the list
             ->count();
     }
 

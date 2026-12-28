@@ -25,7 +25,6 @@ use App\Events\MessageRead;
 use App\Events\MessageEdited;
 use App\Events\MessageReactionUpdated;
 use App\Events\ConversationUpdated;
-use App\Events\PendingRequestUpdated;
 use App\Events\UserTyping;
 use App\Events\MessagePinned;
 use App\Services\LinkPreviewFetcher;
@@ -35,7 +34,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesGroup, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages, SearchesMessages;
+    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages, SearchesMessages;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -101,8 +100,6 @@ class Index extends Component
     #[Locked]
     public array $messages        = [];
     public array $searchResults   = [];
-    public array $pendingRequests = [];
-    public array $sentRequests    = [];
 
     // Sidebar conversation search
     public string $conversationSearch = '';
@@ -117,8 +114,6 @@ class Index extends Component
     // be able to set it directly. It only changes through selectConversation().
     #[Locked]
     public ?int          $selectedConversationId = null;
-
-    public               $selectedRequest        = null;
 
     /** Text body being composed */
     public string $body = '';
@@ -201,7 +196,6 @@ class Index extends Component
     public bool $hasNewerMessages   = false;
 
     public string $search       = '';
-    public bool   $showRequests = false;
 
     /** Announcements: unread count for the sidebar, and the admin's draft. */
     public int $unreadAnnouncements = 0;
@@ -210,7 +204,7 @@ class Index extends Component
     public array $blockedUserIds = [];
     public string $announcementBody = '';
 
-    /** 'empty' | 'chat' | 'request-preview' | 'sent-requests' | 'announcements' | 'starred' | 'tasks' | 'threads' | 'search' */
+    /** 'empty' | 'chat' | 'requests' | 'announcements' | 'starred' | 'tasks' | 'threads' | 'search' */
     public string $activeScreen = 'empty';
 
     /*
@@ -251,6 +245,11 @@ class Index extends Component
         // Opened from a task notification
         if (request()->boolean('tasks')) {
             $this->openTasks();
+        }
+
+        // Opened from a chat request notification
+        if (request()->boolean('requests')) {
+            $this->openRequests();
         }
 
         // Opened from a thread notification
@@ -446,41 +445,11 @@ class Index extends Component
         }
     }
 
-    public function loadPendingRequests(): void
-    {
-        $this->pendingRequests = Conversation::query()
-            ->where('status', 'pending')
-            ->where('user_two_id', auth()->id())
-            ->whereNotIn('user_one_id', $this->blockedUserIds ?: [0])   // hidden while blocked
-            ->with(['userOne'])
-            ->latest()
-            ->get()
-            ->all();          // <── plain array
-    }
-
-    public function loadSentRequests(): void
-    {
-        $this->sentRequests = Conversation::query()
-            ->where('status', 'pending')
-            ->where('user_one_id', auth()->id())
-            ->with(['userTwo'])
-            ->latest()
-            ->get()
-            ->all();          // <── plain array
-    }
-
     /*
     |--------------------------------------------------------------------------
     | REALTIME REFRESH
     |--------------------------------------------------------------------------
     */
-
-    public function refreshPendingData(): void
-    {
-        $this->loadPendingRequests();
-        $this->loadSentRequests();
-        $this->clearSentRequestsScreenIfEmpty();
-    }
 
     public function refreshConversationData(): void
     {
@@ -488,7 +457,6 @@ class Index extends Component
         $this->loadConversations();
         $this->loadPendingRequests();
         $this->loadSentRequests();
-        $this->clearSentRequestsScreenIfEmpty();
 
         // If a conversation is currently open, re-hydrate it from DB so its
         // status and participant data stay fresh (e.g. after a request is accepted).
@@ -538,13 +506,6 @@ class Index extends Component
         $this->loadConversations();
     }
 
-    private function clearSentRequestsScreenIfEmpty(): void
-    {
-        if ($this->activeScreen === 'sent-requests' && empty($this->sentRequests)) {
-            $this->activeScreen = 'empty';
-        }
-    }
-
     /*
     |--------------------------------------------------------------------------
     | SEARCH
@@ -580,11 +541,12 @@ class Index extends Component
             ->keyBy(fn($c) => $c->user_one_id === $authId ? $c->user_two_id : $c->user_one_id);
 
         // Attach conversation data to each user result
-        // Privacy: Only show emails to admins (S-3 security fix)
+        // Privacy: only admins see emails (S-3 security fix). Others see the one they typed in full.
+        $typed = mb_strtolower(trim($this->search));
         $this->searchResults = $users->map(fn($u) => [
             'id'       => $u->id,
             'name'     => $u->name . ($u->id === $authId ? ' (You)' : ''),
-            'email'    => auth()->user()->is_admin ? $u->email : null, // Hide for non-admins
+            'email'    => auth()->user()->is_admin || mb_strtolower($u->email) === $typed ? $u->email : null,
             'is_admin' => $u->is_admin,
             'profile_image' => $u->profile_image, // Add profile image
             'conv'     => $convMap->has($u->id) ? [
@@ -633,7 +595,7 @@ class Index extends Component
     |--------------------------------------------------------------------------
     */
 
-    public function startConversation(int $userId): void
+    public function startConversation(int $userId, string $note = ''): void
     {
         $authId = auth()->id();
 
@@ -659,7 +621,7 @@ class Index extends Component
                 return;
             }
 
-            $conversation = $this->createConversation($authId, $userId);
+            $conversation = $this->createConversation($authId, $userId, $note);
         }
 
         $this->clearSearch();
@@ -670,7 +632,7 @@ class Index extends Component
         if ($conversation->status === 'accepted') {
             $this->openChat($conversation->id);
         } else {
-            $this->openSentRequests();
+            $this->openRequests($conversation->user_one_id === $authId ? 'sent' : 'received');
         }
     }
 
@@ -833,9 +795,7 @@ class Index extends Component
 
         // ── Not accepted yet: show the request, never the chat itself ──────
         if ($conversation->status !== 'accepted') {
-            $conversation->user_two_id === $authId
-                ? $this->openRequest($conversationId)
-                : $this->openSentRequests();
+            $this->openRequests($conversation->user_two_id === $authId ? 'received' : 'sent');
             return;
         }
 
@@ -866,8 +826,6 @@ class Index extends Component
 
         $this->loadLatestMessages($conversationId);
 
-        $this->selectedRequest = null;
-        $this->showRequests    = false;
         $this->activeScreen    = 'chat';
 
         $this->markMessagesDelivered($conversationId);
@@ -1525,67 +1483,6 @@ class Index extends Component
 
         // Keep an open "Message info" panel up to date
         $this->refreshMessageInfo();
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | REQUEST ACTIONS
-    |--------------------------------------------------------------------------
-    */
-
-    public function openRequest(int $requestId): void
-    {
-        // Authorization: only the recipient (user_two_id) can view this request
-        $conversation = Conversation::with(['userOne'])->findOrFail($requestId);
-        abort_unless($conversation->user_two_id === auth()->id(), 403);
-
-        $this->selectedRequest      = $conversation;
-        $this->selectedConversation = null;
-        $this->activeScreen         = 'request-preview';
-    }
-
-    public function acceptRequest(int $conversationId): void
-    {
-        // Authorization: only the recipient (user_two_id) can accept
-        $conversation = Conversation::findOrFail($conversationId);
-        abort_unless($conversation->user_two_id === auth()->id(), 403);
-        if ($this->isBlockedConversation($conversation)) return;
-
-        // Set last_message_at so this conversation sorts to the top of the
-        // sidebar (loadConversations orders by latest('last_message_at')).
-        $conversation->update([
-            'status'          => 'accepted',
-            'last_message_at' => now(),
-        ]);
-
-        $senderId   = $conversation->user_one_id;
-        $receiverId = $conversation->user_two_id;
-
-        $this->broadcastPendingUpdate($senderId, $receiverId);
-        $this->broadcastConversationUpdate($conversation, $senderId, $receiverId);
-
-        $this->loadConversations();
-        $this->loadPendingRequests();
-        $this->loadSentRequests();
-
-        $this->selectedRequest = null;
-        $this->openChat($conversation->id);
-    }
-
-    public function rejectRequest(int $conversationId): void
-    {
-        // Authorization: only the recipient (user_two_id) can reject
-        $conversation = Conversation::findOrFail($conversationId);
-        abort_unless($conversation->user_two_id === auth()->id(), 403);
-
-        $this->broadcastPendingUpdate($conversation->user_one_id, $conversation->user_two_id);
-        $conversation->delete();
-
-        $this->loadPendingRequests();
-        $this->loadSentRequests();
-
-        $this->selectedRequest = null;
-        $this->activeScreen    = 'empty';
     }
 
     /*
@@ -2883,16 +2780,6 @@ class Index extends Component
     |--------------------------------------------------------------------------
     */
 
-    public function toggleRequests(): void
-    {
-        $this->showRequests = ! $this->showRequests;
-
-        if (! $this->showRequests && $this->activeScreen === 'request-preview') {
-            $this->selectedRequest = null;
-            $this->activeScreen    = 'empty';
-        }
-    }
-
     /**
      * Called when the user taps the mobile back button.
      * Sets activeScreen to 'empty' so incoming messages are NOT marked as read
@@ -2933,7 +2820,6 @@ class Index extends Component
     public function openAnnouncements(): void
     {
         $this->selectedConversation = null;
-        $this->selectedRequest      = null;
         $this->activeScreen         = 'announcements';
         $this->markAnnouncementsRead();
     }
@@ -3054,7 +2940,6 @@ class Index extends Component
     {
         unset($this->starredMessages);
         $this->selectedConversation = null;
-        $this->selectedRequest      = null;
         $this->activeScreen         = 'starred';
     }
 
@@ -3310,14 +3195,6 @@ class Index extends Component
         }
     }
 
-    public function openSentRequests(): void
-    {
-        $this->loadSentRequests();
-        $this->selectedConversation = null;
-        $this->selectedRequest      = null;
-        $this->activeScreen         = 'sent-requests';
-    }
-
     /*
     |--------------------------------------------------------------------------
     | PRIVATE HELPERS
@@ -3386,43 +3263,11 @@ class Index extends Component
             ->first();
     }
 
-    private function createConversation(int $authId, int $userId): Conversation
-    {
-        $targetUser          = User::findOrFail($userId);
-        $isAdminConversation = auth()->user()->is_admin || $targetUser->is_admin;
-
-        $conversation = Conversation::create([
-            'user_one_id' => $authId,
-            'user_two_id' => $userId,
-            'status'      => $isAdminConversation ? 'accepted' : 'pending',
-        ]);
-
-        if (! $isAdminConversation) {
-            Message::create([
-                'conversation_id' => $conversation->id,
-                'sender_id'       => $authId,
-                'body'            => 'Hi ' . $targetUser->name,
-                'type'            => 'text',
-            ]);
-        }
-
-        $this->broadcastPendingUpdate($authId, $userId);
-        $this->broadcastConversationUpdate($conversation, $authId, $userId);
-
-        return $conversation;
-    }
-
     private function openChat(int $conversationId): void
     {
         $this->activeScreen = 'chat';
         $this->selectConversation($conversationId);
-    }
-
-    private function broadcastPendingUpdate(int ...$userIds): void
-    {
-        foreach ($userIds as $userId) {
-            broadcast(new PendingRequestUpdated($userId));
-        }
+        $this->dispatch('chat-panel-opened');
     }
 
     private function broadcastConversationUpdate(Conversation $conversation, int ...$userIds): void

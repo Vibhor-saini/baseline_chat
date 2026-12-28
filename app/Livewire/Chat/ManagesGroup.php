@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 
 /**
  * The group info panel: who is in the open group, and what can be changed.
@@ -27,10 +26,6 @@ trait ManagesGroup
     public string $groupPanel         = '';
     public string $groupDescription   = '';
     public bool   $groupPhotoRemoved  = false;
-
-    /** From the invite link that was opened; '' = none. */
-    #[Locked]
-    public string $inviteCode = '';
 
     /**
      * Runs first on every request. Someone removed from a group may still have
@@ -84,7 +79,7 @@ trait ManagesGroup
     public function closeGroupPanel(): void
     {
         $this->reset('groupPanel', 'groupName', 'groupDescription', 'groupPhoto', 'groupPhotoRemoved', 'groupPeople', 'groupSearch');
-        $this->resetErrorBag(['groupName', 'groupDescription', 'groupPhoto', 'groupPeople']);
+        $this->resetErrorBag(['groupName', 'groupDescription', 'groupPhoto', 'groupPeople', 'joinRequests']);
     }
 
     /** The people in the open group: admins first, then by name. */
@@ -285,62 +280,6 @@ trait ManagesGroup
         }, adminOnly: true);
     }
 
-    /** Somebody opened an invite link: ask first, or go to the group if they are in it. */
-    private function openInvite(string $code): void
-    {
-        $this->inviteCode = $code;
-        $group = $this->invitedGroup;
-        if ($group && $this->isParticipant($group->id)) {
-            $this->closeInvite();
-            $this->selectConversation($group->id);
-        }
-    }
-
-    public function closeInvite(): void
-    {
-        $this->inviteCode = '';
-        unset($this->invitedGroup);
-    }
-
-    #[Computed]
-    public function invitedGroup(): ?Conversation
-    {
-        if ($this->inviteCode === '') return null;
-
-        return Conversation::where('is_group', true)->where('invite_code', $this->inviteCode)->withCount('members')->first();
-    }
-
-    public function joinGroup(): void
-    {
-        if ($this->inviteCode === '') return;
-        $userId = auth()->id();
-
-        $result = DB::transaction(function () use ($userId) {
-            $group = Conversation::where('is_group', true)->where('invite_code', $this->inviteCode)->lockForUpdate()->first();
-            if (! $group) return null;
-            if ($group->members()->whereKey($userId)->exists()) return [$group, false];
-            if ($group->members()->count() >= Conversation::GROUP_MAX_MEMBERS) return [$group, null];
-
-            $group->admit([$userId]);
-            $group->addSystemLine(auth()->user()->name . ' joined with the invite link', $userId);
-
-            return [$group, true];
-        });
-
-        unset($this->invitedGroup);
-        if (! $result) return;   // turned off meanwhile: the popup now says so
-
-        [$group, $joined] = $result;
-        $this->closeInvite();
-        if ($joined === null) {
-            $this->dispatch('drop-send-error', message: 'This group is full. It can have up to ' . Conversation::GROUP_MAX_MEMBERS . ' people.');
-            return;
-        }
-
-        $this->openChat($group->id);
-        if ($joined) $this->tellGroup($group);
-    }
-
     /* ── Name, photo and description ─────────────────────────────────── */
 
     public function removeGroupPhoto(): void
@@ -430,7 +369,8 @@ trait ManagesGroup
             $this->dispatch('drop-send-error', message: 'Only group admins can do that.');
         }
 
-        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->groupAddable, $this->groupActivity);
+        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->groupAddable, $this->groupActivity,
+            $this->joinRequests, $this->joinRequestCounts);
         $this->openGroupPanel();
         $this->refreshConversationData();
         if ($lines) $this->tellGroup($group, ...array_filter([$alsoTell]));

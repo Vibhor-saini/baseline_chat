@@ -41,7 +41,6 @@ trait SearchesMessages
     {
         $this->closeThread();
         $this->selectedConversation = null;
-        $this->selectedRequest      = null;
         $this->activeScreen         = 'search';
 
         if (trim($text) !== '') {

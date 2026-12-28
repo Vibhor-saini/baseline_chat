@@ -72,4 +72,10 @@ trait FormatsBody
 
         return $html;
     }
+
+    /** Any text as safe HTML with links only: in a forwarded message, "@Ravi" calls nobody. */
+    public static function linksHtml(?string $text): string
+    {
+        return (new static)->forceFill(['body' => $text])->bodyHtml();
+    }
 }

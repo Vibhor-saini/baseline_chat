@@ -91,9 +91,9 @@ class ChatBugsTest extends TestCase
     {
         $pending = $this->conversation($this->me, $this->other, 'pending');
 
-        foreach ([[$this->me, 'sent-requests'], [$this->other, 'request-preview']] as [$user, $screen]) {
+        foreach ([[$this->me, 'sent'], [$this->other, 'received']] as [$user, $tab]) {
             Livewire::actingAs($user)->withQueryParams(['conversation' => $pending->id])->test(Chat::class)
-                ->assertSet('activeScreen', $screen)
+                ->assertSet('activeScreen', 'requests')->assertSet('requestTab', $tab)
                 ->set('body', 'too early')
                 ->call('sendMessage');
         }

@@ -1707,6 +1707,7 @@
 
         // A new group opens straight away; on a phone that means leaving the list
         Livewire.on('group-created', () => window._setConversationOpen?.(true));
+        Livewire.on('chat-panel-opened', () => window._setConversationOpen?.(true));   // on a phone: show it instead of the list
         Livewire.on('group-left',    () => window._setConversationOpen?.(false));
         Livewire.on('group-gone', ({ name }) => {
             window._setConversationOpen?.(false);
@@ -1738,6 +1739,10 @@
                 window._bcNotifyTask?.(event);
             })
             .listen('.thread.changed', onThreadChanged)
+            .listen('.join.request', (event) => {
+                getChatComponent()?.call('refreshJoinRequests');
+                window._bcNotifyJoin?.(event);
+            })
             .listen('.conversation.updated', (event) => {
                 const component = getChatComponent();
                 if (component) component.call('refreshConversationData');
@@ -1747,6 +1752,7 @@
                 const component = getChatComponent();
                 if (component) component.call('refreshPendingData');
                 refreshPendingCountBadge();
+                window._bcNotifyRequest?.(event);
             })
             .listen('.message.sent', (event) => {
                 const incomingConvId = String(event.message.conversation_id);
@@ -2052,7 +2058,7 @@
     document.addEventListener('livewire:commit',       _guardMorphClass);
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn') || e.target.closest('.threads-btn') || e.target.closest('.search-btn') || e.target.closest('.search-all-btn')) {
+        if (e.target.closest('.conv-item') || e.target.closest('.requests-btn') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn') || e.target.closest('.threads-btn') || e.target.closest('.search-btn') || e.target.closest('.search-all-btn')) {
             setConversationOpen(true);
         }
         if (e.target.closest('#mobileBackBtn')) {
@@ -4561,6 +4567,8 @@
             console.error('[DD] Message forward failed:', err);
         }
     }
+
+    window._toast = showToast;   // for notifications.js
 
     /* ── Listen for Livewire success/error dispatches ─────── */
     document.addEventListener('livewire:init', () => {

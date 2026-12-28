@@ -246,6 +246,53 @@
         if (away) showScreenNotice('🚩 A message was reported', 'Open Reports to check it.', 'reports');
     };
 
+    /**
+     * Called by chat.js when somebody asked to join a group I run, or I got an answer.
+     * @param {object} j  { kind: 'asked'|'withdrawn'|'approved'|'declined', groupId, group, by, key }
+     */
+    window._bcNotifyJoin = function (j) {
+        const title = {
+            asked:    `${j?.by} wants to join ${j?.group}`,
+            approved: `You are now in ${j?.group}`,
+            declined: `Your request to join ${j?.group} was declined`,
+        }[j?.kind];
+        if (!title) return;
+
+        const text = { asked: 'Open the group to answer.', approved: `${j.by} approved your request.`, declined: '' }[j.kind];
+        tellPerson(j.key, title, text, j.kind === 'declined', 'conversation', j.kind === 'declined' ? null : j.groupId);
+    };
+
+    /**
+     * Called by chat.js when a chat request was sent to me or answered.
+     * @param {object} r  { kind: 'sent'|'accepted'|'declined'|'withdrawn'|'changed', by, conversationId, key }
+     */
+    window._bcNotifyRequest = function (r) {
+        const [title, text] = {
+            sent:     [`${r?.by} sent you a chat request`, 'Open Chat requests to answer.'],
+            accepted: [`${r?.by} accepted your request`, 'You can chat now.'],
+            declined: [`${r?.by} declined your request`, ''],
+        }[r?.kind] ?? [];
+        if (!title) return;
+        const accepted = r.kind === 'accepted';
+        tellPerson(r.key, title, text, r.kind === 'declined', accepted ? 'conversation' : 'requests', accepted ? r.conversationId : null);
+    };
+
+    /** Something about me and one other person: a line on the page I am looking at, else a desktop notification. */
+    function tellPerson(key, title, text, isBad, screen, id) {
+        const away = userIsAway();
+        if (!away) window._toast?.(title, isBad ? 'error' : 'success');
+        if (isDoNotDisturb()) return;
+
+        if (away) { unseen++; showCount(); }
+        try {
+            if (localStorage.getItem('bc_notify_last_person') === key) return; // another tab told them
+            localStorage.setItem('bc_notify_last_person', key);
+        } catch (e) { /* no storage: just notify */ }
+
+        if (setting(KEY_SOUND)) playSound();
+        if (away) showScreenNotice(title, text, screen, id);
+    }
+
     /** Desktop notification that opens the announcements, tasks or reports screen, or one thread. */
     function showScreenNotice(title, body, screen, threadId) {
         if (!setting(KEY_DESKTOP) || !supported || Notification.permission !== 'granted') return;
@@ -259,11 +306,13 @@
             n.onclick = () => {
                 window.focus();
                 const component = window._getChatComponent && window._getChatComponent();
-                if (screen === 'reports') {
+                if (screen === 'conversation') {
+                    if (threadId) openConversation(threadId);
+                } else if (screen === 'reports') {
                     window.location.href = '/reports';
                 } else if (component && document.body.classList.contains('is-chat-page')) {
                     if (threadId) component.call('openThreadOf', threadId);
-                    else component.call(screen === 'tasks' ? 'openTasks' : 'openAnnouncements');
+                    else component.call({ tasks: 'openTasks', requests: 'openRequests' }[screen] ?? 'openAnnouncements');
                     window._setConversationOpen?.(true);
                 } else {
                     window.location.href = (document.body.dataset.chatUrl || '/chat') + `?${screen}=${threadId || 1}`;

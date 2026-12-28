@@ -180,7 +180,6 @@ trait ManagesTasks
     public function openTasks(): void
     {
         $this->selectedConversation = null;
-        $this->selectedRequest      = null;
         $this->activeScreen         = 'tasks';
         $this->taskTab              = 'mine';
         $this->forgetTasks();

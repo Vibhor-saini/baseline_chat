@@ -105,6 +105,30 @@
       </div>
     </div>
 
+    @if($this->joinRequests || $errors->has('joinRequests'))
+    <div class="fwd-modal-section">
+      <div class="fwd-modal-label">Wants to join ({{ count($this->joinRequests) }})</div>
+      @error('joinRequests') <p class="group-error group-error--inside" role="alert">{{ $message }}</p> @enderror
+      <ul class="fwd-modal-list group-member-list join-requests">
+        @foreach($this->joinRequests as $person)
+        <li class="group-member" wire:key="join-request-{{ $person['id'] }}">
+          <div class="group-member-row">
+            <span class="fwd-modal-conv-avatar" style="background:{{ $person['color'] }}">
+              @if($person['photo'])<img src="{{ $person['photo'] }}" alt="" class="fwd-modal-conv-avatar-img">@else{{ mb_strtoupper(mb_substr($person['name'], 0, 1)) }}@endif
+            </span>
+            <span class="fwd-modal-conv-name">{{ $person['name'] }}<small>{{ $person['email'] ? $person['email'] . ' · ' : '' }}Asked {{ $person['time'] }}</small></span>
+          </div>
+          <div class="group-member-actions">
+            <button type="button" class="join-approve" wire:click="approveJoinRequest({{ $person['id'] }})" wire:loading.attr="disabled" aria-label="Approve {{ $person['name'] }}">Approve</button>
+            <button type="button" class="group-danger" wire:click="declineJoinRequest({{ $person['id'] }})" wire:loading.attr="disabled" aria-label="Decline {{ $person['name'] }}">Decline</button>
+          </div>
+        </li>
+        @endforeach
+      </ul>
+      <p class="group-note group-note--inside">If you approve, they also see the old messages, photos and files.</p>
+    </div>
+    @endif
+
     @if($isAdmin)
     <div class="fwd-modal-section group-settings">
       <div class="fwd-modal-label">Admin settings</div>
@@ -114,7 +138,7 @@
                wire:click="setAdminsOnly({{ $group->admins_only ? 'false' : 'true' }})">
       </label>
       <div class="group-setting group-invite">
-        <span>Invite link<small>{{ $group->invite_code ? 'Anyone with an account who has this link can join.' : 'People can join by opening a link.' }}</small></span>
+        <span>Invite link<small>{{ $group->invite_code ? ($group->join_approval ? 'Anyone with an account who has this link can ask to join.' : 'Anyone with an account who has this link can join.') : 'People can join by opening a link.' }}</small></span>
         @if($group->invite_code)
         <input type="text" readonly class="group-name-input" value="{{ $group->inviteUrl() }}" aria-label="Invite link" onclick="this.select()">
         <div class="group-member-actions">
@@ -128,6 +152,11 @@
         <div class="group-member-actions"><button type="button" wire:click="newInviteLink">Turn on</button></div>
         @endif
       </div>
+      <label class="group-setting" wire:key="join-approval-{{ $group->join_approval ? 1 : 0 }}">
+        <span>Admins approve people who use the link<small>People added by a member join at once.</small></span>
+        <input type="checkbox" class="group-check" @checked($group->join_approval)
+               wire:click="setJoinApproval({{ $group->join_approval ? 'false' : 'true' }})">
+      </label>
     </div>
     @endif
 

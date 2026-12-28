@@ -49,6 +49,7 @@ class GroupPollsAndSettingsTest extends TestCase
         $this->group->members()->attach([
             $this->me->id => ['role' => 'admin'], $this->asha->id => ['role' => 'member'], $this->ravi->id => ['role' => 'member'],
         ]);
+        $this->group->forceFill(['join_approval' => false])->save();   // asking first: GroupJoinRequestTest
     }
 
     private function user(string $name): User

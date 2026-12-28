@@ -222,7 +222,6 @@ trait ManagesThreads
     {
         $this->closeThread();
         $this->selectedConversation = null;
-        $this->selectedRequest      = null;
         $this->activeScreen         = 'threads';
         $this->loadNewThreads();
     }

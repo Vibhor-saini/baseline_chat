@@ -131,7 +131,7 @@ class AnnouncementTest extends TestCase
             ->assertSeeHtml('id="unread-' . $chat->id . '"');
 
         // Each of these used to wipe every badge in the chat list
-        foreach (['refreshAnnouncements', 'openAnnouncements', 'refreshPin', 'openSentRequests'] as $action) {
+        foreach (['refreshAnnouncements', 'openAnnouncements', 'refreshPin', 'openRequests'] as $action) {
             $page->call($action)->assertSeeHtml('id="unread-' . $chat->id . '"');
         }
     }

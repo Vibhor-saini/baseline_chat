@@ -36,6 +36,7 @@ class Conversation extends Model
         'last_message_at' => 'datetime',
         'is_group'        => 'boolean',
         'admins_only'     => 'boolean',
+        'join_approval'   => 'boolean',
     ];
 
     /*
@@ -76,6 +77,12 @@ class Conversation extends Model
     public function latestMessage()
     {
         return $this->hasOne(Message::class)->withTrashed()->latestOfMany();
+    }
+
+    /** What the sender wrote with a chat request: the first message. */
+    public function requestNote()
+    {
+        return $this->hasOne(Message::class)->oldestOfMany();
     }
 
     /** Count of messages from other people that this user has not read. */
@@ -153,6 +160,7 @@ class Conversation extends Model
     /** Put people in the group. They get the whole old chat, already counted as read. */
     public function admit(array $userIds): void
     {
+        DB::table('group_join_requests')->where('conversation_id', $this->id)->whereIn('user_id', $userIds)->delete();
         $lastId = (int) Message::withTrashed()->where('conversation_id', $this->id)->max('id');
         foreach ($userIds as $userId) {
             $this->members()->attach($userId, ['role' => 'member', 'last_read_message_id' => $lastId]);

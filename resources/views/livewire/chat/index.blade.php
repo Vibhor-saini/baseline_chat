@@ -29,63 +29,16 @@
         <svg class="search-icon global-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
         </svg>
-        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search people…"
+        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search people by name or email…"
                class="global-search-input" id="globalSearchInput" autocomplete="off"
-               aria-label="Search people" aria-autocomplete="list" aria-controls="globalSearchResults"
-               aria-expanded="{{ !empty($searchResults) ? 'true' : 'false' }}">
+               aria-label="Search people by name or email" aria-controls="globalSearchResults">
         @if($search)
           <button type="button" wire:click="clearSearch" class="search-clear-btn" aria-label="Clear search">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         @endif
-        @if(!empty($searchResults))
-        <div class="global-search-results" id="globalSearchResults" role="listbox" aria-label="Search results">
-          @foreach($searchResults as $user)
-            @php
-              $authId          = auth()->id();
-              $existingConv    = $user['conv'] ?? null;
-              $alreadyAccepted = $existingConv && $existingConv['status'] === 'accepted';
-              $alreadyPending  = $existingConv && $existingConv['status'] === 'pending';
-              $iSent           = $alreadyPending && $existingConv['user_one_id'] === $authId;
-              $iReceived       = $alreadyPending && $existingConv['user_two_id'] === $authId;
-              $isAdminConv     = auth()->user()->is_admin || $user['is_admin'];
-            @endphp
-            <div class="global-search-item" role="option">
-              <div class="global-search-avatar">
-                @if($user['profile_image'] ?? false)
-                  <img src="{{ Storage::url($user['profile_image']) }}"
-                       alt="{{ $user['name'] }}"
-                       style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;"
-                       onerror="this.onerror=null;this.style.display='none';var s=this.nextElementSibling;if(s){s.style.display='flex';}">
-                  <div style="display:none;width:100%;height:100%;border-radius:50%;background:{{ \App\Helpers\AvatarColor::gradient($user['id']) }};color:#fff;font-weight:700;font-size:.95rem;align-items:center;justify-content:center;">
-                    {{ strtoupper(substr($user['name'],0,1)) }}
-                  </div>
-                @else
-                  <div style="display:flex;width:100%;height:100%;border-radius:50%;background:{{ \App\Helpers\AvatarColor::gradient($user['id']) }};color:#fff;font-weight:700;font-size:.95rem;align-items:center;justify-content:center;">
-                    {{ strtoupper(substr($user['name'],0,1)) }}
-                  </div>
-                @endif
-              </div>
-              <div class="global-search-info">
-                <div class="global-search-name">{{ $user['name'] }}</div>
-                @if($user['email'])
-                  <div class="global-search-email">{{ $user['email'] }}</div>
-                @endif
-              </div>
-              <div class="global-search-action">
-                @if($alreadyAccepted)
-                  <button type="button" wire:click="openExistingConversation({{ $user['id'] }})" class="search-action-btn search-action-btn--open">Open Chat</button>
-                @elseif($iSent)
-                  <span class="search-status-badge search-status-badge--pending">Request Sent</span>
-                @elseif($iReceived)
-                  <button type="button" wire:click="acceptRequest({{ $existingConv['id'] }})" class="search-action-btn search-action-btn--accept">Accept</button>
-                @else
-                  <button type="button" wire:click="startConversation({{ $user['id'] }})" class="search-action-btn">{{ $isAdminConv ? 'Start Chat' : 'Send Request' }}</button>
-                @endif
-              </div>
-            </div>
-          @endforeach
-        </div>
+        @if(mb_strlen(trim($search)) >= 2)
+        @include('livewire.chat.partials.people-search-results')
         @endif
       </div>
     </div>
@@ -221,63 +174,16 @@
       </button>
     </div>
 
-    {{-- Sent Requests --}}
-    @if($sentRequests && count($sentRequests) > 0)
-    <div class="sent-requests-banner">
-      <button type="button" wire:click="openSentRequests"
-              class="sent-requests-btn {{ $activeScreen === 'sent-requests' ? 'sent-requests-btn-active' : '' }}">
-        <div class="sent-req-left">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg>
-          <span>Pending Requests</span>
-        </div>
-        <span class="sent-req-badge">{{ count($sentRequests) }}</span>
-      </button>
-    </div>
-    @endif
-
-    {{-- Incoming Requests --}}
-    @if($pendingRequests && count($pendingRequests) > 0)
-    <div class="request-section">
-      <button type="button" class="request-header" wire:click="toggleRequests" aria-expanded="{{ $showRequests ? 'true' : 'false' }}">
-        <div class="request-title">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span>Requests</span>
-        </div>
-        <div class="request-header-right">
-          <span class="request-count">{{ count($pendingRequests) }}</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:{{ $showRequests ? 'rotate(180deg)' : 'rotate(0)' }};transition:transform .2s"><path d="M6 9l6 6 6-6"/></svg>
-        </div>
-      </button>
-      @if($showRequests)
-      <div class="request-list" role="list">
-        @foreach($pendingRequests as $request)
-        <div class="request-item" role="listitem">
-          <button type="button" wire:click="openRequest({{ $request->id }})"
-                  class="request-toggle {{ ($activeScreen === 'request-preview' && $selectedRequest?->id === $request->id) ? 'request-toggle-active' : '' }}">
-            <div class="request-user">
-              <div class="request-avatar">
-                @if($request->userOne->profile_image)
-                  <img src="{{ Storage::url($request->userOne->profile_image) }}"
-                       alt="{{ $request->userOne->name }}"
-                       style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;"
-                       onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='flex';">
-                  <span style="display:none;width:100%;height:100%;border-radius:50%;align-items:center;justify-content:center;font-weight:700;font-size:.8rem;color:#fff;">{{ strtoupper(substr($request->userOne->name,0,1)) }}</span>
-                @else
-                  {{ strtoupper(substr($request->userOne->name,0,1)) }}
-                @endif
-              </div>
-              <div class="request-user-info">
-                <div class="request-user-name">{{ $request->userOne->name }}</div>
-                <div class="request-user-text">Wants to connect</div>
-              </div>
-            </div>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
-          </button>
-        </div>
-        @endforeach
-      </div>
-      @endif
-    </div>
+    {{-- Chat requests --}}
+    @if($pendingRequests || $sentRequests)
+    <button type="button" wire:click="openRequests" class="requests-btn {{ $activeScreen === 'requests' ? 'requests-btn--on' : '' }}">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+      <span class="requests-btn-text">
+        Chat requests
+        <small>{{ collect([$pendingRequests ? count($pendingRequests) . ' to answer' : null, $sentRequests ? count($sentRequests) . ' sent' : null])->filter()->join(' · ') }}</small>
+      </span>
+      @if($pendingRequests)<span class="announce-badge" aria-hidden="true">{{ count($pendingRequests) }}</span>@endif
+    </button>
     @endif
 
     {{-- Conversations List --}}
@@ -561,6 +467,14 @@
 
       {{-- Chat Content (Messages) --}}
       @if($activeTab === 'chat')
+      {{-- Group admins: people who used the invite link and wait for an answer --}}
+      @if($waiting = count($this->joinRequests))
+      <button type="button" class="join-bar" wire:key="join-bar" wire:click="openGroupPanel">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        <span>{{ $waiting === 1 ? $this->joinRequests[0]['name'] . ' wants to join' : $waiting . ' people want to join' }}</span>
+        <strong>Review</strong>
+      </button>
+      @endif
       {{-- Pinned messages: the newest one, and the others when the list is opened --}}
       @if($this->pins)
       <div class="pinned-list" wire:key="pinned-list-{{ $selectedConversationId }}" x-data="{ open: false }">
@@ -762,7 +676,7 @@
                     }
                   @endphp
                   @if($extraOnly)
-                    <p class="fwd-extra-text">{{ $extraOnly }}</p>
+                    <p class="fwd-extra-text">{!! \App\Models\Message::linksHtml($extraOnly) !!}</p>
                   @endif
                   <div class="fwd-chat-card">
                     <div class="fwd-chat-card-header">
@@ -827,12 +741,12 @@
                         @php $fwdBody = $message->forwardedFrom->body ?? ''; $fwdIsLong = mb_strlen($fwdBody) > 180 || substr_count($fwdBody, "\n") >= 3; @endphp
                         @if($fwdIsLong)
                           <div class="msg-text-wrap" id="msg-wrap-fwd-{{ $message->id }}">
-                            <span class="msg-text">{!! e($fwdBody) !!}</span>
+                            <span class="msg-text">{!! \App\Models\Message::linksHtml($fwdBody) !!}</span>
                             <button type="button" class="msg-read-more" aria-expanded="false"
                                     onclick="window._toggleReadMore(this)" aria-label="Read more">Read more</button>
                           </div>
                         @else
-                          {{ $fwdBody }}
+                          {!! \App\Models\Message::linksHtml($fwdBody) !!}
                         @endif
                       @endif
                     </div>
@@ -1558,94 +1472,9 @@
       @endif
       {{-- End Photos Tab --}}
 
-    {{-- â•â• INCOMING REQUEST PREVIEW â•â• --}}
-    @elseif($activeScreen === 'request-preview' && $selectedRequest)
-      <div class="request-preview-screen">
-        <div class="request-preview-card">
-
-          {{-- Glow ring + avatar --}}
-          <div class="rpc-avatar-ring">
-            <div class="rpc-avatar">
-              @if($selectedRequest->userOne->profile_image)
-                <img src="{{ Storage::url($selectedRequest->userOne->profile_image) }}"
-                     alt="{{ $selectedRequest->userOne->name }}"
-                     class="rpc-avatar-img"
-                     onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='flex';">
-                <span class="rpc-avatar-initials"
-                      style="display:none;background:{{ \App\Helpers\AvatarColor::gradient($selectedRequest->userOne->id) }};">
-                  {{ strtoupper(substr($selectedRequest->userOne->name,0,1)) }}
-                </span>
-              @else
-                <span class="rpc-avatar-initials"
-                      style="background:{{ \App\Helpers\AvatarColor::gradient($selectedRequest->userOne->id) }};">
-                  {{ strtoupper(substr($selectedRequest->userOne->name,0,1)) }}
-                </span>
-              @endif
-            </div>
-          </div>
-
-          {{-- Name + subtitle --}}
-          <h2 class="rpc-title">{{ $selectedRequest->userOne->name }}</h2>
-          <p class="rpc-subtitle">wants to connect with you</p>
-          <p class="rpc-hint">Accept to start chatting.</p>
-
-          {{-- Actions --}}
-          <div class="rpc-actions">
-            <button wire:click="acceptRequest({{ $selectedRequest->id }})"
-                    class="rpc-btn rpc-btn--accept"
-                    wire:loading.attr="disabled">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              <span wire:loading.remove wire:target="acceptRequest({{ $selectedRequest->id }})">Accept</span>
-              <span wire:loading wire:target="acceptRequest({{ $selectedRequest->id }})">Accepting…</span>
-            </button>
-            <button wire:click="rejectRequest({{ $selectedRequest->id }})"
-                    class="rpc-btn rpc-btn--decline"
-                    wire:loading.attr="disabled">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              Decline
-            </button>
-          </div>
-        </div>
-      </div>
-
-    {{-- â•â• SENT REQUESTS â•â• --}}
-    @elseif($activeScreen === 'sent-requests')
-      <div class="pending-page">
-        <div class="pending-page-header">
-          <div class="pending-page-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg></div>
-          <div><h2 class="pending-page-title">Pending Requests</h2><p class="pending-page-subtitle">Waiting for others to accept</p></div>
-        </div>
-        <div class="pending-grid">
-          @forelse($sentRequests as $request)
-          <div class="pending-card" wire:key="sent-{{ $request->id }}">
-            <div class="pending-card-left">
-              <div class="pending-avatar">
-                @if($request->userTwo->profile_image)
-                  <img src="{{ Storage::url($request->userTwo->profile_image) }}"
-                       alt="{{ $request->userTwo->name }}"
-                       style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;"
-                       onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='flex';">
-                  <span style="display:none;width:100%;height:100%;border-radius:50%;align-items:center;justify-content:center;font-weight:700;font-size:.88rem;color:#fff;">{{ strtoupper(substr($request->userTwo->name,0,1)) }}</span>
-                @else
-                  {{ strtoupper(substr($request->userTwo->name,0,1)) }}
-                @endif
-              </div>
-              <div class="pending-user-meta">
-                <div class="pending-user-name">{{ $request->userTwo->name }}</div>
-                <div class="pending-user-email">{{ $request->userTwo->email }}</div>
-                <div class="pending-user-time">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  Sent {{ $request->created_at->diffForHumans() }}
-                </div>
-              </div>
-            </div>
-            <div class="pending-status"><span class="pending-status-badge">Awaiting Response</span></div>
-          </div>
-          @empty
-          <div class="pending-empty"><h3>No pending requests</h3><p>When you send requests, they'll appear here.</p></div>
-          @endforelse
-        </div>
-      </div>
+    {{-- == CHAT REQUESTS == --}}
+    @elseif($activeScreen === 'requests')
+      @include('livewire.chat.partials.requests-screen')
 
     {{-- â•â• EMPTY STATE â•â• --}}
     {{-- == ANNOUNCEMENTS == --}}
@@ -1868,6 +1697,10 @@
 
 @if($showPollModal)
 @include('livewire.chat.partials.poll-modal')
+@endif
+
+@if($requestTo)
+@include('livewire.chat.partials.request-form')
 @endif
 
 @if($reportMessageId)
