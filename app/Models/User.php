@@ -57,6 +57,8 @@ class User extends Authenticatable
         static::deleting(function (User $user) use (&$groups) {
             $groups[$user->id] = \Illuminate\Support\Facades\DB::table('group_members')
                 ->where('user_id', $user->id)->where('role', 'admin')->pluck('conversation_id')->all();
+            // A task on a group's list stays when the person it was for is gone
+            Task::where('for_group', true)->where('assigned_to', $user->id)->update(['assigned_to' => null]);
         });
         static::deleted(function (User $user) use (&$groups) {
             Conversation::whereKey($groups[$user->id] ?? [])->get()->each->ensureAdmin();

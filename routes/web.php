@@ -86,6 +86,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/chat/files/{message}', \App\Http\Controllers\ChatFileController::class)
         ->whereNumber('message')
         ->name('chat.file');
+    Route::get('/chat/thread-files/{reply}', [\App\Http\Controllers\ChatFileController::class, 'thread'])
+        ->whereNumber('reply')
+        ->name('chat.thread-file');
 
     // Download a chat as a text file
     Route::get('/chat/{conversation}/export', \App\Http\Controllers\ChatExportController::class)

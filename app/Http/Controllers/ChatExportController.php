@@ -56,7 +56,8 @@ class ChatExportController extends Controller
                         fwrite($out, $this->line($message) . "\r\n");
                         foreach ($message->threadReplies as $reply) {
                             fwrite($out, '    ↳ [' . $reply->created_at->format('d/m/Y, g:i A') . '] ' . ($reply->sender?->name ?? 'Unknown') . ': '
-                                . str_replace(["\r\n", "\n"], "\r\n", $reply->body) . "\r\n");
+                                . ($reply->file_path ? ($reply->type === 'image' ? '📷 Photo: ' : '📎 File: ') . $reply->fileName() . ' ' . $reply->fileUrl() . ' ' : '')
+                                . str_replace(["\r\n", "\n"], "\r\n", $reply->body) . ($reply->edited_at ? ' (edited)' : '') . "\r\n");
                         }
                         $count++;
                     }

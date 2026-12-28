@@ -13,7 +13,7 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Somebody answered in a thread, or an answer was deleted. */
+/** Somebody answered in a thread, or an answer was changed or deleted. */
 class ThreadChanged implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets;
@@ -25,9 +25,10 @@ class ThreadChanged implements ShouldBroadcastNow
     /**
      * Tell the group. Followers get their own copy with the text, those who
      * muted the group one without a notification, so nobody can see who did.
-     * "@Ravi" reaches Ravi also when they muted the group.
+     * "@Ravi" reaches Ravi also when they muted the group. $more is how many
+     * files were sent together with this one.
      */
-    public static function announce(Message $root, Conversation $group, ?ThreadReply $reply = null, array $mentioned = []): void
+    public static function announce(Message $root, Conversation $group, ?ThreadReply $reply = null, array $mentioned = [], int $more = 0): void
     {
         $everyone  = $group->recipientIds((int) auth()->id());
         $following = array_values(array_intersect($everyone, ThreadFollower::where('message_id', $root->id)
@@ -38,7 +39,7 @@ class ThreadChanged implements ShouldBroadcastNow
 
         $base = ['conversationId' => $group->id, 'messageId' => $root->id];
         self::to($notify, $base + ['follows' => true, 'replyId' => $reply?->id, 'by' => auth()->user()->name,
-            'group' => $group->name, 'text' => Str::limit((string) $reply?->body, 120)]);
+            'group' => $group->name, 'text' => Str::limit((string) $reply?->summary(), 120) . ($more ? " (+$more)" : '')]);
         self::to(array_diff($following, $notify), $base + ['follows' => true]);
         self::to(array_diff($everyone, $following), $base + ['follows' => false]);
     }

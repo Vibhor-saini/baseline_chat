@@ -427,6 +427,15 @@
                       aria-label="Photos">
                 Photos
               </button>
+              @if($selectedConversation->is_group)
+              @php $openTasks = $this->groupTaskCounts['open']; @endphp
+              <button type="button"
+                      class="chat-header-tab {{ $activeTab === 'tasks' ? 'chat-header-tab--active' : '' }}"
+                      wire:click="setActiveTab('tasks')"
+                      aria-label="Tasks{{ $openTasks ? ", $openTasks open" : '' }}">
+                Tasks @if($openTasks)<span class="chat-header-tab-count">{{ $openTasks > 99 ? '99+' : $openTasks }}</span>@endif
+              </button>
+              @endif
             </div>
           </div>
           
@@ -1182,43 +1191,7 @@
         @enderror
 
         {{-- Files waiting to be sent; each one goes as its own message --}}
-        @if(count($attachments))
-        <div class="attach-tray" wire:key="attach-tray">
-          <div class="attach-tray-head">
-            <span>{{ count($attachments) }} {{ count($attachments) === 1 ? 'file' : 'files' }} ready to send</span>
-            @if(count($attachments) > 1)
-            <button type="button" class="attach-tray-clear" wire:click="$set('attachments', [])">Remove all</button>
-            @endif
-          </div>
-          <div class="attach-tray-list">
-            @foreach($attachments as $i => $file)
-            @php
-              $fileName  = $file->getClientOriginalName();
-              $isImage   = str_starts_with((string) $file->getMimeType(), 'image/');
-              $thumbnail = $isImage && $file->isPreviewable() ? $file->temporaryUrl() : null;
-              $bytes     = (int) $file->getSize();
-              $fileSize  = $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : max(1, round($bytes / 1024)) . ' KB';
-            @endphp
-            <div class="attach-chip" wire:key="attach-{{ $i }}-{{ $file->getFilename() }}">
-              @if($thumbnail)
-                <img src="{{ $thumbnail }}" alt="" class="attach-chip-thumb">
-              @else
-                <span class="attach-chip-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                </span>
-              @endif
-              <span class="attach-chip-text">
-                <span class="attach-chip-name" title="{{ $fileName }}">{{ $fileName }}</span>
-                <span class="attach-chip-size">{{ $fileSize }}</span>
-              </span>
-              <button type="button" class="attach-chip-remove" wire:click="removeAttachment({{ $i }})" title="Remove" aria-label="Remove {{ $fileName }}">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </button>
-            </div>
-            @endforeach
-          </div>
-        </div>
-        @endif
+        @include('livewire.chat.partials.attach-tray', ['files' => $attachments, 'list' => 'attachments', 'remove' => 'removeAttachment'])
 
         {{-- Shown while recording a voice message; chat.js fills it in --}}
         <div class="voice-rec-bar" id="voiceRecBar" wire:ignore hidden role="status" aria-live="polite">
@@ -1377,9 +1350,9 @@
                 <div class="file-name" title="{{ $file['name'] }}">{{ $file['name'] }}</div>
                 <div class="file-meta">
                   <span class="file-size">{{ $file['size_formatted'] }}</span>
-                  <span class="file-meta-sep">â€¢</span>
+                  <span class="file-meta-sep">•</span>
                   <span class="file-date">{{ $file['sent_at'] }}</span>
-                  <span class="file-meta-sep">â€¢</span>
+                  <span class="file-meta-sep">•</span>
                   <span class="file-sender">{{ $file['sender_name'] }}</span>
                 </div>
               </div>
@@ -1471,6 +1444,10 @@
       </div>
       @endif
       {{-- End Photos Tab --}}
+
+      @if($activeTab === 'tasks' && $selectedConversation->is_group)
+      @include('livewire.chat.partials.group-tasks')
+      @endif
 
     {{-- == CHAT REQUESTS == --}}
     @elseif($activeScreen === 'requests')

@@ -98,11 +98,10 @@
             <time title="{{ $item->created_at->format('j M Y, g:i A') }}">{{ $item->created_at->format($item->created_at->isToday() ? 'g:i A' : ($item->created_at->isCurrentYear() ? 'j M' : 'j M Y')) }}</time>
           </span>
           <span class="search-row-text">
-            @if($reply) {!! $text !!}
-            @elseif($message->type === 'image') 📷 Photo{!! $text !== '' ? ': ' . $text : '' !!}
-            @elseif($message->type === 'voice') 🎤 Voice message ({{ $message->durationLabel() }})
-            @elseif($message->type === 'file') 📎 {!! $this->foundHtml($message->fileName(), $found['words']) !!}{!! $text !== '' ? ': ' . $text : '' !!}
-            @elseif($message->type === 'poll') 📊 {!! $text !!}
+            @if($item->type === 'image') 📷 Photo{!! $text !== '' ? ': ' . $text : '' !!}
+            @elseif($item->type === 'voice') 🎤 Voice message ({{ $message->durationLabel() }})
+            @elseif($item->type === 'file') 📎 {!! $this->foundHtml($item->fileName(), $found['words']) !!}{!! $text !== '' ? ': ' . $text : '' !!}
+            @elseif($item->type === 'poll') 📊 {!! $text !!}
             @else {!! $text !== '' ? $text : 'Forwarded message' !!}
             @endif
           </span>

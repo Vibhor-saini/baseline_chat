@@ -8,6 +8,7 @@ use App\Models\ThreadFollower;
 use App\Models\ThreadReply;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * Threads: the answers to one group message in a panel of their own, so the
@@ -23,6 +24,13 @@ trait ManagesThreads
 
     #[Locked]
     public int $threadShown = self::THREAD_PAGE;
+
+    #[Locked]
+    public ?int $threadEditId = null;   // my answer that is being changed
+
+    /** Photos and files waiting in the thread's box; chat.js uploads them one at a time into $threadIncoming. */
+    public array $threadAttachments = [];
+    public $threadIncoming = null;
 
     /** Threads I follow with new answers, for the sidebar. */
     public int $newThreads = 0;
@@ -58,7 +66,8 @@ trait ManagesThreads
 
     public function closeThread(): void
     {
-        $this->reset('threadId', 'threadShown');
+        $this->reset('threadId', 'threadShown', 'threadEditId', 'threadAttachments', 'threadIncoming');
+        $this->resetErrorBag('threadAttachments');
         $this->forgetThreads();
     }
 
@@ -68,27 +77,55 @@ trait ManagesThreads
         $this->forgetThreads();
     }
 
+    public function updatedThreadIncoming(): void
+    {
+        if (! $this->threadId) {   // closed while the file was going up
+            $this->threadIncoming = null;
+            return;
+        }
+        $this->takeIncoming('threadIncoming', 'threadAttachments');
+    }
+
+    public function removeThreadAttachment(int $index): void
+    {
+        unset($this->threadAttachments[$index]);
+        $this->threadAttachments = array_values($this->threadAttachments);
+        $this->resetErrorBag('threadAttachments');
+    }
+
     /** @return bool whether it was sent, so the browser knows to empty the box */
     public function sendThreadReply(string $body): bool
     {
-        $root = $this->threadId ? $this->threadRoot($this->threadId) : null;
-        $body = trim($body);
-        if ($body === '') return false;
+        $root  = $this->threadId ? $this->threadRoot($this->threadId) : null;
+        $body  = trim($body);
+        $files = array_values(array_filter($this->threadAttachments));
+        if ($body === '' && ! $files) return false;
 
-        $problem = match (true) {
-            ! $root                                         => 'You can\'t answer in this thread anymore.',
-            (bool) $root->deleted_at                        => 'This message was deleted, so nobody can answer it anymore.',
-            $this->isSendingOff($root->conversation)        => 'Only admins can send messages in this group.',
-            mb_strlen($body) > ThreadReply::MAX_LENGTH      => 'Keep it under ' . number_format(ThreadReply::MAX_LENGTH) . ' characters.',
-            default                                         => null,
-        };
+        $problem = $this->threadProblem($root, $body);
+        // Check every file again: the list is a public property the browser can change
+        if (count($files) > self::MAX_ATTACHMENTS) $problem ??= 'You can send up to ' . self::MAX_ATTACHMENTS . ' files at a time.';
+        foreach ($files as $file) $problem ??= $this->attachmentProblem($file);
         if ($problem) {
             $this->dispatch('drop-send-error', message: $problem);
             return false;
         }
 
-        $me    = auth()->id();
-        $reply = ThreadReply::create(['message_id' => $root->id, 'sender_id' => $me, 'body' => $body]);
+        // One answer per file, the text with the first, as in the main chat
+        $me   = auth()->id();
+        $rows = array_map(fn (TemporaryUploadedFile $file) => [
+            'type'      => str_starts_with((string) $file->getMimeType(), 'image/') ? 'image' : 'file',
+            'file_path' => $this->storeChatFile($file, $root->conversation),
+            'file_name' => $file->getClientOriginalName(),
+        ], $files) ?: [['type' => 'text']];
+        $sent = array_map(fn ($row, $i) => ThreadReply::create($row + [
+            'message_id' => $root->id,
+            'sender_id'  => $me,
+            'body'       => $i === 0 ? $body : '',
+        ]), $rows, array_keys($rows));
+        $reply = $sent[0];
+
+        $this->threadAttachments = [];
+        $this->resetErrorBag('threadAttachments');
 
         $group     = $root->conversation;
         $others    = $group->members()->where('users.id', '!=', $me)->pluck('users.name', 'users.id')->all();
@@ -96,13 +133,69 @@ trait ManagesThreads
 
         if ($root->sender_id !== $me && isset($others[$root->sender_id])) ThreadFollower::start($root->id, $root->sender_id, $reply->id - 1);
         foreach ($mentioned as $userId) ThreadFollower::start($root->id, $userId, $reply->id - 1, again: true);
-        ThreadFollower::start($root->id, $me, $reply->id, again: true);
+        ThreadFollower::start($root->id, $me, end($sent)->id, again: true);
 
         $this->markThreadRead();
-        ThreadChanged::announce($root, $group, $reply, $mentioned);
+        ThreadChanged::announce($root, $group, $reply, $mentioned, count($sent) - 1);
         $this->dispatch('thread-replied');
 
         return true;
+    }
+
+    /** Why nobody, or not this user, can write this in the thread; null when it is fine. */
+    private function threadProblem(?Message $root, string $body): ?string
+    {
+        return match (true) {
+            ! $root                                    => 'You can\'t answer in this thread anymore.',
+            (bool) $root->deleted_at                   => 'This message was deleted, so nobody can answer it anymore.',
+            $this->isSendingOff($root->conversation)   => 'Only admins can send messages in this group.',
+            mb_strlen($body) > ThreadReply::MAX_LENGTH => 'Keep it under ' . number_format(ThreadReply::MAX_LENGTH) . ' characters.',
+            default                                    => null,
+        };
+    }
+
+    /* ── Changing an answer ──────────────────────────────────────────── */
+
+    public function startThreadEdit(int $replyId): void
+    {
+        $this->threadEditId = $this->myThreadReply($replyId)?->id;
+        $this->forgetThreads();
+    }
+
+    public function cancelThreadEdit(): void
+    {
+        $this->threadEditId = null;
+    }
+
+    /** The text of my own answer, or the text under my photo or file. */
+    public function updateThreadReply(string $body): void
+    {
+        $reply = $this->threadEditId ? $this->myThreadReply($this->threadEditId) : null;
+        if (! $reply) {   // deleted meanwhile
+            $this->cancelThreadEdit();
+            $this->forgetThreads();
+            return;
+        }
+
+        $root    = $this->threadRoot($this->threadId);
+        $body    = trim($body);
+        $problem = $this->threadProblem($root, $body) ?? ($body === '' && ! $reply->file_path ? 'Write something, or delete the reply.' : null);
+        if ($problem) {
+            $this->dispatch('drop-send-error', message: $problem);
+            return;
+        }
+
+        $this->cancelThreadEdit();
+        if ($body === (string) $reply->body) return;
+
+        $reply->update(['body' => $body, 'edited_at' => now()]);
+        $this->forgetThreads();
+        ThreadChanged::announce($root, $root->conversation);
+    }
+
+    private function myThreadReply(int $replyId): ?ThreadReply
+    {
+        return $this->threadId ? ThreadReply::where(['message_id' => $this->threadId, 'sender_id' => auth()->id()])->find($replyId) : null;
     }
 
     /** Your own answer, or anyone's when you are a group admin. */
@@ -120,6 +213,7 @@ trait ManagesThreads
         abort_unless($isMine || $group->isAdmin(auth()->id()), 403);
 
         $reply->delete();
+        if ($this->threadEditId === $reply->id) $this->cancelThreadEdit();
         $this->forgetThreads();
         ThreadChanged::announce($root, $group);
 

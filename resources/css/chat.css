@@ -7379,7 +7379,11 @@ button.chat-header-members:hover { color: var(--text-primary); }
 /* ── Tasks ──────────────────────────────────────────────────────────────── */
 .announce-page .tasks-page-icon { color: var(--accent-bright); background: var(--accent-dim); border-color: var(--border-accent); }
 .tasks-page .announce-page-header, .task-tabs, .task-list { max-width: 760px; }
-.tasks-page .tasks-new { width: auto; margin-left: auto; padding: 9px 16px; white-space: nowrap; }
+.group-tasks { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 24px; }
+.group-tasks-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 760px; margin-bottom: 8px; }
+.group-tasks-head .task-tabs { margin: 0; }
+.chat-header-tab-count { margin-left: 3px; padding: 0 6px; border-radius: 6px; background: var(--accent); color: #fff; font-size: .68rem; font-weight: 600; }
+.group-tasks .tasks-new, .tasks-page .tasks-new { width: auto; margin-left: auto; padding: 9px 16px; white-space: nowrap; }
 .task-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 
 .task-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--border-subtle); }
@@ -7397,6 +7401,8 @@ button.chat-header-members:hover { color: var(--text-primary); }
     background: none; color: transparent; cursor: pointer;
 }
 .task-check:hover { border-color: var(--accent-bright); color: var(--accent-bright); }
+.task-check:disabled { cursor: default; opacity: .55; }
+.task-check:disabled:not(.task-check--done):hover { border-color: var(--text-muted); color: transparent; }
 .task-check--done, .task-check--done:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 .task-check:focus-visible, .task-actions button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 
@@ -7461,11 +7467,33 @@ button.chat-header-members:hover { color: var(--text-primary); }
 .thread-avatar { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 30px; height: 30px; overflow: hidden; border-radius: 50%; font-size: .78rem; font-weight: 700; color: #fff; }
 .thread-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .thread-reply-main { flex: 1; min-width: 0; }
-.thread-delete { padding: 5px; opacity: 0; }
-.thread-reply:hover .thread-delete, .thread-delete:focus-visible { opacity: 1; }
+.thread-act { padding: 5px; opacity: 0; }
+.thread-act + .thread-act { margin-left: -8px; }
+.thread-reply:hover .thread-act, .thread-act:focus-visible { opacity: 1; }
 .thread-delete:hover { background: var(--danger-dim); color: var(--danger); }
-@media (hover: none) { .thread-delete { opacity: 1; } }
-.thread-form { position: relative; display: flex; align-items: flex-end; gap: 8px; margin: 10px 12px 14px; padding: 6px 6px 6px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-raised); }
+@media (hover: none) { .thread-act { opacity: 1; } }
+.thread-text small { font-size: .72rem; color: var(--text-secondary); }
+.thread-photo { display: block; max-width: 100%; margin: 4px 0; padding: 0; border: 0; border-radius: 8px; background: none; overflow: hidden; cursor: pointer; }
+.thread-photo img { display: block; max-width: 100%; max-height: 200px; border-radius: 8px; }
+.thread-file { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin: 4px 0; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-raised); font-size: .82rem; text-decoration: none; color: var(--text-primary); }
+.thread-file:hover { border-color: var(--accent-bright); }
+.thread-file svg { flex-shrink: 0; color: var(--accent-bright); }
+.thread-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-edit textarea { display: block; width: 100%; min-height: 38px; max-height: 200px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--accent-bright); border-radius: 8px; outline: 0; box-shadow: none; resize: none; field-sizing: content; background: var(--bg-raised); font: inherit; font-size: .88rem; line-height: 1.5; color: var(--text-primary); }
+.thread-edit div { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.thread-edit button { padding: 6px 12px; border: 1px solid var(--border-subtle); border-radius: 7px; background: none; font: inherit; font-size: .78rem; font-weight: 600; color: var(--text-primary); cursor: pointer; }
+.thread-edit .thread-edit-save { border-color: transparent; background: var(--accent); color: #fff; }
+.thread-box { margin: 10px 12px 14px; }
+.thread-box .attach-tray-list { flex-direction: column; max-height: 170px; overflow: hidden auto; }
+.thread-box .attach-chip { flex-shrink: 0; width: 100%; max-width: none; }
+.thread-error { margin: 0 0 8px; }
+.thread-upload { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: .78rem; color: var(--text-secondary); }
+.thread-upload[hidden] { display: none; }
+.thread-upload span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-upload button { padding: 0; border: 0; background: none; font: inherit; color: var(--accent-bright); cursor: pointer; }
+.thread-attach { position: relative; }
+.thread-attach:focus-within { outline: 2px solid var(--accent-bright); }
+.thread-form { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-raised); }
 .thread-form:focus-within { border-color: var(--accent-bright); }
 .thread-form textarea { flex: 1; min-width: 0; min-height: 36px; max-height: 160px; padding: 7px 0; border: 0; outline: 0; box-shadow: none; resize: none; field-sizing: content; background: transparent; font: inherit; font-size: .9rem; line-height: 1.5; color: var(--text-primary); }
 .thread-form textarea:focus { border: 0; outline: 0; box-shadow: none; }

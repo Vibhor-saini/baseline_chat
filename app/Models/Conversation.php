@@ -151,6 +151,14 @@ class Conversation extends Model
         return $this->members()->wherePivot('role', 'admin')->whereKey($userId)->exists();
     }
 
+    /** 'admin', 'member', or null for somebody who is not in the group. */
+    public function roleOf(int $userId): ?string
+    {
+        return $this->roles[$userId] ??= DB::table('group_members')->where('conversation_id', $this->id)->where('user_id', $userId)->value('role');
+    }
+
+    private array $roles = [];
+
     /** False for a member of a group where only admins can send messages. */
     public function canSend(int $userId): bool
     {
@@ -189,6 +197,9 @@ class Conversation extends Model
     {
         $this->members()->detach($userId);
         MessageReceipt::forget($userId, $this->id);
+        // Their open tasks on the group's list are for anyone again
+        Task::where(['conversation_id' => $this->id, 'for_group' => true, 'assigned_to' => $userId])
+            ->whereNull('done_at')->update(['assigned_to' => null]);
         $this->increment('channel_key');
     }
 

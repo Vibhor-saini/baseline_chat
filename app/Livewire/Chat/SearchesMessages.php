@@ -91,31 +91,30 @@ trait SearchesMessages
             // Every voice message has the same made-up file name
             $messages->where(fn ($q) => $q->whereRaw("messages.body like ? escape '!'", [$like])
                 ->orWhere(fn ($file) => $file->where('messages.type', '!=', 'voice')->whereRaw("messages.file_name like ? escape '!'", [$like])));
-            $replies->whereRaw("body like ? escape '!'", [$like]);
+            $replies->where(fn ($q) => $q->whereRaw("thread_replies.body like ? escape '!'", [$like])
+                ->orWhereRaw("thread_replies.file_name like ? escape '!'", [$like]));
         }
 
         [$since, $until] = $this->findDates($find);
+        $type = $find['type'];
         foreach ([[$messages, 'messages.'], [$replies, 'thread_replies.']] as [$query, $table]) {
             if ($find['from']) $query->where($table . 'sender_id', $find['from']);
             if ($since) $query->where($table . 'created_at', '>=', $since);
             if ($until) $query->where($table . 'created_at', '<', $until);
-            if ($find['type'] === 'link') $query->where(fn ($q) => $q->where($table . 'body', 'like', '%http://%')->orWhere($table . 'body', 'like', '%https://%'));
-        }
-
-        $type = $find['type'];
-        if (isset(self::FIND_FILES[$type])) {
-            $messages->where('messages.type', 'file')->where(function ($q) use ($type) {
-                foreach (self::FIND_FILES[$type] as $ending) $q->orWhereRaw('coalesce(messages.file_name, messages.file_path) like ?', ['%.' . $ending]);
-            });
-        } elseif ($type && $type !== 'link') {
-            $messages->where('messages.type', $type);
+            if ($type === 'link') {
+                $query->where(fn ($q) => $q->where($table . 'body', 'like', '%http://%')->orWhere($table . 'body', 'like', '%https://%'));
+            } elseif (isset(self::FIND_FILES[$type])) {
+                $query->where($table . 'type', 'file')->where(function ($q) use ($type, $table) {
+                    foreach (self::FIND_FILES[$type] as $ending) $q->orWhereRaw("coalesce({$table}file_name, {$table}file_path) like ?", ['%.' . $ending]);
+                });
+            } elseif ($type) {
+                $query->where($table . 'type', $type);
+            }
         }
 
         // Only the ids are put together; the page then loads what it shows
         $all = $messages->selectRaw("messages.id as id, messages.created_at as sent_at, 0 as is_reply")->toBase();
-        if (in_array($type, ['', 'text', 'link'], true)) {
-            $all->unionAll($replies->selectRaw('thread_replies.id as id, thread_replies.created_at as sent_at, 1 as is_reply')->toBase());
-        }
+        $all->unionAll($replies->selectRaw('thread_replies.id as id, thread_replies.created_at as sent_at, 1 as is_reply')->toBase());
         $rows  = DB::query()->fromSub($all, 'found');
         $total = (clone $rows)->count();
         $rows  = $rows->orderByDesc('sent_at')->orderByDesc('id')->take($this->findShown)->get();

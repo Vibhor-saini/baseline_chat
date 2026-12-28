@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use App\Models\ThreadReply;
 use App\Models\User;
 use App\Models\Message;
 use App\Models\MessageReceipt;
@@ -819,6 +820,8 @@ class Index extends Component
         $this->selectedConversation   = Conversation::with(['userOne', 'userTwo'])
             ->findOrFail($conversationId);
         $this->selectedConversationId = $conversationId;
+        $this->groupTaskTab           = 'open';
+        if ($this->activeTab === 'tasks' && ! $conversation->is_group) $this->activeTab = 'chat';
 
         // ── Restore draft for the new conversation ────────────────────────
         $this->body = $this->draftBodies[(string) $conversationId] ?? '';
@@ -886,6 +889,7 @@ class Index extends Component
             ->with('sender:id,name')
             ->latest('id')
             ->get();
+        $files = $this->withThreadFiles($files, $conversationId, 'file');
 
         $this->conversationFiles = $files->map(function ($message) {
             $filePath = $message->file_path;
@@ -903,7 +907,7 @@ class Index extends Component
             }
 
             return [
-                'id' => $message->id,
+                'id' => $message instanceof ThreadReply ? 'thread-' . $message->id : $message->id,
                 'name' => $fileName,
                 'extension' => strtolower($extension),
                 'size' => $fileSize,
@@ -914,6 +918,17 @@ class Index extends Component
                 'sender_name' => $message->sender->name ?? 'Unknown',
             ];
         })->all();
+    }
+
+    /** Photos or files sent in the threads of a group, put between those of the chat itself. */
+    private function withThreadFiles($files, int $conversationId, string $type)
+    {
+        if (! $this->isGroup($conversationId)) return $files;
+
+        $roots   = Message::withTrashed()->where('conversation_id', $conversationId)->notClearedBy(auth()->id())->select('messages.id');
+        $replies = ThreadReply::whereIn('message_id', $roots)->where('type', $type)->with('sender:id,name')->latest('id')->get();
+
+        return $files->concat($replies)->sortByDesc('created_at')->values();
     }
 
     /**
@@ -963,14 +978,15 @@ class Index extends Component
             ->with('sender:id,name')
             ->latest('id')
             ->get();
+        $photos = $this->withThreadFiles($photos, $conversationId, 'image');
 
         $this->conversationPhotos = $photos->map(function ($message) {
             $filePath = $message->file_path;
             $fileName = $message->file_name ?? basename($filePath);
 
             return [
-                'id' => $message->id,
-                'message_id' => $message->id, // For lightbox navigation
+                'id' => $message instanceof ThreadReply ? 'thread-' . $message->id : $message->id,
+                'message_id' => $message instanceof ThreadReply ? $message->message_id : $message->id, // For lightbox navigation
                 'name' => $fileName,
                 'url' => $message->fileUrl(),
                 'thumbnail_url' => $message->fileUrl(), // For now, same as full image
@@ -1497,14 +1513,20 @@ class Index extends Component
      */
     public function updatedIncoming(): void
     {
-        $files = array_values(array_filter(is_array($this->incoming) ? $this->incoming : [$this->incoming]));
-        $this->incoming = null;
+        $this->takeIncoming('incoming', 'attachments');
+    }
+
+    /** Move an uploaded file from $from to the waiting files in $to ("attachments", or a thread's own list). */
+    private function takeIncoming(string $from, string $to): void
+    {
+        $files = array_values(array_filter(is_array($this->$from) ? $this->$from : [$this->$from]));
+        $this->$from = null;
 
         $problems = [];
         foreach ($files as $file) {
             if (! $file instanceof TemporaryUploadedFile) continue;
 
-            if (count($this->attachments) >= self::MAX_ATTACHMENTS) {
+            if (count($this->$to) >= self::MAX_ATTACHMENTS) {
                 $problems['limit'] = 'You can send up to ' . self::MAX_ATTACHMENTS . ' files at a time.';
                 continue;
             }
@@ -1512,14 +1534,14 @@ class Index extends Component
                 $problems[] = $file->getClientOriginalName() . ': ' . $why;
                 continue;
             }
-            $this->attachments[] = $file;
+            $this->$to[] = $file;
         }
 
         if ($problems) {
             // Keep any reason already shown for an earlier file of the same pick
-            $shown = $this->getErrorBag()->first('attachments');
-            $this->resetErrorBag('attachments');
-            $this->addError('attachments', trim($shown . ' ' . implode(' ', array_unique($problems))));
+            $shown = $this->getErrorBag()->first($to);
+            $this->resetErrorBag($to);
+            $this->addError($to, trim($shown . ' ' . implode(' ', array_unique($problems))));
         }
     }
 
@@ -1553,7 +1575,7 @@ class Index extends Component
         $this->dispatch('upload:errored', name: $name)->self();
 
         throw ValidationException::withMessages([
-            ($name === 'incoming' ? 'attachments' : $name) => 'That file couldn\'t be uploaded. Files can be up to 5 MB.',
+            (['incoming' => 'attachments', 'threadIncoming' => 'threadAttachments'][$name] ?? $name) => 'That file couldn\'t be uploaded. Files can be up to 5 MB.',
         ]);
     }
 

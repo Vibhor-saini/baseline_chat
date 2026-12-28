@@ -7,12 +7,14 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Something to do, usually made from a message. A task for yourself is private;
  * one for somebody else also shows under its message, for everyone in that chat.
+ * A group task is on the group's own list: any member can change it and tick it
+ * off, and it can be for one person or (assigned_to empty) for anyone.
  */
 class Task extends Model
 {
     protected $fillable = [
         'title', 'conversation_id', 'message_id', 'created_by', 'assigned_to',
-        'due_on', 'seen_at', 'done_at', 'done_by',
+        'due_on', 'seen_at', 'done_at', 'done_by', 'for_group',
     ];
 
     protected $casts = [
@@ -21,6 +23,7 @@ class Task extends Model
         'due_on'      => 'date',
         'seen_at'     => 'datetime',
         'done_at'     => 'datetime',
+        'for_group'   => 'boolean',
     ];
 
     public function conversation() { return $this->belongsTo(Conversation::class); }
@@ -28,15 +31,32 @@ class Task extends Model
     public function assignee()     { return $this->belongsTo(User::class, 'assigned_to'); }
     public function doneBy()       { return $this->belongsTo(User::class, 'done_by'); }
 
-    /** Given to somebody else (created_by is empty once that account is deleted). */
+    /** On a group's list, or given to somebody else (created_by is empty once that account is deleted). */
     public function isShared(): bool
     {
-        return $this->created_by !== $this->assigned_to;
+        return $this->for_group || $this->created_by !== $this->assigned_to;
     }
 
     public function involves(int $userId): bool
     {
         return $this->created_by === $userId || $this->assigned_to === $userId;
+    }
+
+    /** What this user may do with it: ['done' => …, 'edit' => …, 'remove' => …]. */
+    public function rightsFor(int $userId): array
+    {
+        if (! $this->for_group) {
+            return ['done' => $this->involves($userId), 'edit' => $this->created_by === $userId, 'remove' => $this->created_by === $userId];
+        }
+
+        $role  = $this->conversation?->roleOf($userId);
+        $write = $role === 'admin' || ($role && ! $this->conversation->admins_only);
+
+        return [
+            'done'   => $write || ($role && $this->assigned_to === $userId),
+            'edit'   => $write,
+            'remove' => $role === 'admin' || ($write && $this->created_by === $userId),
+        ];
     }
 
     public function isOverdue(): bool
@@ -55,6 +75,13 @@ class Task extends Model
             $this->due_on->isCurrentYear()   => $this->due_on->format('j M'),
             default                          => $this->due_on->format('j M Y'),
         };
+    }
+
+    /** Scope: the tasks of a chat that everyone in it can see. */
+    public function scopeSharedIn($query, int $conversationId)
+    {
+        return $query->where('conversation_id', $conversationId)->where(fn ($q) => $q->where('for_group', true)
+            ->orWhereNull('created_by')->orWhereColumn('created_by', '!=', 'assigned_to'));
     }
 
     /** Tasks from others this user has not seen yet. */

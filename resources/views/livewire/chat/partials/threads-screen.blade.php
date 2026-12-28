@@ -17,7 +17,7 @@
     <button type="button" class="thread-row {{ $item['unread'] ? 'thread-row--new' : '' }}" wire:key="my-thread-{{ $root->id }}" wire:click="openThreadOf({{ $root->id }})">
       <span class="thread-row-top"><span>{{ $root->conversation->name }}</span><time>{{ $last->created_at->isToday() ? $last->created_at->format('g:i A') : $last->created_at->format('j M') }}</time></span>
       <span class="thread-row-root"><b>{{ $root->sender_id === auth()->id() ? 'You' : ($root->sender?->name ?? 'Unknown') }}:</b> @include('livewire.chat.partials.thread-summary')</span>
-      <span class="thread-row-last">{{ $by }}: {{ \Illuminate\Support\Str::limit($last->body, 140) }}</span>
+      <span class="thread-row-last">{{ $by }}: {{ \Illuminate\Support\Str::limit($last->summary(), 140) }}</span>
       <span class="thread-row-count">{{ $item['count'] }} {{ $item['count'] === 1 ? 'reply' : 'replies' }}@if($item['unread']) <em>New</em>@endif</span>
     </button>
     @empty

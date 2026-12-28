@@ -130,7 +130,7 @@ class TaskTest extends TestCase
         $this->group->forceFill(['admins_only' => true])->save();
         $id = $this->message($this->asha, 'News')->id;
         $this->assertCount(1, $this->page($this->ravi, $this->group)->call('openTaskModal', $id)->instance()->taskPeople);
-        $this->assertCount(3, $this->page($this->asha, $this->group)->call('openTaskModal', $id)->instance()->taskPeople);
+        $this->assertCount(4, $this->page($this->asha, $this->group)->call('openTaskModal', $id)->instance()->taskPeople);   // with "Anyone in the group"
     }
 
     public function test_the_title_and_date_are_checked(): void

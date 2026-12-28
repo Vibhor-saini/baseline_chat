@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Message;
 use App\Models\MessageReport;
+use App\Models\ThreadReply;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -28,6 +29,20 @@ class ChatFileController extends Controller
         return $this->send($msg);
     }
 
+    /** A photo or file sent in a thread, for those who can see the message above it (also a deleted one). */
+    public function thread(int $reply): BinaryFileResponse
+    {
+        $userId = auth()->id();
+
+        $answer = ThreadReply::whereNotNull('file_path')->findOrFail($reply);
+        abort_unless(Message::withTrashed()->whereKey($answer->message_id)
+            ->whereHas('conversation', fn ($q) => $q->withParticipant($userId))
+            ->notClearedBy($userId)
+            ->exists(), 404);
+
+        return $this->send($answer);
+    }
+
     /** The file of a reported message, for an admin and only until the report is closed. */
     public function reported(int $report): BinaryFileResponse
     {
@@ -37,7 +52,7 @@ class ChatFileController extends Controller
         return $this->send($msg);
     }
 
-    private function send(Message $msg): BinaryFileResponse
+    private function send(Message|ThreadReply $msg): BinaryFileResponse
     {
         $disk = Storage::disk(Message::diskFor($msg->file_path));
         abort_unless($disk->exists($msg->file_path), 404);

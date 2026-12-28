@@ -4408,6 +4408,7 @@
         const count = e.dataTransfer.files.length;
         // Check if dropped on a conv-item
         const item = e.target.closest('.conv-item[data-conv-id]');
+        const inThread   = !item && !!e.target.closest?.('#threadPanel');
         const onOpenChat = !item && isOverOpenChat(e.target);
         clearAll();
         if (item) {
@@ -4415,12 +4416,13 @@
             if (count > 1) Livewire.dispatch('drop-send-error', { message: 'Only the first file was sent. Open the chat and drop them there to send several.' });
             handleOsFileDrop(file, item);
         }
-        else if (onOpenChat) window._attachFilesToOpenChat(e.dataTransfer.files);
+        else if (onOpenChat || inThread) window._attachFilesToOpenChat(e.dataTransfer.files, inThread);
     }, true);
 
     /** True when the pointer is over the open chat and it has a message box. */
     function isOverOpenChat(target) {
-        return !!(target?.closest?.('#teamsMain') && document.getElementById('messageInput'));
+        const box = target?.closest?.('#threadPanel') ? 'threadInput' : 'messageInput';
+        return !!(target?.closest?.('#teamsMain, #threadPanel') && document.getElementById(box));
     }
 
     async function handleOsFileDrop(file, convItem) {
@@ -4518,7 +4520,7 @@
             if (_ddOverItem) unhighlightItem(_ddOverItem);
             main?.classList.add('dd-chat-target');
             const hint = document.getElementById('ddGhostHint');
-            if (hint) hint.textContent = 'Drop to attach to this chat';
+            if (hint) hint.textContent = e.target.closest('#threadPanel') ? 'Drop to attach to this thread' : 'Drop to attach to this chat';
         } else {
             if (_ddOverItem) unhighlightItem(_ddOverItem);
             main?.classList.remove('dd-chat-target');
@@ -4723,6 +4725,7 @@
    ATTACH TO THE OPEN CHAT — picked with 📎 / 🖼, dropped on the chat, or
    pasted with Ctrl+V. Up to 10 files wait in the message box; each is sent
    as its own message, and the text goes with the first as its caption.
+   The box of an open thread works the same, with a list of its own.
 ══════════════════════════════════════════════════════ */
 (function () {
     'use strict';
@@ -4744,7 +4747,14 @@
 
     /* ── Upload progress card ── */
     const card = () => document.getElementById('teamsUploadCard');
-    function showProgress(name, index, total, pct) {
+    function showProgress(name, index, total, pct, inThread) {
+        if (inThread) {
+            const line = document.getElementById('threadUpload');
+            if (!line) return;
+            line.hidden = false;
+            line.firstElementChild.textContent = `Uploading ${total > 1 ? `${index + 1} of ${total}` : name}… ${Math.round(pct || 0)}%`;
+            return;
+        }
         const c = card();
         if (!c) return;
         c.style.display = 'flex';
@@ -4756,10 +4766,13 @@
     function hideProgress() {
         const c = card();
         if (c) c.style.display = 'none';
+        const line = document.getElementById('threadUpload');
+        if (line) line.hidden = true;
     }
 
     // Files go up one at a time: each request stays small, and a bad file
     // only stops itself, not the rest.
+    let current = 'incoming';
     let queue = [], uploading = false, stopped = false, done = 0, total = 0;
 
     function next() {
@@ -4770,35 +4783,39 @@
             return;
         }
         uploading = true;
-        const file = queue.shift();
+        const { file, inThread } = queue.shift();
         const index = done;
-        showProgress(file.name, index, total, 0);
+        hideProgress();
+        showProgress(file.name, index, total, 0, inThread);
 
         const after = () => { done++; next(); };
         // A rejected file shows its reason above the message box
-        $wire.upload('incoming', file, after, after,
-            (e) => showProgress(file.name, index, total, e.detail?.progress));
+        current = inThread ? 'threadIncoming' : 'incoming';
+        $wire.upload(current, file, after, after,
+            (e) => showProgress(file.name, index, total, e.detail?.progress, inThread));
     }
 
-    /** Adds files to the open chat's message box. False when no chat can take them. */
-    window._attachFilesToOpenChat = function (files) {
+    /** Adds files to the message box of the open chat, or of its open thread. False when it can't take them. */
+    window._attachFilesToOpenChat = function (files, inThread = false) {
+        const box = document.getElementById(inThread ? 'threadInput' : 'messageInput');
         const list = Array.from(files || []).filter(Boolean);
         const $wire = window._getChatComponent?.();
-        if (!list.length || !$wire || !document.getElementById('messageInput')) return false;
+        if (!list.length || !$wire || !box) return false;
 
         // Files already waiting plus these must fit the limit; extra ones are left out
-        const room = MAX_FILES - document.querySelectorAll('.attach-chip').length - queue.length;
+        const tray = inThread ? 'threadAttachments' : 'attachments';
+        const room = MAX_FILES - document.querySelectorAll(`[data-tray="${tray}"] .attach-chip`).length - queue.filter(q => q.inThread === inThread).length;
         if (list.length > room) {
             toast(room > 0
                 ? `You can send up to ${MAX_FILES} files at a time. Added the first ${room}.`
                 : `You can send up to ${MAX_FILES} files at a time.`);
         }
-        const take = list.slice(0, Math.max(0, room)).map(named);
+        const take = list.slice(0, Math.max(0, room)).map(file => ({ file: named(file), inThread }));
         queue.push(...take);
         total += take.length;
 
         if (!uploading && queue.length) next();
-        document.getElementById('messageInput')?.focus();
+        box.focus();
         return true;
     };
     const MAX_FILES = 10;   // same limit as the server
@@ -4823,32 +4840,33 @@
     document.addEventListener('change', (e) => {
         const input = e.target.closest?.('[data-attach-picker]');
         if (!input) return;
-        window._attachFilesToOpenChat(input.files);
+        window._attachFilesToOpenChat(input.files, input.dataset.attachPicker === 'thread');
         input.value = '';
     });
 
     document.addEventListener('click', (e) => {
-        if (!e.target.closest('#teamsUploadRemoveUploading')) return;
+        if (!e.target.closest('#teamsUploadRemoveUploading, [data-stop-upload]')) return;
         stopped = true;
         queue = [];
-        try { window._getChatComponent?.().cancelUpload('incoming'); } catch (_) {}
+        try { window._getChatComponent?.().cancelUpload(current); } catch (_) {}
         hideProgress();
     });
 
     document.addEventListener('paste', (e) => {
         const files = Array.from(e.clipboardData?.files || []);
-        if (!files.length || !document.getElementById('messageInput')) return;
+        const inThread = e.target.id === 'threadInput';
+        if (!files.length || !document.getElementById(inThread ? 'threadInput' : 'messageInput')) return;
 
         // Pasting into some other box (search, editing a message) stays as it is
         const field = e.target.closest?.('input, textarea, [contenteditable="true"]');
-        if (field && field.id !== 'messageInput') return;
+        if (field && field.id !== 'messageInput' && !inThread) return;
 
         // Cells copied from Excel or Word carry a picture of the text as well:
         // when there is text, paste the text.
         if ((e.clipboardData.getData('text/plain') || '').trim()) return;
 
         e.preventDefault();
-        window._attachFilesToOpenChat(files);
+        window._attachFilesToOpenChat(files, inThread);
     });
 })();
 

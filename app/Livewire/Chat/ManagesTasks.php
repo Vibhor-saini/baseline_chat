@@ -14,15 +14,17 @@ use Livewire\Attributes\Computed;
 /**
  * Tasks: a message (or a line written by hand) with a person, a date and a
  * done mark. The person who made it can change and remove it; the person it
- * is for can mark it done.
+ * is for can mark it done. A group also has a list of its own, which every
+ * member can add to, change and tick off; the chat shows who did what.
  */
 trait ManagesTasks
 {
     public bool   $showTaskModal = false;
     public ?int   $taskId        = null;   // the task being changed, null for a new one
     public ?int   $taskMessageId = null;   // the message a new task is made from
+    public ?int   $taskGroupId   = null;   // the group whose list a new task goes on
     public string $taskTitle     = '';
-    public int    $taskFor       = 0;
+    public int    $taskFor       = 0;      // 0 = anyone in the group
     public string $taskDue       = '';
 
     /** Tasks from others not seen yet, for the sidebar. */
@@ -30,6 +32,9 @@ trait ManagesTasks
 
     /** 'mine' | 'given' | 'done' */
     public string $taskTab = 'mine';
+
+    /** The list of the open group: 'open' | 'done' */
+    public string $groupTaskTab = 'open';
 
     /* ── The popup ───────────────────────────────────────────────────── */
 
@@ -54,53 +59,79 @@ trait ManagesTasks
         $this->showTaskModal = true;
     }
 
+    /** For the list of the open group. */
+    public function openGroupTaskModal(): void
+    {
+        $this->closeTaskModal();
+        $group = $this->selectedConversation;
+        if (! $group?->is_group || ! $this->isParticipant($group->id) || $this->isSendingOff($group)) return;
+
+        $this->taskGroupId   = $group->id;
+        $this->showTaskModal = true;
+    }
+
     public function editTask(int $taskId): void
     {
         $this->closeTaskModal();
-        $task = Task::where('created_by', auth()->id())->find($taskId);
+        $task = $this->taskICan('edit', $taskId);
         if (! $task) return;
 
         $this->taskId        = $task->id;
         $this->taskTitle     = $task->title;
-        $this->taskFor       = $task->assigned_to;
+        $this->taskFor       = (int) $task->assigned_to;
         $this->taskDue       = $task->due_on?->format('Y-m-d') ?? '';
         $this->showTaskModal = true;
     }
 
     public function closeTaskModal(): void
     {
-        $this->reset('showTaskModal', 'taskId', 'taskMessageId', 'taskTitle', 'taskFor', 'taskDue');
+        $this->reset('showTaskModal', 'taskId', 'taskMessageId', 'taskGroupId', 'taskTitle', 'taskFor', 'taskDue');
         $this->resetErrorBag(['taskTitle', 'taskFor', 'taskDue']);
-        unset($this->taskPeople);
+        unset($this->taskPeople, $this->taskIsForGroup);
     }
 
-    /** Who the task in the popup can be for: [['id' => …, 'name' => …], …], me first. */
+    /** The task in the popup is, or will be, on a group's list whoever it is for. */
+    #[Computed]
+    public function taskIsForGroup(): bool
+    {
+        return $this->taskId ? (bool) $this->taskICan('edit', $this->taskId)?->for_group : (bool) $this->taskGroupId;
+    }
+
+    /** Who the task in the popup can be for: [['id' => …, 'name' => …], …], in a group "anyone" and then me first. */
     #[Computed]
     public function taskPeople(): array
     {
         $me   = auth()->id();
-        $task = $this->taskId ? Task::where('created_by', $me)->find($this->taskId) : null;
-        $chat = $task ? $task->conversation : ($this->taskMessageId ? $this->visibleMessage($this->taskMessageId)?->conversation : null);
+        $task = $this->taskId ? $this->taskICan('edit', $this->taskId) : null;
+        $chat = match (true) {
+            (bool) $task                => $task->conversation,
+            (bool) $this->taskMessageId => $this->visibleMessage($this->taskMessageId)?->conversation,
+            default                     => Conversation::where('is_group', true)->find($this->taskGroupId),
+        };
 
-        $ids = [];
+        $ids = $anyone = [];
         // Someone who can't write in a chat can't hand out tasks in it either
         if ($chat && $chat->status === 'accepted' && $this->isParticipant($chat->id) && ! $this->isSendingOff($chat)) {
             $ids = User::canSignIn()->whereKey($chat->recipientIds($me))->pluck('id')->all();
+            if ($chat->is_group && (! $task || $task->for_group)) $anyone = [['id' => 0, 'name' => 'Anyone in the group']];
         }
-        if ($task) $ids[] = $task->assigned_to;   // stays possible, also after they left the group
+        if ($task?->assigned_to) $ids[] = $task->assigned_to;   // stays possible, also after they left the group
 
-        return User::whereKey(array_diff($ids, [$me]))->orderBy('name')->get(['id', 'name'])
-            ->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])
-            ->prepend(['id' => $me, 'name' => 'Me'])->all();
+        $others = User::whereKey(array_diff($ids, [$me]))->orderBy('name')->get(['id', 'name'])
+            ->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])->all();
+
+        return [...$anyone, ['id' => $me, 'name' => 'Me'], ...$others];
     }
 
     public function saveTask(): void
     {
         $me   = auth()->id();
-        $task = $this->taskId ? Task::where('created_by', $me)->find($this->taskId) : null;
+        $task = $this->taskId ? $this->taskICan('edit', $this->taskId) : null;
+        $list = ! $this->taskId && ! $this->taskMessageId && $this->taskGroupId ? Conversation::where('is_group', true)->find($this->taskGroupId) : null;
         $from = ! $this->taskId && $this->taskMessageId ? $this->visibleMessage($this->taskMessageId) : null;
-        // Removed meanwhile, in another window or by the sender
-        if (($this->taskId && ! $task) || (! $this->taskId && $this->taskMessageId && ! $from)) {
+        // Removed meanwhile, in another window or by the sender, or I may no longer write in the group
+        if (($this->taskId && ! $task) || (! $this->taskId && $this->taskMessageId && ! $from)
+            || ($this->taskGroupId && (! $list || ! $this->isParticipant($list->id) || $this->isSendingOff($list)))) {
             $this->closeTaskModal();
             $this->dispatch('drop-send-error', message: 'This was removed meanwhile.');
             return;
@@ -128,45 +159,82 @@ trait ManagesTasks
 
         $before    = $task?->assigned_to;
         $wasShared = (bool) $task?->isShared();
-        $values    = ['title' => $this->taskTitle, 'assigned_to' => $this->taskFor, 'due_on' => $dueSet];
+        $for       = $this->taskFor ?: null;
+        $values    = ['title' => $this->taskTitle, 'assigned_to' => $for, 'due_on' => $dueSet];
+        $line      = null;
         if ($task) {
             // Somebody else has to see and do it from the start
-            if ($before !== $this->taskFor) $values += ['seen_at' => null, 'done_at' => null, 'done_by' => null];
+            if ($before !== $for) $values += ['seen_at' => null, 'done_at' => null, 'done_by' => null];
             $task->update($values);
+            $line = match (true) {
+                $before !== $for && ! $for                  => 'opened the task %s to anyone',
+                $before !== $for                            => 'gave the task %s to ' . $this->taskPerson($for),
+                $task->wasChanged(['title', 'due_on'])      => 'changed the task %s',
+                default                                     => null,
+            };
         } else {
             $task = Task::create($values + [
                 'created_by'      => $me,
                 'message_id'      => $from?->id,
-                'conversation_id' => $from?->conversation_id,
+                'conversation_id' => $from?->conversation_id ?? $list?->id,
+                'for_group'       => $list || ! $for,
             ]);
+            $line = 'added a task' . ($for ? ' for ' . $this->taskPerson($for) : '') . ': %s';
         }
 
         $this->closeTaskModal();
-        $this->tellAboutTask($before === $task->assigned_to ? 'changed' : 'given', $task, [$before], $wasShared);
+        if ($line) $this->sayInGroup($task, $line);
+        $this->tellAboutTask($before === $for || ! $for ? 'changed' : 'given', $task, [$before], $wasShared);
     }
 
     /* ── Done and removed ────────────────────────────────────────────── */
 
     public function setTaskDone(int $taskId, bool $done): void
     {
-        $task = $this->myTasks()->find($taskId);
-        if (! $task || (bool) $task->done_at === $done) {
+        $task = $this->taskICan('done', $taskId);
+        // Only the first of two people ticking it at the same time counts
+        $changed = $task && Task::whereKey($task->id)->whereNull('done_at', 'and', ! $done)
+            ->update(['done_at' => $done ? now() : null, 'done_by' => $done ? auth()->id() : null]);
+        if (! $changed) {
             $this->forgetTasks();
             return;
         }
 
-        $task->update(['done_at' => $done ? now() : null, 'done_by' => $done ? auth()->id() : null]);
+        $task->refresh();
         $this->loadNewTasks();
+        $this->sayInGroup($task, $done ? 'finished the task %s' : 'reopened the task %s');
         $this->tellAboutTask($done ? 'done' : 'changed', $task);
     }
 
     public function deleteTask(int $taskId): void
     {
-        $task = Task::where('created_by', auth()->id())->find($taskId);
-        if (! $task) return;
+        $task = $this->taskICan('remove', $taskId);
+        if (! $task) {
+            $this->forgetTasks();
+            return;
+        }
 
         $task->delete();
+        $this->sayInGroup($task, 'removed the task %s');
         $this->tellAboutTask('changed', $task);
+    }
+
+    /** A line in the group's chat, so everyone sees who did what on its list. */
+    private function sayInGroup(Task $task, string $line): void
+    {
+        $group = $task->for_group ? $task->conversation : null;
+        if (! $group) return;
+
+        $title = '"' . Str::limit($task->title, 100) . '"';
+        $group->addSystemLine(auth()->user()->name . ' ' . str_replace('%s', $title, $line), auth()->id());
+        unset($this->groupActivity);
+        $this->refreshConversationData();
+        $this->tellGroup($group);
+    }
+
+    private function taskPerson(int $userId): string
+    {
+        return $userId === auth()->id() ? 'themselves' : (string) User::whereKey($userId)->value('name');
     }
 
     private function tellAboutTask(string $action, Task $task, array $alsoTell = [], bool $wasShared = false): void
@@ -197,6 +265,43 @@ trait ManagesTasks
     {
         $this->forgetTasks();
         $this->activeScreen === 'tasks' ? $this->markTasksSeen() : $this->loadNewTasks();
+    }
+
+    /* ── The list of a group ─────────────────────────────────────────── */
+
+    public function showGroupTaskTab(string $tab): void
+    {
+        $this->groupTaskTab = $tab === 'done' ? 'done' : 'open';
+        $this->forgetTasks();
+    }
+
+    /** ['open' => n, 'done' => n] of the open group. */
+    #[Computed]
+    public function groupTaskCounts(): array
+    {
+        $group = $this->selectedConversation;
+        if (! $group?->is_group || ! $group->roleOf(auth()->id())) return ['open' => 0, 'done' => 0];
+
+        $all = Task::sharedIn($group->id);
+
+        return ['open' => (clone $all)->whereNull('done_at')->count(), 'done' => (clone $all)->whereNotNull('done_at')->count()];
+    }
+
+    /** ['tasks' => [Task, …], 'messages' => [ids of messages I can open]]. */
+    #[Computed]
+    public function groupTasks(): array
+    {
+        $group = $this->selectedConversation;
+        if (! $group?->is_group || ! $group->roleOf(auth()->id())) return ['tasks' => [], 'messages' => []];
+
+        $query = Task::sharedIn($group->id)->with('creator:id,name', 'assignee:id,name', 'doneBy:id,name', 'conversation');
+        $this->groupTaskTab === 'done'
+            ? $query->whereNotNull('done_at')->latest('done_at')
+            : $query->whereNull('done_at')->orderByRaw('due_on is null')->orderBy('due_on');
+        $tasks = $query->latest('id')->take(200)->get()->all();
+
+        return ['tasks' => $tasks, 'messages' => Message::whereKey(array_filter(array_column($tasks, 'message_id')))
+            ->notClearedBy(auth()->id())->pluck('messages.id')->all()];
     }
 
     #[Computed]
@@ -249,7 +354,7 @@ trait ManagesTasks
         $ids = array_map(fn ($m) => $m->id, array_filter($this->messages, fn ($m) => ! $m->deleted_at));
         if (! $ids || ! $this->selectedConversationId) return [];
 
-        return Task::whereIn('message_id', $ids)->with('creator:id,name', 'assignee:id,name', 'doneBy:id,name')
+        return Task::whereIn('message_id', $ids)->with('conversation', 'creator:id,name', 'assignee:id,name', 'doneBy:id,name')
             ->oldest('id')->get()
             // A task somebody made for themselves is nobody else's business
             ->filter(fn (Task $task) => $task->isShared() || $task->assigned_to === auth()->id())
@@ -258,11 +363,23 @@ trait ManagesTasks
 
     /* ── Helpers ─────────────────────────────────────────────────────── */
 
+    /** Tasks for me or given by me. One for anyone is only on its group's list. */
     private function myTasks()
     {
         $me = auth()->id();
 
-        return Task::query()->where(fn ($q) => $q->where('assigned_to', $me)->orWhere('created_by', $me));
+        return Task::query()->whereNotNull('assigned_to')
+            ->where(fn ($q) => $q->where('assigned_to', $me)->orWhere('created_by', $me))
+            ->where(fn ($q) => $q->where('for_group', false)
+                ->orWhereIn('conversation_id', Conversation::withParticipant($me)->select('conversations.id')));
+    }
+
+    /** @param string $right 'done' | 'edit' | 'remove' */
+    private function taskICan(string $right, int $taskId): ?Task
+    {
+        $task = Task::with('conversation')->find($taskId);
+
+        return $task?->rightsFor(auth()->id())[$right] ? $task : null;
     }
 
     private function loadNewTasks(): void
@@ -278,7 +395,7 @@ trait ManagesTasks
 
     private function forgetTasks(): void
     {
-        unset($this->tasks, $this->taskCounts, $this->taskLinks, $this->tasksInChat);
+        unset($this->tasks, $this->taskCounts, $this->taskLinks, $this->tasksInChat, $this->groupTasks, $this->groupTaskCounts);
     }
 
     /** A message this user can see, with its chat. */
