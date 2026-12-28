@@ -115,7 +115,8 @@
     function notificationTitle(message) {
         const name = message.sender?.name || 'New message';
         if (!message.group) return name;
-        return `${name} ${mentionsMe(message) ? 'mentioned you ' : ''}in ${message.group.name}`;
+        const mention = message.mention_everyone ? 'mentioned everyone ' : (mentionsMe(message) ? 'mentioned you ' : '');
+        return `${name} ${mention}in ${message.group.name}`;
     }
 
     function openConversation(conversationId) {

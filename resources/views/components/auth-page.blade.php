@@ -13,14 +13,14 @@
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
-            min-height: 100vh;
+            min-height: calc(100vh / var(--zoom));
             background: var(--bg-base);
             color: var(--text-primary);
             font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
             -webkit-font-smoothing: antialiased;
         }
 
-        .si { display: grid; grid-template-columns: minmax(420px, 38fr) 62fr; min-height: 100vh; }
+        .si { display: grid; grid-template-columns: minmax(420px, 38fr) 62fr; min-height: calc(100vh / var(--zoom)); }
 
         /* ── Form side ── */
         .si-form {
@@ -124,7 +124,7 @@
             display: flex;
             flex-direction: column;
             gap: clamp(28px, 4.5vh, 52px);
-            height: 100vh;
+            height: calc(100vh / var(--zoom));
             position: sticky; top: 0;
             padding: clamp(36px, 7vh, 76px) clamp(32px, 4.5vw, 76px) 0;
             overflow: hidden;

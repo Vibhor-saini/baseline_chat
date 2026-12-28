@@ -14,6 +14,7 @@ class Message extends Model
     use SoftDeletes, FormatsBody;
 
     public const POLL_MAX_OPTIONS = 10;
+    public const MAX_PINS = 3;   // in one chat
 
     protected $fillable = [
         'conversation_id',
@@ -31,6 +32,8 @@ class Message extends Model
         'forwarded_from_id',
         'reply_to_id',
         'poll_multiple', // a poll where people can choose several answers
+        'poll_secret',   // only the number of votes shows, never who voted
+        'poll_ends_at',  // no votes after this; null = the poll stays open
     ];
 
     protected $casts = [
@@ -42,10 +45,23 @@ class Message extends Model
         'read_hidden'  => 'boolean',
         'duration'     => 'integer',
         'poll_multiple' => 'boolean',
+        'poll_ends_at'  => 'datetime',
+        'poll_secret'   => 'boolean',
+        'pinned_at'     => 'datetime',
+        'mention_everyone' => 'boolean',
     ];
 
     protected static function booted(): void
     {
+        // "@everyone" works only when a group admin sends it. Kept with the
+        // message, so it stays right when the admins change later.
+        static::creating(function (Message $message) {
+            $message->mention_everyone = $message->type !== 'system'
+                && ! $message->forwarded_from_id
+                && self::namesEveryone($message->body)
+                && Conversation::where('is_group', true)->find($message->conversation_id)?->isAdmin((int) $message->sender_id);
+        });
+
         static::created(function (Message $message) {
             if ($message->type !== 'system') MessageReceipt::start($message);
         });
@@ -56,6 +72,12 @@ class Message extends Model
     | RELATIONSHIPS
     |--------------------------------------------------------------------------
     */
+
+    /** Voting in this poll is over. */
+    public function pollEnded(): bool
+    {
+        return $this->poll_ends_at !== null && ! $this->poll_ends_at->isFuture();
+    }
 
     /** Answers in this message's thread (groups only). */
     public function threadReplies()
@@ -71,6 +93,11 @@ class Message extends Model
     public function sender()
     {
         return $this->belongsTo(User::class, 'sender_id');
+    }
+
+    public function pinner()
+    {
+        return $this->belongsTo(User::class, 'pinned_by');
     }
 
     /** Card for the first link in the message (title, description, picture). */
@@ -165,12 +192,10 @@ class Message extends Model
     public function removeForEveryone(int $byUserId): void
     {
         $this->deleteFileIfUnused();
-        $this->delete(); // soft delete
 
         // A deleted message cannot stay pinned
-        $unpinned = Conversation::whereKey($this->conversation_id)
-            ->where('pinned_message_id', $this->id)
-            ->update(['pinned_message_id' => null, 'pinned_by' => null]);
+        $unpinned = self::whereKey($this->id)->whereNotNull('pinned_at')->update(['pinned_at' => null, 'pinned_by' => null]);
+        $this->delete(); // soft delete
         if ($unpinned) broadcast(new MessagePinned($this->conversation_id))->toOthers();
 
         // To the open chat (chat.{id}) and to people on another screen (user.{id})

@@ -111,6 +111,7 @@ class MessageSent implements ShouldBroadcastNow
         $this->message['mentioned_ids'] = $conversation?->is_group
             ? $message->mentionedIn($conversation->members()->where('users.id', '!=', $message->sender_id)->pluck('users.name', 'users.id')->all())
             : [];
+        $this->message['mention_everyone'] = (bool) $message->mention_everyone;
 
         $this->recipientIds = $recipientIds ?? $conversation?->recipientIds($message->sender_id) ?? [];
 

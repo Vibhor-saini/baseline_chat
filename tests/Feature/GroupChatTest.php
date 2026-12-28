@@ -336,7 +336,8 @@ class GroupChatTest extends TestCase
             ->call('archiveConversation', $group->id);
 
         $this->assertSame(1, $msg->reactions()->count());
-        $this->assertSame($msg->id, $group->fresh()->pinned_message_id);
+        $this->assertSame($this->me->id, $msg->fresh()->pinned_by);
+        $page->assertSee('Pinned by you · Asha');
         $this->assertSame($msg->id, Message::latest('id')->first()->reply_to_id);
         $this->assertCount(1, $page->get('msgSearchResults'));
         $this->assertSame([$group->id], $page->get('archivedConvIds'));

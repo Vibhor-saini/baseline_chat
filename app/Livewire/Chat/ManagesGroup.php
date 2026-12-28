@@ -61,7 +61,7 @@ trait ManagesGroup
             'conversationFiles', 'conversationPhotos', 'messageInfo', 'activeTab',
             'hasMoreMessages', 'hasNewerMessages', 'oldestLoadedMsgId',
         );
-        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->pinned, $this->starredInChat);
+        unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->pins, $this->starredInChat);
         $this->activeScreen = 'empty';
     }
 

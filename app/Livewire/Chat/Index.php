@@ -2766,35 +2766,44 @@ class Index extends Component
 
     /*
     |--------------------------------------------------------------------------
-    | PINNED MESSAGE — one per chat, shared by both people
+    | PINNED MESSAGES — up to three in a chat, shared by everyone in it
     |--------------------------------------------------------------------------
     */
 
-    /** Pin a message of the open chat. It replaces any message pinned before. */
+    /** Pin a message of the open chat. A full chat keeps its pins: nobody's pin is replaced. */
     public function pinMessage(int $messageId): void
     {
         $conversationId = $this->selectedConversationId;
         if (! $conversationId || ! $this->isParticipant($conversationId)) return;
 
-        $message = Message::where('conversation_id', $conversationId)->fromPeople()->find($messageId);
-        if (! $message || $message->id <= $this->clearedUpTo($conversationId)) return;
+        $result = DB::transaction(function () use ($conversationId, $messageId) {
+            // Locked, so two people pinning at once can't go over the limit
+            $chat    = Conversation::where('status', 'accepted')->lockForUpdate()->find($conversationId);
+            $visible = Message::where('conversation_id', $conversationId)->where('id', '>', $this->clearedUpTo($conversationId));
+            $message = $chat ? (clone $visible)->fromPeople()->whereNull('pinned_at')->find($messageId) : null;
+            if (! $message) return null;   // gone, cleared by me, or pinned already
 
-        Conversation::whereKey($conversationId)
-            ->where('status', 'accepted')
-            ->update(['pinned_message_id' => $message->id, 'pinned_by' => auth()->id()]);
+            if ((clone $visible)->whereNotNull('pinned_at')->count() >= Message::MAX_PINS) return 'full';
 
-        broadcast(new MessagePinned($conversationId))->toOthers();
+            Message::whereKey($message->id)->update(['pinned_at' => now(), 'pinned_by' => auth()->id()]);
+            return 'pinned';
+        });
+
+        if ($result === 'full') {
+            $this->dispatch('drop-send-error', message: 'This chat already has ' . Message::MAX_PINS . ' pinned messages. Unpin one first.');
+        }
+        if ($result === 'pinned') broadcast(new MessagePinned($conversationId))->toOthers();
     }
 
-    public function unpinMessage(): void
+    public function unpinMessage(int $messageId): void
     {
         $conversationId = $this->selectedConversationId;
         if (! $conversationId || ! $this->isParticipant($conversationId)) return;
 
-        Conversation::whereKey($conversationId)
-            ->update(['pinned_message_id' => null, 'pinned_by' => null]);
+        $unpinned = Message::where('conversation_id', $conversationId)->whereKey($messageId)->whereNotNull('pinned_at')
+            ->update(['pinned_at' => null, 'pinned_by' => null]);
 
-        broadcast(new MessagePinned($conversationId))->toOthers();
+        if ($unpinned) broadcast(new MessagePinned($conversationId))->toOthers();
     }
 
     /** Called from JS when the other person pins or unpins: re-renders the banner. */
@@ -2803,31 +2812,33 @@ class Index extends Component
     }
 
     /**
-     * The open chat's pinned message, as the banner shows it, or null.
+     * The open chat's pinned messages for the banner, the newest pin first.
      * Read fresh on every render, so a pin from the other person shows up.
      */
     #[Computed]
-    public function pinned(): ?array
+    public function pins(): array
     {
-        if (! $this->selectedConversationId) return null;
-
-        $conversation = Conversation::with('pinnedMessage.sender:id,name')->find($this->selectedConversationId);
-        $message      = $conversation?->pinnedMessage;
+        if (! $this->selectedConversationId) return [];
 
         // Not shown for messages this user cleared with "Delete chat"
-        if (! $message || $message->id <= $this->clearedUpTo($conversation->id)) return null;
-
-        return [
-            'id'     => $message->id,
-            'sender' => $message->sender?->name ?? 'Unknown',
-            'body'   => match ($message->type) {
-                'image' => '📷 Photo',
-                'voice' => '🎤 Voice message (' . $message->durationLabel() . ')',
-                'file'  => '📎 ' . $message->fileName(),
-                'poll'  => '📊 ' . \Illuminate\Support\Str::limit($message->body, 120),
-                default => \Illuminate\Support\Str::limit($message->body, 120),
-            },
-        ];
+        return Message::where('conversation_id', $this->selectedConversationId)
+            ->whereNotNull('pinned_at')
+            ->where('id', '>', $this->clearedUpTo($this->selectedConversationId))
+            ->with('sender:id,name', 'pinner:id,name')
+            ->orderByDesc('pinned_at')->orderByDesc('id')
+            ->get()
+            ->map(fn (Message $message) => [
+                'id'     => $message->id,
+                'sender' => $message->sender?->name ?? 'Unknown',
+                'by'     => $message->pinned_by === auth()->id() ? 'you' : $message->pinner?->name,
+                'body'   => match ($message->type) {
+                    'image' => '📷 Photo',
+                    'voice' => '🎤 Voice message (' . $message->durationLabel() . ')',
+                    'file'  => '📎 ' . $message->fileName(),
+                    'poll'  => '📊 ' . \Illuminate\Support\Str::limit($message->body, 120),
+                    default => \Illuminate\Support\Str::limit($message->body, 120),
+                },
+            ])->all();
     }
 
     /**
@@ -3251,6 +3262,7 @@ class Index extends Component
         $time = \Illuminate\Support\Carbon::parse($time);
 
         if ($time->isToday())     return 'Today, ' . $time->format('g:i A');
+        if ($time->isTomorrow())  return 'Tomorrow, ' . $time->format('g:i A');
         if ($time->isYesterday()) return 'Yesterday, ' . $time->format('g:i A');
         return $time->format($time->isCurrentYear() ? 'j M, g:i A' : 'j M Y, g:i A');
     }

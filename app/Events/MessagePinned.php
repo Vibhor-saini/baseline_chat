@@ -7,7 +7,7 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 
-/** The pinned message of a chat changed (pinned, replaced or unpinned). */
+/** The pinned messages of a chat changed (one was pinned or unpinned). */
 class MessagePinned implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets;

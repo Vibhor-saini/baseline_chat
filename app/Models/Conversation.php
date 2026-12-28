@@ -22,8 +22,6 @@ class Conversation extends Model
         'user_two_id',
         'last_message_at',
         'status',
-        'pinned_message_id',
-        'pinned_by',
         'is_group',
         'name',
         'photo',
@@ -73,12 +71,6 @@ class Conversation extends Model
     public function messages()
     {
         return $this->hasMany(Message::class);
-    }
-
-    /** The message pinned at the top of the chat (a deleted message counts as none). */
-    public function pinnedMessage()
-    {
-        return $this->belongsTo(Message::class, 'pinned_message_id');
     }
 
     public function latestMessage()

@@ -133,7 +133,7 @@ class GroupMembersTest extends TestCase
     {
         $group = $this->group();
         $old   = $this->message($group, $this->asha, 'before meera');
-        $group->update(['pinned_message_id' => $old->id]);
+        $old->forceFill(['pinned_at' => now()])->save();
         $this->withMeera();
 
         Event::fake([ConversationUpdated::class, MessageSent::class]);
@@ -150,7 +150,7 @@ class GroupMembersTest extends TestCase
         // Old messages are there, but not as unread
         $this->assertSame(0, Livewire::actingAs($this->meera)->test(Chat::class)->get('unreadCounts')[$group->id]);
         $page = $this->open($this->meera, $group)->assertSee('Me added Meera')->assertSee('before meera');
-        $this->assertSame($old->id, $page->instance()->pinned['id']);
+        $this->assertSame($old->id, $page->instance()->pins[0]['id']);
         $page->set('msgSearch', 'before');
         $this->assertCount(1, $page->get('msgSearchResults'));
         $this->message($group, $this->asha, 'after meera');
@@ -399,7 +399,7 @@ class GroupMembersTest extends TestCase
             ->call('pinMessage', $line->id)->call('toggleStar', $line->id)
             ->call('openForwardModal', $line->id)->assertSet('showForwardModal', false)
             ->call('startEdit', $line->id)->assertSet('editingMessageId', null);
-        $this->assertNull($group->fresh()->pinned_message_id);
+        $this->assertNull($line->fresh()->pinned_at);
         $this->assertSame(0, DB::table('starred_messages')->count());
 
         $page->call('toggleReaction', $line->id, '👍')->assertStatus(403);

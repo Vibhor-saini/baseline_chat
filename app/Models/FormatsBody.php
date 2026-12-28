@@ -18,15 +18,27 @@ trait FormatsBody
         return '/(?<![\p{L}\p{M}\p{N}_])@(' . $names . ')(?![\p{L}\p{M}\p{N}_])/iu';
     }
 
+    private static function namesEveryone(?string $body): bool
+    {
+        return str_contains((string) $body, '@') && preg_match(self::mentionPattern(['everyone']), $body) === 1;
+    }
+
     /** Ids of the people named with "@" in this message. $people is id => name. */
     public function mentionedIn(array $people): array
     {
         if (! $people || $this->forwarded_from_id || ! str_contains((string) $this->body, '@')) return [];
+        if ($this->mentionsEveryone()) return array_keys($people);
 
         preg_match_all(self::mentionPattern($people), $this->body, $found);
         $found = array_map('mb_strtolower', $found[1]);
 
         return array_keys(array_filter($people, fn ($name) => in_array(mb_strtolower($name), $found, true)));
+    }
+
+    /** A group admin sent it with "@everyone". Thread replies never do. */
+    private function mentionsEveryone(): bool
+    {
+        return (bool) ($this->attributes['mention_everyone'] ?? false);
     }
 
     /**
@@ -37,6 +49,8 @@ trait FormatsBody
     public function bodyHtml(array $people = [], ?int $viewerId = null): string
     {
         $parts   = preg_split('/(https?:\/\/[^\s<>"\']+)/i', e($this->body), -1, PREG_SPLIT_DELIM_CAPTURE);
+        $all     = $this->mentionsEveryone();
+        if ($all) $people['everyone'] = 'everyone';
         $pattern = $people ? self::mentionPattern(array_map(fn ($name) => e($name), $people)) : null;
         $me      = isset($people[$viewerId]) ? mb_strtolower(e($people[$viewerId])) : null;
 
@@ -46,7 +60,11 @@ trait FormatsBody
                 $html .= '<a class="msg-link" href="' . $part . '" data-href="' . $part . '" onclick="window._openLinkMenu(event, this)" aria-label="Link: ' . $part . '">' . $part . '</a>';
             } elseif ($pattern && str_contains($part, '@')) {
                 $html .= preg_replace_callback($pattern, fn ($m) => '<span class="msg-mention' .
-                    (mb_strtolower($m[1]) === $me ? ' msg-mention--me' : '') . '">' . $m[0] . '</span>', $part) ?? $part;
+                    match (true) {
+                        $all && mb_strtolower($m[1]) === 'everyone' => ' msg-mention--me msg-mention--everyone',
+                        mb_strtolower($m[1]) === $me                => ' msg-mention--me',
+                        default                                     => '',
+                    } . '">' . $m[0] . '</span>', $part) ?? $part;
             } else {
                 $html .= $part;
             }

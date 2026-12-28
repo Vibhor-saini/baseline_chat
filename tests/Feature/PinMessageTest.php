@@ -54,6 +54,12 @@ class PinMessageTest extends TestCase
         ]);
     }
 
+    /** Ids of the pinned messages of the chat, the newest pin first. */
+    private function pinned(): array
+    {
+        return Message::where('conversation_id', $this->chat->id)->whereNotNull('pinned_at')->latest('pinned_at')->pluck('id')->all();
+    }
+
     private function openChat(User $as)
     {
         return Livewire::actingAs($as)->test(Chat::class)->call('selectConversation', $this->chat->id);
@@ -65,17 +71,21 @@ class PinMessageTest extends TestCase
         $second = $this->message($this->me, 'Office address: 12 Park Street');
 
         $this->openChat($this->me)->call('pinMessage', $first->id)
-            ->assertSet('pinned.id', $first->id)->assertSee('Pinned · Friend');
+            ->assertSee('Pinned · Friend');
+        $this->assertSame([$first->id], $this->pinned());
         Event::assertDispatched(MessagePinned::class, fn ($e) => $e->conversationId === $this->chat->id);
 
-        // A new pin takes the place of the old one
+        // A second pin joins the first one, the newest on top
+        $this->travel(1)->minutes();
         $friendPage = $this->openChat($this->friend)->assertSee('Meeting at 5 pm')
-            ->call('pinMessage', $second->id)->assertSet('pinned.id', $second->id);
-        $this->assertSame($this->friend->id, $this->chat->fresh()->pinned_by);
+            ->call('pinMessage', $second->id)->assertSee('2 pinned');
+        $this->assertSame([$second->id, $first->id], $this->pinned());
+        $this->assertSame([$second->id, $first->id], array_column($friendPage->instance()->pins, 'id'));
+        $this->assertSame($this->friend->id, $second->fresh()->pinned_by);
 
-        $friendPage->call('unpinMessage')->assertSet('pinned', null);
-        $this->assertNull($this->chat->fresh()->pinned_message_id);
-        $this->openChat($this->me)->assertSet('pinned', null)->assertDontSee('Pinned ·');
+        $friendPage->call('unpinMessage', $first->id)->call('unpinMessage', $second->id);
+        $this->assertSame([], $this->pinned());
+        $this->openChat($this->me)->assertDontSee('Pinned ·');
     }
 
     public function test_cannot_pin_a_message_from_another_chat(): void
@@ -83,37 +93,88 @@ class PinMessageTest extends TestCase
         $stranger = $this->user('Stranger');
         $secret   = $this->message($stranger, 'private', $this->conversation($stranger, $this->friend));
 
-        $this->openChat($this->me)->call('pinMessage', $secret->id)->assertSet('pinned', null);
+        $this->openChat($this->me)->call('pinMessage', $secret->id);
+        $this->assertNull($secret->fresh()->pinned_at);
 
-        $this->assertNull($this->chat->fresh()->pinned_message_id);
+        // Nor unpin one
+        $secret->forceFill(['pinned_at' => now()])->save();
+        $this->openChat($this->me)->call('unpinMessage', $secret->id);
+        $this->assertNotNull($secret->fresh()->pinned_at);
         Event::assertNotDispatched(MessagePinned::class);
     }
 
     public function test_deleting_the_pinned_message_unpins_it(): void
     {
         $msg = $this->message($this->me, 'pin me');
-        $this->chat->update(['pinned_message_id' => $msg->id, 'pinned_by' => $this->me->id]);
+        $msg->forceFill(['pinned_at' => now(), 'pinned_by' => $this->me->id])->save();
 
-        $this->openChat($this->me)->call('deleteMessage', $msg->id)->assertSet('pinned', null);
+        $this->openChat($this->me)->call('deleteMessage', $msg->id)->assertDontSee('Pinned ·');
 
-        $this->assertNull($this->chat->fresh()->pinned_message_id);
+        $this->assertSame([], $this->pinned());
         Event::assertDispatched(MessagePinned::class);
     }
 
     public function test_clearing_the_chat_hides_the_pin_only_for_that_person(): void
     {
         $msg = $this->message($this->friend, 'old pinned');
-        $this->chat->update(['pinned_message_id' => $msg->id, 'pinned_by' => $this->friend->id]);
+        $msg->forceFill(['pinned_at' => now(), 'pinned_by' => $this->friend->id])->save();
         DB::table('conversation_user')->insert([
             'conversation_id' => $this->chat->id, 'user_id' => $this->me->id, 'last_seen_message_id' => $msg->id,
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->openChat($this->me)->assertSet('pinned', null)->call('pinMessage', $msg->id);
-        $this->assertSame($msg->id, $this->chat->fresh()->pinned_message_id); // unchanged, not re-pinned by me
-        $this->assertSame($this->friend->id, $this->chat->fresh()->pinned_by);
+        $this->openChat($this->me)->assertDontSee('Pinned ·')->call('pinMessage', $msg->id);
+        $this->assertSame($this->friend->id, $msg->fresh()->pinned_by); // unchanged, not re-pinned by me
 
-        $this->openChat($this->friend)->assertSet('pinned.id', $msg->id);
+        $this->openChat($this->friend)->assertSee('Pinned · Friend');
+    }
+
+    public function test_a_chat_holds_three_pins_and_none_is_replaced(): void
+    {
+        [$a, $b, $c, $d] = array_map(fn ($text) => $this->message($this->friend, $text), ['one', 'two', 'three', 'four']);
+        $page = $this->openChat($this->me);
+        foreach ([$a, $b, $c] as $message) $page->call('pinMessage', $message->id);
+        $page->assertSee('3 pinned')->assertNotDispatched('drop-send-error');
+
+        Event::fake([MessagePinned::class]);
+        $page->call('pinMessage', $d->id)->assertDispatched('drop-send-error', message: 'This chat already has 3 pinned messages. Unpin one first.');
+        $page->call('pinMessage', $a->id);   // pinned already
+        $this->assertNull($d->fresh()->pinned_at);
+        Event::assertNotDispatched(MessagePinned::class);
+
+        $page->call('unpinMessage', $b->id)->call('pinMessage', $d->id);
+        $this->assertEqualsCanonicalizing([$a->id, $c->id, $d->id], $this->pinned());
+        Event::assertDispatchedTimes(MessagePinned::class, 2);
+    }
+
+    public function test_the_old_single_pin_is_kept_by_the_migration_and_back(): void
+    {
+        // On its own database: SQLite can't change these tables inside a test's transaction
+        config(['database.connections.pins' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
+        $before = config('database.default');
+        $file   = base_path('database/migrations/2027_01_03_100000_add_secret_polls_and_several_pins.php');
+
+        try {
+            $this->artisan('migrate', ['--database' => 'pins', '--force' => true])->run();
+            DB::setDefaultConnection('pins');
+
+            $friend = $this->user('Friend');
+            $chat   = $this->conversation($this->user('Me'), $friend);
+            $old    = $this->message($friend, 'old', $chat);
+            $new    = $this->message($friend, 'new', $chat);
+            $old->forceFill(['pinned_at' => now()->subDay()])->save();
+            $new->forceFill(['pinned_at' => now(), 'pinned_by' => $friend->id])->save();
+
+            (require $file)->down();
+            $row = DB::table('conversations')->find($chat->id);
+            $this->assertSame([$new->id, $friend->id], [$row->pinned_message_id, $row->pinned_by]);
+
+            (require $file)->up();
+            $this->assertSame([$new->id => $friend->id], DB::table('messages')->whereNotNull('pinned_at')->pluck('pinned_by', 'id')->all());
+            $this->assertSame(2, DB::table('messages')->count());
+        } finally {
+            DB::setDefaultConnection($before);
+        }
     }
 
     // ── Jumping to an old message (pinned banner, search) ───────────────

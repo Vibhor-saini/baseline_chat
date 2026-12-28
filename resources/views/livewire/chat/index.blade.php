@@ -561,22 +561,34 @@
 
       {{-- Chat Content (Messages) --}}
       @if($activeTab === 'chat')
-      {{-- Pinned message banner --}}
-      @if($this->pinned)
-      <div class="pinned-bar" wire:key="pinned-bar-{{ $this->pinned['id'] }}">
-        <button type="button" class="pinned-bar-main"
-                onclick="window._jumpToPinned({{ $this->pinned['id'] }})"
-                aria-label="Go to pinned message">
-          <span class="pinned-bar-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
-          <span class="pinned-bar-text">
-            <span class="pinned-bar-label">Pinned · {{ $this->pinned['sender'] }}</span>
-            <span class="pinned-bar-body">{{ $this->pinned['body'] }}</span>
-          </span>
-        </button>
-        <button type="button" class="pinned-bar-close" wire:click="unpinMessage"
-                title="Unpin" aria-label="Unpin message">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+      {{-- Pinned messages: the newest one, and the others when the list is opened --}}
+      @if($this->pins)
+      <div class="pinned-list" wire:key="pinned-list-{{ $selectedConversationId }}" x-data="{ open: false }">
+        @foreach($this->pins as $pin)
+        <div class="pinned-bar" wire:key="pinned-bar-{{ $pin['id'] }}-{{ $loop->first ? 'first' : 'more' }}"
+             @unless($loop->first) x-show="open" style="display:none" @endunless>
+          <button type="button" class="pinned-bar-main"
+                  onclick="window._jumpToPinned({{ $pin['id'] }})" x-on:click="open = false"
+                  aria-label="Go to pinned message">
+            <span class="pinned-bar-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
+            <span class="pinned-bar-text">
+              <span class="pinned-bar-label">Pinned{{ $selectedConversation->is_group && $pin['by'] ? ' by ' . $pin['by'] : '' }} · {{ $pin['sender'] }}</span>
+              <span class="pinned-bar-body">{{ $pin['body'] }}</span>
+            </span>
+          </button>
+          @if($loop->first && $loop->count > 1)
+          <button type="button" class="pinned-bar-more" x-on:click="open = ! open" x-bind:aria-expanded="open"
+                  aria-label="Show all {{ $loop->count }} pinned messages" title="All pinned messages">
+            {{ $loop->count }} pinned
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" x-bind:style="open && 'transform:rotate(180deg)'"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          @endif
+          <button type="button" class="pinned-bar-close" wire:click="unpinMessage({{ $pin['id'] }})"
+                  title="Unpin" aria-label="Unpin message">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        @endforeach
       </div>
       @endif
       {{-- Messages Area --}}
@@ -1074,7 +1086,7 @@
                   </button>
 
                   {{-- Dropdown menu --}}
-                  <div class="msg-more-menu" role="menu" aria-hidden="true">
+                  <div class="msg-more-menu" role="menu" popover="manual">
                     @if($canSend)
                     <button type="button" class="msg-more-item" role="menuitem"
                             wire:click="setReply({{ $message->id }})"
@@ -1107,9 +1119,9 @@
                     </button>
                     @endif
                     @if(!$message->deleted_at)
-                    @php $isPinned = ($this->pinned['id'] ?? null) === $message->id; @endphp
+                    @php $isPinned = in_array($message->id, array_column($this->pins, 'id'), true); @endphp
                     <button type="button" class="msg-more-item" role="menuitem"
-                            wire:click="{{ $isPinned ? 'unpinMessage' : 'pinMessage(' . $message->id . ')' }}"
+                            wire:click="{{ $isPinned ? 'unpinMessage' : 'pinMessage' }}({{ $message->id }})"
                             onclick="window._closeAllMsgMenus()">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
                       {{ $isPinned ? 'Unpin' : 'Pin' }}
@@ -1312,7 +1324,7 @@
         {{-- People to pick after typing "@"; chat.js fills the list in --}}
         <div class="mention-box" wire:key="mention-box" id="mentionBox"
              data-people="{{ json_encode(collect($this->groupMembers)->where('id', '!=', auth()->id())->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'color' => \App\Helpers\AvatarColor::gradient($m->id), 'photo' => $m->profile_image ? Storage::url($m->profile_image) : null])->values()) }}"
-             data-my-name="{{ auth()->user()->name }}">
+             data-my-name="{{ auth()->user()->name }}" data-everyone="{{ $this->amGroupAdmin() ? '1' : '0' }}">
           <div class="mention-menu" id="mentionMenu" role="listbox" aria-label="Mention someone" wire:ignore hidden></div>
         </div>
         @endif

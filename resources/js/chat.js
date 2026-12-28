@@ -86,6 +86,12 @@
         anchor.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'end' });
     }
 
+    /* On a computer the whole page is drawn at 80% (see --zoom in chat.css). Mouse
+       positions, getBoundingClientRect() and innerWidth are in real pixels, but
+       style.left and offsetWidth are not: divide the first kind by this. */
+    window._zoom = () => document.documentElement.currentCSSZoom
+        || parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+
     /* ── Jump to a message (pinned banner) ────────────────────────────────
        Loads the messages around it first when it is too old to be on screen. */
     window._jumpToPinned = function (messageId) {
@@ -520,12 +526,15 @@
         if (textEl) {
             // Same as Message::bodyHtml() on the server: links, and "@Ravi" in a group
             const escape  = (text) => text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-            const mention = window._mentionPattern?.(escape);
+            const all     = !!textEl.querySelector('.msg-mention--everyone');   // an admin sent it with "@everyone"
+            const mention = window._mentionPattern?.(escape, all);
             const myName  = escape(document.getElementById('mentionBox')?.dataset.myName ?? '').toLowerCase();
             const linked  = escape(newBody).split(/(https?:\/\/[^\s<>"']+)/i).map((part, i) => {
                 if (i % 2) return `<a class="msg-link" href="${part}" data-href="${part}" onclick="window._openLinkMenu(event, this)">${part}</a>`;
-                return mention ? part.replace(mention, (all, name) =>
-                    `<span class="msg-mention${name.toLowerCase() === myName ? ' msg-mention--me' : ''}">${all}</span>`) : part;
+                return mention ? part.replace(mention, (found, name) => {
+                    const everyone = all && name.toLowerCase() === 'everyone';
+                    return `<span class="msg-mention${everyone || name.toLowerCase() === myName ? ' msg-mention--me' : ''}${everyone ? ' msg-mention--everyone' : ''}">${found}</span>`;
+                }) : part;
             }).join('');
             textEl.innerHTML = linked;
         } else {
@@ -1978,11 +1987,11 @@
         window._closeAllMsgMenus();
         if (!isOpen) {
             _mepCurrentMsgId = null;
-            const rect = btn.getBoundingClientRect();
+            const rect = btn.getBoundingClientRect(), zoom = window._zoom();
             if (picker) {
                 picker.style.position = 'fixed';
-                picker.style.left = Math.min(rect.left, window.innerWidth - 340) + 'px';
-                picker.style.top  = Math.max(8, rect.top - 368) + 'px';
+                picker.style.left = Math.min(rect.left / zoom, window.innerWidth / zoom - 340) + 'px';
+                picker.style.top  = Math.max(8, rect.top / zoom - 368) + 'px';
                 picker.classList.add('is-open');
                 picker.removeAttribute('aria-hidden');
                 _mepCurrentCat = 'recent';
@@ -2765,9 +2774,9 @@
         _mepCurrentMsgId = triggerBtn.dataset.msgId || null;
 
         // Position picker above the trigger button
-        const rect = triggerBtn.getBoundingClientRect();
-        picker.style.left = Math.min(rect.left, window.innerWidth - 340) + 'px';
-        picker.style.top  = (rect.top - 360 + window.scrollY) + 'px';
+        const rect = triggerBtn.getBoundingClientRect(), zoom = window._zoom();
+        picker.style.left = Math.min(rect.left / zoom, window.innerWidth / zoom - 340) + 'px';
+        picker.style.top  = (rect.top / zoom - 360 + window.scrollY) + 'px';
         if (parseFloat(picker.style.top) < 8) picker.style.top = '8px';
 
         picker.classList.add('is-open');
@@ -2796,10 +2805,32 @@
     window._closeAllMsgMenus = function () {
         document.querySelectorAll('.msg-more-menu.is-open').forEach(m => {
             m.classList.remove('is-open');
+            if (m.matches(':popover-open')) m.hidePopover();
             const btn = m.closest('.msg-more-wrap')?.querySelector('.msg-more-btn');
             if (btn) btn.setAttribute('aria-expanded', 'false');
         });
     };
+
+    /** Below its button, above it when there is no room, and always inside the window. */
+    function openMsgMenu(menu, btn) {
+        // A redraw can take "is-open" away and leave the popover itself open
+        if (!menu.matches(':popover-open')) menu.showPopover();
+        menu.classList.add('is-open');
+        btn.setAttribute('aria-expanded', 'true');
+
+        const zoom = window._zoom(), rect = btn.getBoundingClientRect();
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        const winW = window.innerWidth / zoom, winH = window.innerHeight / zoom;
+        const below = rect.bottom / zoom + 6, above = rect.top / zoom - h - 6;
+        const top = below + h <= winH - 8 ? below : (above >= 8 ? above : winH - h - 8);
+        menu.style.top  = Math.max(8, top) + 'px';
+        menu.style.left = Math.max(8, Math.min(rect.right / zoom - w, winW - w - 8)) + 'px';
+    }
+    // It stays where it was put, so close it when the chat moves under it
+    document.addEventListener('scroll', (e) => {
+        if (!e.target.closest?.('.msg-more-menu')) window._closeAllMsgMenus();
+    }, { capture: true, passive: true });
+    window.addEventListener('resize', () => window._closeAllMsgMenus());
 
     /* ── Bubble hover → show/hide action bar (Teams behaviour) ────── */
     // Use mouseenter/mouseleave on both bubble and bar with a shared delay timer
@@ -2893,16 +2924,7 @@
             const isOpen  = menu?.classList.contains('is-open');
             window._closeAllMsgMenus();
             mepClose();
-            if (menu && !isOpen) {
-                menu.classList.remove('msg-more-menu--up');
-                menu.classList.add('is-open');
-                moreBtn.setAttribute('aria-expanded', 'true');
-                // Near the bottom of the chat, open upwards so no option is cut off
-                const area = menu.closest('.messages-area');
-                if (area && menu.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom) {
-                    menu.classList.add('msg-more-menu--up');
-                }
-            }
+            if (menu && !isOpen) openMsgMenu(menu, moreBtn);
             return;
         }
 
@@ -3069,12 +3091,13 @@
 
             // Position near click, keep within viewport
             p.style.display = 'block';
-            const vw = window.innerWidth, vh = window.innerHeight;
+            const zoom = window._zoom();
+            const vw = window.innerWidth / zoom, vh = window.innerHeight / zoom;
             const pw = p.offsetWidth  || 240;
             const ph = p.offsetHeight || 120;
-            let x = e.clientX, y = e.clientY + 8;
+            let x = e.clientX / zoom, y = e.clientY / zoom + 8;
             if (x + pw > vw - 12) x = vw - pw - 12;
-            if (y + ph > vh - 12) y = e.clientY - ph - 8;
+            if (y + ph > vh - 12) y = e.clientY / zoom - ph - 8;
             p.style.left = `${Math.max(8, x)}px`;
             p.style.top  = `${Math.max(8, y)}px`;
         };
@@ -3858,7 +3881,7 @@
         document.addEventListener('mousemove', (e) => {
             if (!isResizing) return;
 
-            const delta    = e.clientX - startX;
+            const delta    = (e.clientX - startX) / window._zoom();
             const newWidth = startWidth + delta;
 
             if (newWidth < COLLAPSE_THRESH) {
@@ -3878,7 +3901,7 @@
             document.body.classList.remove('sidebar-resizing');
             handle.classList.remove('resizing');
 
-            const delta    = e.clientX - startX;
+            const delta    = (e.clientX - startX) / window._zoom();
             const newWidth = startWidth + delta;
 
             if (newWidth < COLLAPSE_THRESH) {
@@ -4075,8 +4098,8 @@
 
             item.addEventListener('drag', e => {
                 if (!dragGhost || !e.clientX) return;
-                dragGhost.style.left     = (e.clientX + 14) + 'px';
-                dragGhost.style.top      = (e.clientY - 18) + 'px';
+                dragGhost.style.left     = (e.clientX / window._zoom() + 14) + 'px';
+                dragGhost.style.top      = (e.clientY / window._zoom() - 18) + 'px';
                 dragGhost.style.position = 'fixed';
 
                 // Update badge based on which section the cursor is over
@@ -4595,14 +4618,16 @@
             }
 
             // Position: to the right of the conv-item, vertically centred
-            const rect      = item.getBoundingClientRect();
+            const zoom      = window._zoom();
+            const box       = item.getBoundingClientRect();
+            const rect      = { left: box.left / zoom, right: box.right / zoom, top: box.top / zoom, height: box.height / zoom };
             const popupW    = 280;
             const gap       = 12;
             let   left      = rect.right + gap;
             let   top       = rect.top + (rect.height / 2);
 
             // Clamp to viewport
-            const maxLeft = window.innerWidth - popupW - 8;
+            const maxLeft = window.innerWidth / zoom - popupW - 8;
             if (left > maxLeft) left = rect.left - popupW - gap; // flip left if no room
             popup.style.left  = Math.max(8, left) + 'px';
 
@@ -4615,7 +4640,7 @@
             const ph  = popup.offsetHeight;
             const top2 = Math.min(
                 Math.max(8, top - ph / 2),
-                window.innerHeight - ph - 8
+                window.innerHeight / zoom - ph - 8
             );
             popup.style.top = top2 + 'px';
 
@@ -5135,6 +5160,19 @@ document.addEventListener('livewire:init', () => {
     });
 })();
 
+/* ── A poll on screen reached its end: show it as ended ───────────────── */
+(function () {
+    let asked = 0;
+    setInterval(() => {
+        const over = [...document.querySelectorAll('[data-poll-ends]')]
+            .some(el => new Date(el.dataset.pollEnds).getTime() <= Date.now());
+        // Not again and again when this computer's clock is ahead of the server
+        if (!over || Date.now() - asked < 30_000) return;
+        asked = Date.now();
+        window._getChatComponent?.()?.call('refreshPolls');
+    }, 2000);
+})();
+
 /* ── "@" in a group: pick a member to mention ─────────────────────────── */
 (function () {
     let matches = [], active = 0, start = -1;
@@ -5145,11 +5183,15 @@ document.addEventListener('livewire:init', () => {
     const menu   = () => document.getElementById(inThread() ? 'threadMentionMenu' : 'mentionMenu');
     const input  = () => document.getElementById(inThread() ? 'threadInput' : 'messageInput');
     const people = () => { try { return JSON.parse(box()?.dataset.people || '[]'); } catch (e) { return []; } };
+    // "@everyone" is for group admins, and not for threads
+    const choices = () => box()?.dataset.everyone === '1' && !inThread() && people().length
+        ? [{ id: 'everyone', name: 'everyone', color: '#6264a7', sign: '@', note: 'Notify the whole group' }, ...people()]
+        : people();
 
     /** Finds "@Ravi" for everyone in the open group (null when it isn't a group). */
-    window._mentionPattern = function (escape) {
+    window._mentionPattern = function (escape, everyone = false) {
         if (!box()) return null;
-        const names = [...people().map(p => p.name), box().dataset.myName]
+        const names = [...people().map(p => p.name), box().dataset.myName, ...(everyone ? ['everyone'] : [])]
             .sort((a, b) => b.length - a.length)
             .map(name => escape(name).replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'));
         return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])@(${names.join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'giu');
@@ -5178,9 +5220,10 @@ document.addEventListener('livewire:init', () => {
         if (!el || !box() || document.activeElement !== el) { close(); return; }
         const typed = typedAfterAt(el);
         // Match the start of the name or of any word in it
-        matches = typed === null ? [] : people().filter(p => (' ' + p.name.toLowerCase()).includes(' ' + typed));
+        matches = typed === null ? [] : choices().filter(p => (' ' + p.name.toLowerCase()).includes(' ' + typed));
         if (!matches.length) { close(); return; }
-        active = 0;
+        // After a bare "@", Enter picks a person and not the whole group
+        active = typed === '' && matches[0].id === 'everyone' ? 1 : 0;
         draw();
     }
 
@@ -5200,10 +5243,15 @@ document.addEventListener('livewire:init', () => {
                 avatar.appendChild(img);
             } else {
                 avatar.style.background = person.color;
-                avatar.textContent = person.name.charAt(0).toUpperCase();
+                avatar.textContent = person.sign || person.name.charAt(0).toUpperCase();
             }
             const name = document.createElement('span');
             name.textContent = person.name;
+            if (person.note) {
+                const note = document.createElement('small');
+                note.textContent = person.note;
+                name.appendChild(note);
+            }
             row.append(avatar, name);
             // mousedown, so the message box keeps the cursor
             row.addEventListener('mousedown', (e) => { e.preventDefault(); pick(i); });
