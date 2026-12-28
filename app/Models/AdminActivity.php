@@ -20,6 +20,7 @@ class AdminActivity extends Model
         'admins'        => ['Admin role given or removed', ['admin.given', 'admin.removed']],
         'security'      => ['Password or two-factor login', ['password.reset', 'two-factor.off']],
         'reports'       => ['Reports', ['report.closed']],
+        'teams'         => ['Teams', ['team.created', 'team.changed', 'team.deleted', 'team.added', 'team.removed', 'team.admin-given', 'team.admin-removed']],
         'announcements' => ['Announcements', ['announcement.posted', 'announcement.deleted']],
         'system'        => ['Backups put back', ['backup.restored']],
     ];
@@ -73,6 +74,8 @@ class AdminActivity extends Model
         $about = $this->details ?? [];
         $name  = $this->user_id && $this->user_id === $this->admin_id ? 'their own account' : ($this->user_name ?? 'a deleted user');
 
+        $team  = $about['team'] ?? '';
+
         return match ($this->action) {
             'user.added'           => "Added {$name}" . (! empty($about['admin']) ? ' as an admin' : ''),
             'user.imported'        => 'Added ' . ($about['count'] ?? 0) . ' ' . Str::plural('user', $about['count'] ?? 0) . ' from a CSV file',
@@ -87,6 +90,13 @@ class AdminActivity extends Model
             'report.closed'        => "Closed a report about a message from {$name}",
             'announcement.posted'  => 'Posted an announcement',
             'announcement.deleted' => 'Deleted an announcement' . ($this->user_name && $this->user_id !== $this->admin_id ? " by {$this->user_name}" : ''),
+            'team.created'         => "Created the team {$team}",
+            'team.changed'         => "Changed the team {$team}",
+            'team.deleted'         => "Deleted the team {$team}",
+            'team.added'           => 'Added ' . ($this->user_name ? $name : count($about['people'] ?? []) . ' people') . " to the team {$team}",
+            'team.removed'         => "Removed {$name} from the team {$team}",
+            'team.admin-given'     => "Made {$name} an admin of the team {$team}",
+            'team.admin-removed'   => "Removed {$name} as an admin of the team {$team}",
             'backup.restored'      => 'Put a backup back',
             default                => $this->action,
         };
@@ -100,7 +110,7 @@ class AdminActivity extends Model
 
         foreach ($about['changes'] ?? [] as $field => [$old, $new]) $notes[] = ucfirst($field) . ": {$old} → {$new}";
         if (isset($about['email'])) $notes[] = $about['email'];
-        if (isset($about['people'])) $notes[] = implode(', ', $about['people']);
+        if (count($about['people'] ?? []) > 1 || ($this->action === 'user.imported' && isset($about['people']))) $notes[] = implode(', ', $about['people']);
         if (isset($about['text']))   $notes[] = '“' . $about['text'] . '”';
         if (isset($about['file']))   $notes[] = $about['file'];
         if ($this->action === 'report.closed') $notes[] = match ($about['message'] ?? null) {

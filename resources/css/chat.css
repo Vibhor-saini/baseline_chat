@@ -7658,3 +7658,13 @@ button.chat-header-members:hover { color: var(--text-primary); }
     .req-btn { min-height: 40px; }
     .req-card { padding: 14px; gap: 12px; }
 }
+
+/* ── Teams ── */
+a.new-group-btn { text-decoration: none; }
+.other-team { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.other-team .conv-avatar { flex-shrink: 0; opacity: .75; }
+.other-team-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; font-weight: 600; color: var(--text-primary); }
+.other-team-name small { display: block; font-size: .76rem; font-weight: 400; color: var(--text-secondary); }
+.other-team button { padding: 5px 12px; border: 1px solid var(--border-dim); border-radius: 6px; background: none; color: var(--text-primary); font-family: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.other-team button:hover { background: var(--bg-hover); }
+.group-note a { color: var(--accent-bright); text-decoration: underline; }

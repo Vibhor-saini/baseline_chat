@@ -106,7 +106,7 @@ class GroupPollsAndSettingsTest extends TestCase
         $this->assertSame(['poll', 'Lunch @Ravi?'], [$poll->type, $poll->body]);
         $this->assertSame(['Pizza' => 0, 'Dosa' => 0], $this->votes($poll));
         Event::assertDispatched(MessageSent::class, fn ($e) => $e->message['mentioned_ids'] === [$this->ravi->id]);
-        $this->page($this->ravi)->assertSee('📊 Lunch @Ravi?')->assertSet('unreadCounts.' . $this->group->id, 1);
+        Livewire::actingAs($this->ravi)->test(Chat::class, ['side' => 'groups'])->assertSee('📊 Lunch @Ravi?')->assertSet('unreadCounts.' . $this->group->id, 1);
     }
 
     public function test_a_poll_needs_a_question_and_two_different_answers(): void

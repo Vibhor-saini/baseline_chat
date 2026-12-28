@@ -3,7 +3,9 @@
   $group   = $selectedConversation;
   $members = $this->groupMembers;
   $isAdmin = $this->amGroupAdmin();
-  $title   = ['view' => 'Group info', 'edit' => 'Edit group', 'add' => 'Add people', 'activity' => 'Group activity'][$groupPanel] ?? 'Group info';
+  $isTeam  = $group->is_team;                  // only the app's admins choose who is in a team
+  $word    = $isTeam ? 'team' : 'group';
+  $title   = ['view' => ucfirst($word) . ' info', 'edit' => 'Edit ' . $word, 'add' => 'Add people', 'activity' => ucfirst($word) . ' activity'][$groupPanel] ?? 'Group info';
 @endphp
 <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="{{ $title }}" id="groupPanel"
      @if($groupPanel === 'view') wire:click.self="closeGroupPanel" @endif
@@ -32,7 +34,7 @@
           <span class="group-photo-busy" wire:loading.flex wire:target="groupPhoto">…</span>
         </label>
         <div class="group-name-wrap">
-          <label class="fwd-modal-label" for="groupEditName">Group name <span class="fwd-modal-required" aria-hidden="true">*</span></label>
+          <label class="fwd-modal-label" for="groupEditName">{{ ucfirst($word) }} name <span class="fwd-modal-required" aria-hidden="true">*</span></label>
           <input type="text" id="groupEditName" wire:model="groupName" maxlength="60" autocomplete="off" class="group-name-input">
         </div>
       </div>
@@ -45,7 +47,7 @@
       <div class="fwd-modal-section">
         <label class="fwd-modal-label" for="groupEditDescription">Description</label>
         <textarea id="groupEditDescription" wire:model="groupDescription" maxlength="500" rows="4"
-                  class="group-name-input group-description-input" placeholder="What is this group for? (optional)"></textarea>
+                  class="group-name-input group-description-input" placeholder="What is this {{ $word }} for? (optional)"></textarea>
       </div>
       @error('groupDescription') <p class="group-error" role="alert">{{ $message }}</p> @enderror
 
@@ -75,7 +77,7 @@
         @forelse($this->groupActivity as $line)
           <li wire:key="group-activity-{{ $line['id'] }}"><span>{{ $line['text'] }}</span><time>{{ $line['time'] }}</time></li>
         @empty
-          <li class="fwd-modal-empty">Changes to the group will show here, with who made them.</li>
+          <li class="fwd-modal-empty">Changes to the {{ $word }} will show here, with who made them.</li>
         @endforelse
       </ul>
     </div>
@@ -98,9 +100,13 @@
         <p class="group-card-description">{{ $group->description }}</p>
       @endif
       <div class="group-card-actions">
-        <button type="button" class="fwd-modal-btn fwd-modal-btn--cancel" wire:click="openGroupPanel('edit')">Edit group</button>
+        @if(! $isTeam || $isAdmin)
+        <button type="button" class="fwd-modal-btn fwd-modal-btn--cancel" wire:click="openGroupPanel('edit')">Edit {{ $word }}</button>
+        @endif
+        @unless($isTeam)
         <button type="button" class="fwd-modal-btn fwd-modal-btn--cancel" wire:click="openGroupPanel('add')"
                 @disabled(count($members) >= \App\Models\Conversation::GROUP_MAX_MEMBERS)>Add people</button>
+        @endunless
         <button type="button" class="fwd-modal-btn fwd-modal-btn--cancel" wire:click="openGroupPanel('activity')">Activity</button>
       </div>
     </div>
@@ -137,6 +143,7 @@
         <input type="checkbox" class="group-check" @checked($group->admins_only)
                wire:click="setAdminsOnly({{ $group->admins_only ? 'false' : 'true' }})">
       </label>
+      @unless($isTeam)
       <div class="group-setting group-invite">
         <span>Invite link<small>{{ $group->invite_code ? ($group->join_approval ? 'Anyone with an account who has this link can ask to join.' : 'Anyone with an account who has this link can join.') : 'People can join by opening a link.' }}</small></span>
         @if($group->invite_code)
@@ -157,6 +164,7 @@
         <input type="checkbox" class="group-check" @checked($group->join_approval)
                wire:click="setJoinApproval({{ $group->join_approval ? 'false' : 'true' }})">
       </label>
+      @endunless
     </div>
     @endif
 
@@ -176,14 +184,14 @@
               </span>
               <span class="fwd-modal-conv-name">{{ $member->name }}{{ $isMe ? ' (You)' : '' }}</span>
               @if($memberIsAdmin)<span class="group-admin-badge">Admin</span>@endif
-              @if($isAdmin && ! $isMe)
+              @if($isAdmin && ! $isMe && ! $isTeam)
               <button type="button" class="group-member-more" x-on:click="open = ! open" x-bind:aria-expanded="open"
                       aria-label="Options for {{ $member->name }}" title="Options">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
               </button>
               @endif
             </div>
-            @if($isAdmin && ! $isMe)
+            @if($isAdmin && ! $isMe && ! $isTeam)
             <div class="group-member-actions" x-show="open" style="display:none">
               <button type="button" wire:click="setGroupAdmin({{ $member->id }}, {{ $memberIsAdmin ? 'false' : 'true' }})" x-on:click="open = false">
                 {{ $memberIsAdmin ? 'Remove as admin' : 'Make admin' }}
@@ -201,12 +209,22 @@
       </ul>
     </div>
 
+    @if($isTeam)
+    <p class="group-note">
+      @if(auth()->user()->is_admin)
+        Add or remove people on the <a href="{{ route('teams.manage') }}" wire:navigate>Manage teams</a> page.
+      @else
+        Only the admins of the app choose who is in a team.
+      @endif
+    </p>
+    @else
     <div class="fwd-modal-footer group-leave-footer">
       <button type="button" class="fwd-modal-btn fwd-modal-btn--cancel group-danger"
               wire:click="leaveGroup"
               wire:confirm="You will no longer see this group or its messages. Anyone in the group can add you again."
               data-confirm-title="Leave {{ $group->name }}?" data-confirm-button="Leave">Leave group</button>
     </div>
+    @endif
     @endif
   </div>
 </div>

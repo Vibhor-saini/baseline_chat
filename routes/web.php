@@ -54,6 +54,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/users/{user}/edit', UsersEdit::class)
             ->name('users.edit');
 
+        Route::get('/teams/manage', \App\Livewire\Admin\Teams::class)
+            ->name('teams.manage');
+
         Route::get('/reports', \App\Livewire\Admin\Reports::class)
             ->name('reports.index');
 
@@ -72,6 +75,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->name('profile.avatar');
 
     Route::get('/chat', ChatIndex::class)->name('chat.index');
+    // The same page with the list of groups or teams
+    Route::get('/groups', ChatIndex::class)->name('chat.groups');
+    Route::get('/teams', ChatIndex::class)->name('chat.teams');
 
     // A group's invite link: the chat page asks before joining. The code goes along in
     // the session, so it doesn't stay in the address bar.

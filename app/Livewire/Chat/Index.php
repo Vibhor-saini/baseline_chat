@@ -35,7 +35,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages, SearchesMessages;
+    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages, SearchesMessages, ShowsSides;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -229,6 +229,11 @@ class Index extends Component
 
     public function mount(): void
     {
+        $this->side = match (true) {
+            request()->routeIs('chat.groups') => 'groups',
+            request()->routeIs('chat.teams')  => 'teams',
+            default                           => $this->side,
+        };
         Conversation::selfChatOf(auth()->id());   // everyone has a chat with themselves
         $this->loadConversations();
         $this->loadPendingRequests();
@@ -290,14 +295,15 @@ class Index extends Component
         $query = Conversation::query()
             ->where('status', 'accepted')
             ->withParticipant($userId)
-            // Exclude conversations deleted by THIS user
-            ->whereNotExists(function ($query) use ($userId) {
+            ->when(trim($this->conversationSearch) === '', fn ($q) => $q->onSide($this->side))   // a search looks everywhere
+            // Exclude conversations deleted by THIS user; a team always stays in the list
+            ->where(fn ($q) => $q->where('is_team', true)->orWhereNotExists(function ($query) use ($userId) {
                 $query->select(DB::raw(1))
                     ->from('conversation_user')
                     ->whereColumn('conversation_user.conversation_id', 'conversations.id')
                     ->where('conversation_user.user_id', $userId)
                     ->where('conversation_user.is_deleted', true);
-            });
+            }));
 
         // Apply search filter if search term exists
         if (trim($this->conversationSearch) !== '') {
@@ -820,6 +826,7 @@ class Index extends Component
         $this->selectedConversation   = Conversation::with(['userOne', 'userTwo'])
             ->findOrFail($conversationId);
         $this->selectedConversationId = $conversationId;
+        $this->showSideOf($conversation);
         $this->groupTaskTab           = 'open';
         if ($this->activeTab === 'tasks' && ! $conversation->is_group) $this->activeTab = 'chat';
 

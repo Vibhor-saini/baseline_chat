@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Admin;
 
-use App\Models\MessageReport;
 use App\Models\User;
 use App\Services\Backup;
 use App\Services\PlatformStatus;
@@ -19,7 +18,6 @@ class Dashboard extends Component
             'onlineUsers'   => $status->onlineCount(),
             'messagesToday' => $status->messagesToday(),
             'storageUsed'   => $status->storageUsed(),
-            'reportsWaiting' => MessageReport::waitingFor(auth()->id()),
             'services'      => [
                 'Background jobs' => $status->jobs(),
                 'Realtime engine' => $status->realtime(),

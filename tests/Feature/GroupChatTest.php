@@ -261,7 +261,7 @@ class GroupChatTest extends TestCase
         $this->message($group, $this->asha, 'one');
         $this->message($group, $this->asha, 'two');
 
-        $count = fn (User $u) => Livewire::actingAs($u)->test(Chat::class)->get('unreadCounts')[$group->id];
+        $count = fn (User $u) => Livewire::actingAs($u)->test(Chat::class, ['side' => 'groups'])->get('unreadCounts')[$group->id];
         $this->assertSame([2, 2, 0], [$count($this->me), $count($this->ravi), $count($this->asha)]);
 
         Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $group->id);
@@ -308,10 +308,10 @@ class GroupChatTest extends TestCase
         $group = $this->group();
         $this->message($group, $this->asha, 'lunch?');
 
-        $page = Livewire::actingAs($this->me)->test(Chat::class);
+        $this->assertStringContainsString('Block Asha', Livewire::actingAs($this->me)->test(Chat::class)->html());
+        $page = Livewire::actingAs($this->me)->test(Chat::class, ['side' => 'groups']);
         $this->assertMatchesRegularExpression('/Asha:\s+lunch\?/', strip_tags($page->html()));
         $this->assertStringNotContainsString('Block Office Group', $page->html());
-        $this->assertStringContainsString('Block Asha', $page->html());
 
         $page->set('conversationSearch', 'office')->assertSee('Office Group');
         $page->set('conversationSearch', 'zzz')->assertDontSee('Office Group');
@@ -365,13 +365,13 @@ class GroupChatTest extends TestCase
     {
         $group = $this->group();
         $this->message($group, $this->asha, 'old words');
-        Livewire::actingAs($this->me)->test(Chat::class)->call('deleteConversation', $group->id)->assertDontSee('Office Group');
-        Livewire::actingAs($this->ravi)->test(Chat::class)->assertSee('Office Group');
+        Livewire::actingAs($this->me)->test(Chat::class, ['side' => 'groups'])->assertSee('Office Group')->call('deleteConversation', $group->id)->assertDontSee('Office Group');
+        Livewire::actingAs($this->ravi)->test(Chat::class, ['side' => 'groups'])->assertSee('Office Group');
 
         Livewire::actingAs($this->asha)->test(Chat::class)
             ->call('selectConversation', $group->id)->set('body', 'new words')->call('sendMessage');
 
-        $page = Livewire::actingAs($this->me)->test(Chat::class)->assertSee('Office Group');
+        $page = Livewire::actingAs($this->me)->test(Chat::class, ['side' => 'groups'])->assertSee('Office Group');
         $this->assertSame(1, $page->get('unreadCounts')[$group->id]);
         $page->call('selectConversation', $group->id)->assertSee('new words')->assertDontSee('old words');
     }

@@ -7,6 +7,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MessageReceipt;
 use App\Helpers\AvatarColor;
+use App\Services\Teams;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -68,6 +69,7 @@ trait ManagesGroup
         $this->closeGroupPanel();
         if (! $this->selectedConversation?->is_group) return;
         if (! in_array($mode, ['edit', 'add', 'activity'], true)) $mode = 'view';
+        if ($this->selectedConversation->is_team && ($mode === 'add' || ($mode === 'edit' && ! $this->amGroupAdmin()))) $mode = 'view';
 
         if ($mode === 'edit') {
             $this->groupName        = (string) $this->selectedConversation->name;
@@ -193,6 +195,7 @@ trait ManagesGroup
 
     public function addGroupPeople(): void
     {
+        if ($this->teamPeopleAreFixed()) return;
         $picked = $this->pickedPeople($this->groupAddable);
         if (! $picked) {
             throw ValidationException::withMessages(['groupPeople' => 'Choose at least one person.']);
@@ -217,6 +220,7 @@ trait ManagesGroup
 
     public function removeGroupMember(int $userId): void
     {
+        if ($this->teamPeopleAreFixed()) return;
         if ($userId === auth()->id()) return;   // that is "Leave group"
 
         $this->changeGroup(function (Conversation $group) use ($userId) {
@@ -232,6 +236,7 @@ trait ManagesGroup
 
     public function setGroupAdmin(int $userId, bool $admin): void
     {
+        if ($this->teamPeopleAreFixed()) return;
         if ($userId === auth()->id()) return;   // so a group always keeps an admin
 
         $this->changeGroup(function (Conversation $group) use ($userId, $admin) {
@@ -262,6 +267,7 @@ trait ManagesGroup
     /** Turn the invite link on, or replace it when there is one. */
     public function newInviteLink(): void
     {
+        if ($this->teamPeopleAreFixed()) return;
         $this->changeGroup(function (Conversation $group) {
             $had = (bool) $group->invite_code;
             $group->newInviteCode();
@@ -299,6 +305,11 @@ trait ManagesGroup
             $this->groupMessages() + ['groupDescription.max' => 'Keep the description under 500 characters.'],
         );
 
+        $isTeam = (bool) $this->selectedConversation?->is_team;
+        if ($isTeam && Teams::nameTaken($this->groupName, $this->selectedConversation->id)) {
+            throw ValidationException::withMessages(['groupName' => 'There is already a team with this name.']);
+        }
+
         $oldPhoto = null;
         $this->changeGroup(function (Conversation $group) use (&$oldPhoto) {
             $me    = auth()->user()->name;
@@ -320,7 +331,7 @@ trait ManagesGroup
             $group->save();
 
             return $lines;
-        });
+        }, adminOnly: $isTeam);
 
         if ($oldPhoto) Storage::disk('public')->delete($oldPhoto);
     }
@@ -328,7 +339,7 @@ trait ManagesGroup
     public function leaveGroup(): void
     {
         $group = $this->selectedConversation;
-        if (! $group?->is_group) return;
+        if (! $group?->is_group || $this->teamPeopleAreFixed()) return;
 
         DB::transaction(function () use ($group) {
             $group = Conversation::whereKey($group->id)->lockForUpdate()->first();
@@ -344,6 +355,15 @@ trait ManagesGroup
     }
 
     /* ── Helpers ─────────────────────────────────────────────────────── */
+
+    /** Only the app's admins choose who is in a team, on the "Manage teams" page. */
+    private function teamPeopleAreFixed(): bool
+    {
+        if (! $this->selectedConversation?->is_team) return false;
+        $this->dispatch('drop-send-error', message: 'Only the admins of the app choose who is in a team.');
+
+        return true;
+    }
 
     /**
      * Make a change to the open group, one at a time, and only if this user is

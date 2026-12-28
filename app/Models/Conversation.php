@@ -35,6 +35,7 @@ class Conversation extends Model
     protected $casts = [
         'last_message_at' => 'datetime',
         'is_group'        => 'boolean',
+        'is_team'         => 'boolean',
         'admins_only'     => 'boolean',
         'join_approval'   => 'boolean',
     ];
@@ -130,6 +131,18 @@ class Conversation extends Model
         });
     }
 
+    /** Which list it is in: 'chats', 'groups' or 'teams' (see ShowsSides). */
+    public function side(): string
+    {
+        return $this->is_team ? 'teams' : ($this->is_group ? 'groups' : 'chats');
+    }
+
+    /** Scope: only what belongs in one of those lists. */
+    public function scopeOnSide($query, string $side)
+    {
+        return $query->where('conversations.is_group', $side !== 'chats')->where('conversations.is_team', $side === 'teams');
+    }
+
     /** Everyone in this chat except the given user. */
     public function recipientIds(int $exceptUserId): array
     {
@@ -208,6 +221,12 @@ class Conversation extends Model
     {
         if ($this->members()->wherePivot('role', 'admin')->exists()) return;
 
+        // Who looks after a team is chosen by the app's admins. Until then everyone can write.
+        if ($this->is_team) {
+            if ($this->admins_only) $this->forceFill(['admins_only' => false])->save();
+            return;
+        }
+
         $next = $this->members()
             ->orderByRaw("case when users.account_status = 'active' then 0 else 1 end")
             ->orderBy('group_members.id')
@@ -266,6 +285,12 @@ class Conversation extends Model
     | SCOPES
     |--------------------------------------------------------------------------
     */
+
+    /** Scope: only teams (groups in the Teams panel, filled by the app's admins). */
+    public function scopeTeams($query)
+    {
+        return $query->where('conversations.is_team', true);
+    }
 
     /** Scope: chats this user is in, one-to-one or as a member of the group. */
     public function scopeWithParticipant($query, int $userId)

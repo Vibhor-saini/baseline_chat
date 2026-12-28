@@ -3,7 +3,10 @@
 namespace App\Livewire\Admin\Users;
 
 use App\Models\AdminActivity;
+use App\Models\Conversation;
 use App\Models\User;
+use App\Services\Teams;
+use Illuminate\Support\Facades\DB;
 use App\Events\AccountSuspended;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -11,6 +14,8 @@ use Livewire\Component;
 
 class Edit extends Component
 {
+    use PicksTeams;
+
     public User $user;
 
     public string $name = '';
@@ -34,6 +39,8 @@ class Edit extends Component
         $this->is_admin = $user->is_admin;
 
         $this->account_status = $user->account_status ?? 'active';
+
+        $this->teams = Conversation::teams()->withParticipant($user->id)->pluck('id')->map(fn ($id) => (string) $id)->all();
     }
 
     protected function rules()
@@ -49,7 +56,7 @@ class Edit extends Component
 
             'account_status' => ['required', 'in:active,suspended'],
 
-        ];
+        ] + $this->teamRules();
     }
 
     public function update()
@@ -88,8 +95,11 @@ class Edit extends Component
         }
 
         $before = $this->user->only('name', 'email', 'is_admin', 'account_status');
-        $this->user->update($data);
-        AdminActivity::recordEdit($this->user, $before, isset($data['password']));
+        DB::transaction(function () use ($data, $before) {
+            $this->user->update($data);
+            AdminActivity::recordEdit($this->user, $before, isset($data['password']));
+            Teams::setTeamsOf($this->user, $this->teams);
+        });
 
         // S-4: Broadcast suspension event for instant disconnect
         if ($wasActive && $nowSuspended) {
@@ -106,6 +116,6 @@ class Edit extends Component
 
     public function render()
     {
-        return view('livewire.admin.users.edit');
+        return view('livewire.admin.users.edit', ['allTeams' => $this->allTeams()]);
     }
 }

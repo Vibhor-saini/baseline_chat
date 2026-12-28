@@ -4,11 +4,15 @@ namespace App\Livewire\Admin\Users;
 
 use App\Models\AdminActivity;
 use App\Services\NewUser;
+use App\Services\Teams;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
 
 class Create extends Component
 {
+    use PicksTeams;
+
     public string $name = '';
     public string $email = '';
     public string $password = '';
@@ -24,20 +28,24 @@ class Create extends Component
 
             'password' => ['required', Password::defaults()],
 
-        ];
+        ] + $this->teamRules();
     }
 
     public function save()
     {
         $this->validate();
 
-        $user = NewUser::create([
-            'name'     => $this->name,
-            'email'    => $this->email,
-            'password' => $this->password,
-            'is_admin' => $this->is_admin,
-        ], auth()->user());
-        AdminActivity::record('user.added', $user, ['email' => $user->email, 'admin' => $this->is_admin]);
+        // All or nothing: when a team is full, the account is not made either
+        DB::transaction(function () {
+            $user = NewUser::create([
+                'name'     => $this->name,
+                'email'    => $this->email,
+                'password' => $this->password,
+                'is_admin' => $this->is_admin,
+            ], auth()->user());
+            AdminActivity::record('user.added', $user, ['email' => $user->email, 'admin' => $this->is_admin]);
+            Teams::setTeamsOf($user, $this->teams);
+        });
 
         session()->flash('success', 'User created successfully.');
 
@@ -46,6 +54,6 @@ class Create extends Component
 
     public function render()
     {
-        return view('livewire.admin.users.create');
+        return view('livewire.admin.users.create', ['allTeams' => $this->allTeams()]);
     }
 }

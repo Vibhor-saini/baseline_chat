@@ -691,7 +691,7 @@
             flex-direction: column;
             align-items: center;
             gap: 3px;
-            padding: 6px 16px;
+            padding: 6px clamp(4px, 2vw, 16px);
             border-radius: 8px;
             text-decoration: none;
             color: var(--text-2);
@@ -1019,6 +1019,7 @@
       data-user-status="{{ auth()->user()->status?->value }}"
       data-chat-url="{{ route('chat.index') }}"
       data-notify-icon="{{ asset('favicon.ico') }}" @endauth class="{{ request()->routeIs('chat.*') ? 'is-chat-page' : '' }}">
+    @php $onAdminPage = auth()->user()?->is_admin && request()->routeIs('dashboard', 'users.*', 'teams.*', 'reports.*', 'activity.*'); @endphp
     <div class="app-shell">
 
         {{-- ══════════════ DESKTOP NAV RAIL ══════════════ --}}
@@ -1029,70 +1030,58 @@
             <nav class="nav-items" aria-label="Main navigation">
                 @auth
 
-                @if(auth()->user()->is_admin)
-                <a href="{{ route('dashboard') }}"
-                   wire:navigate
-                   class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"
-                   title="Dashboard"
-                   aria-label="Dashboard">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                    </svg>
-                    Dashboard
-                </a>
-
-                <a href="{{ route('users.index') }}"
-                   wire:navigate
-                   class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}"
-                   title="Users"
-                   aria-label="Users">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                    </svg>
-                    Users
-                </a>
-
-                <a href="{{ route('reports.index') }}"
-                   wire:navigate
-                   class="nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}"
-                   title="Reports">
-                    <span class="nav-request-icon-wrap">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-                        <livewire:admin.report-count wire:key="count-nav-link" />
-                    </span>
-                    Reports
-                </a>
-
-                <a href="{{ route('activity.index') }}"
-                   wire:navigate
-                   class="nav-link {{ request()->routeIs('activity.*') ? 'active' : '' }}"
-                   title="Admin activity">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-                    Activity
-                </a>
-                @endif
-
                 <a href="{{ route('chat.index') }}"
-                   wire:navigate
-                   class="nav-link {{ request()->routeIs('chat.*') ? 'active' : '' }}"
+                   wire:navigate data-side="chats"
+                   class="nav-link {{ request()->routeIs('chat.index') ? 'active' : '' }}"
                    title="Chat"
                    aria-label="Chat">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
                          stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                     </svg>
+                        <span class="nav-count" data-side-count="chats"></span>
+                    </span>
                     Chat
                 </a>
+
+                <a href="{{ route('chat.groups') }}"
+                   wire:navigate data-side="groups"
+                   class="nav-link {{ request()->routeIs('chat.groups') ? 'active' : '' }}"
+                   title="Groups">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 13.5a6.2 6.2 0 1 1 3.3-5.8"/><path d="M8 14 3 15l1-3.6"/><path d="M21.5 15.3a5.4 5.4 0 1 0-2.6 4.6l2.6.6-.7-2.4a5.4 5.4 0 0 0 .7-2.8z"/></svg>
+                        <span class="nav-count" data-side-count="groups"></span>
+                    </span>
+                    Groups
+                </a>
+
+                <a href="{{ route('chat.teams') }}"
+                   wire:navigate data-side="teams"
+                   class="nav-link {{ request()->routeIs('chat.teams') ? 'active' : '' }}"
+                   title="Teams">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.5 20v-1.5a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4V20M4.5 12.5a2.3 2.3 0 1 0-.1-4.6M19.5 12.5a2.3 2.3 0 1 1 .1-4.6M1.5 18.5V17a3 3 0 0 1 2-2.8M22.5 18.5V17a3 3 0 0 0-2-2.8"/></svg>
+                        <span class="nav-count" data-side-count="teams"></span>
+                    </span>
+                    Teams
+                </a>
+
+                @if(auth()->user()->is_admin)
+                <a href="{{ route('dashboard') }}"
+                   wire:navigate
+                   class="nav-link {{ $onAdminPage ? 'active' : '' }}"
+                   title="Admin: dashboard, users, teams, reports and activity">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                        <livewire:admin.report-count wire:key="count-nav-link" />
+                    </span>
+                    Admin
+                </a>
+                @endif
 
 
 
@@ -1145,59 +1134,63 @@
 
             {{-- Page slot --}}
             <div class="page-area {{ request()->routeIs('chat.*') ? 'no-pad' : '' }}">
+                @if($onAdminPage) @include('layouts.partials.admin-tabs') @endif
                 {{ $slot }}
             </div>
 
             {{-- Mobile bottom nav --}}
             <nav class="mobile-bottomnav" aria-label="Mobile navigation">
                 @auth
-                @if(auth()->user()->is_admin)
-                <a href="{{ route('dashboard') }}"
-                   wire:navigate
-                   class="mob-nav-btn {{ request()->routeIs('dashboard') ? 'active' : '' }}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                    </svg>
-                    Dash
-                </a>
-
-                <a href="{{ route('users.index') }}"
-                   wire:navigate
-                   class="mob-nav-btn {{ request()->routeIs('users.*') ? 'active' : '' }}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                    </svg>
-                    Users
-                </a>
-
-                <a href="{{ route('reports.index') }}"
-                   wire:navigate
-                   class="mob-nav-btn {{ request()->routeIs('reports.*') ? 'active' : '' }}"
-                   title="Reports">
+                <a href="{{ route('chat.index') }}"
+                   wire:navigate data-side="chats"
+                   class="mob-nav-btn {{ request()->routeIs('chat.index') ? 'active' : '' }}">
                     <span class="nav-request-icon-wrap">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-                        <livewire:admin.report-count wire:key="count-mob-nav-btn" />
-                    </span>
-                    Reports
-                </a>
-                @endif
-
-                <a href="{{ route('chat.index') }}"
-                   wire:navigate
-                   class="mob-nav-btn {{ request()->routeIs('chat.*') ? 'active' : '' }}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
                          stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                     </svg>
+                        <span class="nav-count" data-side-count="chats"></span>
+                    </span>
                     Chat
                 </a>
+
+                <a href="{{ route('chat.groups') }}"
+                   wire:navigate data-side="groups"
+                   class="mob-nav-btn {{ request()->routeIs('chat.groups') ? 'active' : '' }}"
+                   title="Groups">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 13.5a6.2 6.2 0 1 1 3.3-5.8"/><path d="M8 14 3 15l1-3.6"/><path d="M21.5 15.3a5.4 5.4 0 1 0-2.6 4.6l2.6.6-.7-2.4a5.4 5.4 0 0 0 .7-2.8z"/></svg>
+                        <span class="nav-count" data-side-count="groups"></span>
+                    </span>
+                    Groups
+                </a>
+
+                <a href="{{ route('chat.teams') }}"
+                   wire:navigate data-side="teams"
+                   class="mob-nav-btn {{ request()->routeIs('chat.teams') ? 'active' : '' }}"
+                   title="Teams">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.5 20v-1.5a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4V20M4.5 12.5a2.3 2.3 0 1 0-.1-4.6M19.5 12.5a2.3 2.3 0 1 1 .1-4.6M1.5 18.5V17a3 3 0 0 1 2-2.8M22.5 18.5V17a3 3 0 0 0-2-2.8"/></svg>
+                        <span class="nav-count" data-side-count="teams"></span>
+                    </span>
+                    Teams
+                </a>
+
+                @if(auth()->user()->is_admin)
+                <a href="{{ route('dashboard') }}"
+                   wire:navigate
+                   class="mob-nav-btn {{ $onAdminPage ? 'active' : '' }}"
+                   title="Admin: dashboard, users, teams, reports and activity">
+                    <span class="nav-request-icon-wrap">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                        <livewire:admin.report-count wire:key="count-mob-nav-btn" />
+                    </span>
+                    Admin
+                </a>
+                @endif
 
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

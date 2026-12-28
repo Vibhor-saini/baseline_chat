@@ -14,6 +14,8 @@
         <x-admin.field name="password" label="New password" type="password" placeholder="Leave blank to keep the current one"
                        hint="Fill this in only to change the password. Minimum 8 characters." autocomplete="new-password" />
 
+        @include('livewire.admin.users.team-boxes')
+
         <div class="adm-field">
             <span class="adm-legend">Permissions</span>
             <label class="adm-check">

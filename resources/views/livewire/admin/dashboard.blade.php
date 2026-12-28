@@ -72,10 +72,8 @@
             <h2>Quick actions</h2>
             <div class="adm-links">
                 <a href="{{ route('users.create') }}" wire:navigate class="adm-btn adm-btn--main">Add user</a>
-                <a href="{{ route('users.index') }}" wire:navigate class="adm-btn">Manage users</a>
-                <a href="{{ route('reports.index') }}" wire:navigate class="adm-btn">Reports{{ $reportsWaiting ? " ($reportsWaiting waiting)" : '' }}</a>
-                <a href="{{ route('activity.index') }}" wire:navigate class="adm-btn">Admin activity</a>
-                <a href="{{ route('chat.index') }}" wire:navigate class="adm-btn">Open chat</a>
+                <a href="{{ route('users.import') }}" wire:navigate class="adm-btn">Add users from a CSV file</a>
+                <a href="{{ route('teams.manage') }}" wire:navigate class="adm-btn">Manage teams</a>
             </div>
         </div>
     </div>

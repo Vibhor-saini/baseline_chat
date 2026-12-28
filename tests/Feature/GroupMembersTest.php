@@ -148,7 +148,7 @@ class GroupMembersTest extends TestCase
         Event::assertNotDispatched(MessageSent::class);   // no sound for a system line
 
         // Old messages are there, but not as unread
-        $this->assertSame(0, Livewire::actingAs($this->meera)->test(Chat::class)->get('unreadCounts')[$group->id]);
+        $this->assertSame(0, Livewire::actingAs($this->meera)->test(Chat::class, ['side' => 'groups'])->get('unreadCounts')[$group->id]);
         $page = $this->open($this->meera, $group)->assertSee('Me added Meera')->assertSee('before meera');
         $this->assertSame($old->id, $page->instance()->pins[0]['id']);
         $page->set('msgSearch', 'before');
@@ -392,7 +392,7 @@ class GroupMembersTest extends TestCase
         $line = $group->messages()->sole();
 
         $page = $this->open($this->me, $group);
-        $this->assertSame(0, Livewire::actingAs($this->asha)->test(Chat::class)->get('unreadCounts')[$group->id]);
+        $this->assertSame(0, Livewire::actingAs($this->asha)->test(Chat::class, ['side' => 'groups'])->get('unreadCounts')[$group->id]);
 
         $this->actingAs($this->me);
         $page->call('setReply', $line->id)->assertSet('replyingToMessageId', null)
@@ -410,7 +410,7 @@ class GroupMembersTest extends TestCase
         $group = $this->group();
         $group->addSystemLine('Asha added Ravi', $this->asha->id);
 
-        $html = strip_tags(Livewire::actingAs($this->me)->test(Chat::class)->html());
+        $html = strip_tags(Livewire::actingAs($this->me)->test(Chat::class, ['side' => 'groups'])->html());
         $this->assertStringContainsString('Asha added Ravi', $html);
         $this->assertDoesNotMatchRegularExpression('/Asha:\s+Asha added/', $html);
 

@@ -102,16 +102,23 @@
 â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
 <div class="teams-layout" id="teamsLayout">
 
+  {{-- Read by chat.js: which side is open, and the numbers for the menu --}}
+  <span hidden id="sideState" data-side="{{ $side }}" data-chats="{{ $this->sideCounts['chats'] }}" data-groups="{{ $this->sideCounts['groups'] }}" data-teams="{{ $this->sideCounts['teams'] }}"></span>
+
   {{-- â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ SIDEBAR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ --}}
   <aside class="teams-sidebar" id="teamsSidebar">
 
     <div class="sidebar-header">
       <div class="sidebar-title-row">
-        <h2 class="sidebar-title">Chat</h2>
+        <h2 class="sidebar-title">{{ ['chats' => 'Chat', 'groups' => 'Groups', 'teams' => 'Teams'][$side] }}</h2>
+        @if($side === 'teams' && auth()->user()->is_admin)
+        <a href="{{ route('teams.manage') }}" wire:navigate class="new-group-btn" title="Make teams and choose who is in them"><span>Manage teams</span></a>
+        @elseif($side === 'groups')
         <button type="button" class="new-group-btn" wire:click="openGroupModal" title="Make a new group">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
           <span>New group</span>
         </button>
+        @endif
       </div>
     </div>
 
@@ -122,7 +129,7 @@
       </svg>
       <input type="text" 
              wire:model.live.debounce.300ms="conversationSearch" 
-             placeholder="Search conversations…"
+             placeholder="Search chats, groups, teams…"
              class="sidebar-search-input" 
              autocomplete="off"
              aria-label="Search conversations">
@@ -143,6 +150,7 @@
         <input type="checkbox" wire:model.live="showUnreadOnly">
         <span>Unread</span>
       </label>
+      @if($side === 'chats')
       <button type="button" wire:click="openSearch" title="Search in all your chats"
               class="search-btn side-chip {{ $activeScreen === 'search' ? 'side-chip--on' : '' }}">
         <span>Search all</span>
@@ -165,6 +173,7 @@
           <span class="announce-badge" aria-label="{{ $newTasks }} new">{{ $newTasks > 99 ? '99+' : $newTasks }}</span>
         @endif
       </button>
+      @endif
       <button type="button" wire:click="openThreads" title="Replies to group messages"
               class="threads-btn side-chip {{ $activeScreen === 'threads' ? 'side-chip--on' : '' }}">
         <span>Threads</span>
@@ -175,7 +184,7 @@
     </div>
 
     {{-- Chat requests --}}
-    @if($pendingRequests || $sentRequests)
+    @if($side === 'chats' && ($pendingRequests || $sentRequests))
     <button type="button" wire:click="openRequests" class="requests-btn {{ $activeScreen === 'requests' ? 'requests-btn--on' : '' }}">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
       <span class="requests-btn-text">
@@ -232,7 +241,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
           </svg>
-          <span>Chats</span>
+          <span>{{ trim($conversationSearch) !== '' ? 'Results' : ['chats' => 'Chats', 'groups' => 'Groups', 'teams' => auth()->user()->is_admin ? 'My teams' : 'Teams'][$side] }}</span>
         </button>
       @endif
 
@@ -253,15 +262,29 @@
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".4">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
-              <p>No conversations found for "{{ $conversationSearch }}"</p>
+              <p>Nothing found for "{{ $conversationSearch }}"</p>
             @else
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <p>No conversations yet</p>
+              <p>{{ ['chats' => 'No conversations yet', 'groups' => 'You are not in a group yet. Make one with “New group”.', 'teams' => auth()->user()->is_admin ? 'You are not in a team yet' : 'You are not in a team yet. An admin can add you to one.'][$side] }}</p>
             @endif
           </div>
           @endif
         @endforelse
         </div>{{-- /conv-section-content regular --}}
+      @endif
+
+      {{-- Teams an admin of the app is not in --}}
+      @if($this->otherTeams)
+        <div class="conv-section-header">Other teams</div>
+        @foreach($this->otherTeams as $team)
+        <div class="other-team" wire:key="other-team-{{ $team->id }}">
+          <div class="conv-avatar" style="background:{{ $team->chatColor() }}" aria-hidden="true">{{ $team->chatInitial() }}</div>
+          <span class="other-team-name">{{ $team->name }}<small>{{ $team->members_count }} {{ $team->members_count === 1 ? 'person' : 'people' }}</small></span>
+          <button type="button" wire:click="joinTeam({{ $team->id }})" wire:loading.attr="disabled"
+                  wire:confirm="You will see its messages, and the team will see that you joined."
+                  data-confirm-title="Join {{ $team->name }}?" data-confirm-button="Join">Join</button>
+        </div>
+        @endforeach
       @endif
 
       {{-- Archived Section: chats moved out of the main list --}}
@@ -1576,8 +1599,8 @@
     @else
       <div class="empty-state" role="status">
         <div class="empty-state-icon"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
-        <h3 class="empty-state-title">Welcome to Chat</h3>
-        <p class="empty-state-sub">Select a conversation or search for someone.</p>
+        <h3 class="empty-state-title">{{ ['chats' => 'Welcome to Chat', 'groups' => 'Your groups', 'teams' => 'Your teams'][$side] }}</h3>
+        <p class="empty-state-sub">{{ ['chats' => 'Select a conversation or search for someone.', 'groups' => 'Choose a group to open its chat.', 'teams' => 'Choose a team to open its chat.'][$side] }}</p>
       </div>
     @endif
 

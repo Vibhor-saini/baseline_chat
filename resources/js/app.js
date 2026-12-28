@@ -1,6 +1,7 @@
 import './bootstrap';
 import './dialog';
 import './chat';
+import './sides';
 import './notifications';
 
 // Suppress the browser's "Changes you made may not be saved" dialog.
