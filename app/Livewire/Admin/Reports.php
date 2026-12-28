@@ -4,7 +4,9 @@ namespace App\Livewire\Admin;
 
 use App\Events\ConversationUpdated;
 use App\Events\ReportsChanged;
+use App\Models\AdminActivity;
 use App\Models\MessageReport;
+use App\Models\User;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -74,7 +76,13 @@ class Reports extends Component
         } elseif ($message?->trashed()) {
             $message->deleteFileIfUnused();
         }
-        if ($suspend) $sender->suspend();
+        AdminActivity::record('report.closed', $sender ?? new User(['name' => $report->sender_name]), [
+            'message' => $delete ? 'deleted' : (! $message || $message->trashed() ? 'gone' : 'kept'),
+        ]);
+        if ($suspend) {
+            $sender->suspend();
+            AdminActivity::record('user.suspended', $sender);
+        }
 
         broadcast(new ReportsChanged(MessageReport::judgesOf($report->sender_id ?? 0)))->toOthers();
         $this->dispatch('reports-changed');

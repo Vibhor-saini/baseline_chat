@@ -19,5 +19,6 @@ Artisan::command('two-factor:off {email}', function (string $email) {
         return 1;
     }
     $user->disableTwoFactor();
+    \App\Models\AdminActivity::record('two-factor.off', $user);
     $this->info("Two-factor login is off for {$user->name}.");
 })->purpose('Turn off two-factor login for one user');

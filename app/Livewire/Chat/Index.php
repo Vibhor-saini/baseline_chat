@@ -10,6 +10,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -29,6 +30,7 @@ use App\Events\UserTyping;
 use App\Events\MessagePinned;
 use App\Services\LinkPreviewFetcher;
 use App\Events\AnnouncementsChanged;
+use App\Models\AdminActivity;
 use App\Models\Announcement;
 
 class Index extends Component
@@ -2944,6 +2946,7 @@ class Index extends Component
             'user_id' => auth()->id(),
             'body'    => trim($this->announcementBody),
         ]);
+        AdminActivity::record('announcement.posted', null, ['text' => Str::limit($announcement->body, 200)]);
 
         $this->announcementBody = '';
         unset($this->announcements);
@@ -2960,6 +2963,7 @@ class Index extends Component
         if (! $announcement) return;
 
         $announcement->delete();
+        AdminActivity::record('announcement.deleted', $announcement->author, ['text' => Str::limit($announcement->body, 200)]);
         unset($this->announcements);
 
         broadcast(new AnnouncementsChanged('removed', $announcement))->toOthers();

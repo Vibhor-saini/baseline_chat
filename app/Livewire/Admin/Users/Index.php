@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Users;
 
+use App\Models\AdminActivity;
 use App\Models\User;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -60,6 +61,7 @@ class Index extends Component
         }
 
         $user->delete();
+        AdminActivity::record('user.deleted', $user, ['email' => $user->email]);
         session()->flash('success', 'User deleted successfully.');
     }
 
@@ -74,6 +76,7 @@ class Index extends Component
         }
 
         $user->isSuspended() ? $user->update(['account_status' => 'active']) : $user->suspend();
+        AdminActivity::record($user->isSuspended() ? 'user.suspended' : 'user.activated', $user);
 
         $status = $user->isSuspended() ? 'suspended' : 'activated';
         session()->flash('success', "{$user->name}'s account has been {$status}.");
@@ -90,6 +93,7 @@ class Index extends Component
         }
 
         $user->disableTwoFactor();
+        AdminActivity::record('two-factor.off', $user);
         session()->flash('success', "Two-factor login is off for {$user->name}.");
     }
 
@@ -197,6 +201,7 @@ class Index extends Component
 
         $user = User::findOrFail($this->resetUserId);
         $user->update(['password' => Hash::make($this->newPassword)]);
+        AdminActivity::record('password.reset', $user);
 
         $this->closeResetModal();
         session()->flash('success', "Password for {$user->name} has been reset successfully.");

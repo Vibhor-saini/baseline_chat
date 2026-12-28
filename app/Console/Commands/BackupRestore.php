@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AdminActivity;
 use App\Services\Backup;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +48,11 @@ class BackupRestore extends Command
             if (! $this->option('without-safety-copy')) $this->info('The present state is saved in: ' . $backup->create());
 
             $count = $backup->restore($file, $password);
+            try {
+                AdminActivity::record('backup.restored', null, ['file' => basename($file)]);
+            } catch (\Throwable) {
+                // A backup from before the activity log has no table for it
+            }
             $this->info("Done. The database and $count files are back.");
 
             return self::SUCCESS;

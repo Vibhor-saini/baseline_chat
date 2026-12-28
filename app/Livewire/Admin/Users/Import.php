@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Users;
 
+use App\Models\AdminActivity;
 use App\Services\NewUser;
 use App\Services\UserCsv;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -65,6 +66,8 @@ class Import extends Component
                     ], auth()->user());
                     $created[] = ['name' => $row['name'], 'email' => $row['email'], 'password' => $password];
                 }
+                AdminActivity::record('user.imported', null, ['count' => count($created), 'people' => array_column($created, 'name')]);
+
                 return $created;
             });
         } catch (UniqueConstraintViolationException) {

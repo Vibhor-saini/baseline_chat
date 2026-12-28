@@ -1355,6 +1355,15 @@
                     </span>
                     Reports
                 </a>
+
+                <a href="{{ route('activity.index') }}"
+                   wire:navigate
+                   class="nav-link {{ request()->routeIs('activity.*') ? 'active' : '' }}"
+                   title="Admin activity">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+                    Activity
+                </a>
                 @endif
 
                 <a href="{{ route('chat.index') }}"

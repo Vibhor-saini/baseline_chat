@@ -201,3 +201,22 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 .adm-report .adm-count { white-space: normal; }
 .adm-none { padding: 52px 18px; text-align: center; font-size: .87rem; color: var(--text-2); }
 .adm-check:has(:disabled) { opacity: .6; cursor: default; }
+
+/* ── Admin activity ── */
+.adm-filters { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.adm .adm-filters .adm-input { background-color: var(--surface); }
+.adm-filters + .adm-tools { min-height: 34px; margin-bottom: 8px; font-size: .82rem; }
+.adm-table--activity th:last-child { text-align: left; }
+.adm-table--activity td { vertical-align: top; }
+.adm-table--activity td:not(:first-child) { padding-top: 19px; }
+.adm-table .adm-when { white-space: nowrap; }
+.adm-table .adm-did { width: 50%; overflow-wrap: anywhere; }
+.adm-did small { display: block; margin-top: 3px; font-size: .78rem; line-height: 1.45; color: var(--text-2); }
+
+@media (max-width: 900px) {
+    .adm-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .adm-filters input { grid-column: 1 / -1; }
+    .adm-table--activity td:not(:first-child) { padding-top: 0; }
+    .adm-table .adm-did { flex: 0 0 100%; }
+    .adm-table--activity td:last-child { flex: 0 1 auto; }
+}

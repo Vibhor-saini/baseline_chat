@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Users;
 
+use App\Models\AdminActivity;
 use App\Services\NewUser;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
@@ -30,12 +31,13 @@ class Create extends Component
     {
         $this->validate();
 
-        NewUser::create([
+        $user = NewUser::create([
             'name'     => $this->name,
             'email'    => $this->email,
             'password' => $this->password,
             'is_admin' => $this->is_admin,
         ], auth()->user());
+        AdminActivity::record('user.added', $user, ['email' => $user->email, 'admin' => $this->is_admin]);
 
         session()->flash('success', 'User created successfully.');
 

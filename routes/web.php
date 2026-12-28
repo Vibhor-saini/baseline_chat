@@ -57,6 +57,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/reports', \App\Livewire\Admin\Reports::class)
             ->name('reports.index');
 
+        Route::get('/activity', \App\Livewire\Admin\Activity::class)
+            ->name('activity.index');
+
         Route::get('/reports/{report}/file', [\App\Http\Controllers\ChatFileController::class, 'reported'])
             ->whereNumber('report')
             ->name('reports.file');

@@ -74,6 +74,7 @@
                 <a href="{{ route('users.create') }}" wire:navigate class="adm-btn adm-btn--main">Add user</a>
                 <a href="{{ route('users.index') }}" wire:navigate class="adm-btn">Manage users</a>
                 <a href="{{ route('reports.index') }}" wire:navigate class="adm-btn">Reports{{ $reportsWaiting ? " ($reportsWaiting waiting)" : '' }}</a>
+                <a href="{{ route('activity.index') }}" wire:navigate class="adm-btn">Admin activity</a>
                 <a href="{{ route('chat.index') }}" wire:navigate class="adm-btn">Open chat</a>
             </div>
         </div>

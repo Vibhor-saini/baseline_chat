@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Users;
 
+use App\Models\AdminActivity;
 use App\Models\User;
 use App\Events\AccountSuspended;
 use Illuminate\Support\Facades\Hash;
@@ -86,7 +87,9 @@ class Edit extends Component
             $data['password'] = Hash::make($this->password);
         }
 
+        $before = $this->user->only('name', 'email', 'is_admin', 'account_status');
         $this->user->update($data);
+        AdminActivity::recordEdit($this->user, $before, isset($data['password']));
 
         // S-4: Broadcast suspension event for instant disconnect
         if ($wasActive && $nowSuspended) {
