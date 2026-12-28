@@ -29,19 +29,21 @@ trait ManagesThreads
 
     /* ── The panel ───────────────────────────────────────────────────── */
 
-    public function openThread(int $messageId): void
+    /** @param int|null $replyId an answer to scroll to, instead of the newest one */
+    public function openThread(int $messageId, ?int $replyId = null): void
     {
         $this->closeThread();
         $root = $this->threadRoot($messageId);
         if (! $root || $root->conversation_id !== $this->selectedConversationId) return;
 
         $this->threadId = $root->id;
+        if ($replyId) $this->threadShown = max(self::THREAD_PAGE, $root->threadReplies()->where('id', '>=', $replyId)->count() + 5);
         $this->markThreadRead();
-        $this->dispatch('thread-opened');
+        $this->dispatch('thread-opened', replyId: $replyId);
     }
 
-    /** From the Threads list or a notification: the chat with the thread next to it. */
-    public function openThreadOf(int $messageId): void
+    /** From the Threads list, a search result or a notification: the chat with the thread next to it. */
+    public function openThreadOf(int $messageId, ?int $replyId = null): void
     {
         $root = $this->threadRoot($messageId);
         if (! $root) {
@@ -51,7 +53,7 @@ trait ManagesThreads
 
         $this->selectConversation($root->conversation_id);
         $this->activeTab = 'chat';
-        $this->openThread($root->id);
+        $this->openThread($root->id, $replyId);
     }
 
     public function closeThread(): void

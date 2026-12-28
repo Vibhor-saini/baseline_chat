@@ -33,7 +33,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesGroup, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages;
+    use WithFileUploads, ManagesGroup, GroupPolls, ManagesTasks, ManagesThreads, ReportsMessages, SearchesMessages;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -208,7 +208,7 @@ class Index extends Component
     public array $blockedUserIds = [];
     public string $announcementBody = '';
 
-    /** 'empty' | 'chat' | 'request-preview' | 'sent-requests' | 'announcements' | 'starred' | 'tasks' | 'threads' */
+    /** 'empty' | 'chat' | 'request-preview' | 'sent-requests' | 'announcements' | 'starred' | 'tasks' | 'threads' | 'search' */
     public string $activeScreen = 'empty';
 
     /*

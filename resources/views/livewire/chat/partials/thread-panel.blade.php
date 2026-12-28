@@ -37,7 +37,7 @@
 
     @foreach($replies as $reply)
     @php $mine = $reply->sender_id === $me; @endphp
-    <article class="thread-reply" wire:key="thread-reply-{{ $reply->id }}">
+    <article class="thread-reply" id="thread-reply-{{ $reply->id }}" wire:key="thread-reply-{{ $reply->id }}">
       <span class="thread-avatar" style="background:{{ \App\Helpers\AvatarColor::gradient($reply->sender_id) }}" aria-hidden="true">@if($reply->sender?->profile_image)<img src="{{ Storage::url($reply->sender->profile_image) }}" alt="">@else{{ mb_strtoupper(mb_substr($reply->sender?->name ?? '?', 0, 1)) }}@endif</span>
       <div class="thread-reply-main">
         <p class="thread-by"><b>{{ $mine ? 'You' : ($reply->sender?->name ?? 'Unknown') }}</b> <time title="{{ $reply->created_at->format('j M Y, g:i A') }}">{{ $reply->created_at->isToday() ? $reply->created_at->format('g:i A') : $reply->created_at->format('j M, g:i A') }}</time></p>

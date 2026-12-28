@@ -149,8 +149,16 @@
     }
     document.addEventListener('livewire:init', () => {
         Livewire.on('thread-replied', () => setTimeout(scrollThread, 30));
-        Livewire.on('thread-opened', () => setTimeout(() => {
+        Livewire.on('thread-opened', ({ replyId } = {}) => setTimeout(() => {
             window._setConversationOpen?.(true);
+            const reply = replyId && document.getElementById(`thread-reply-${replyId}`);
+            if (reply) {
+                // Opened from a search result
+                reply.scrollIntoView({ block: 'center' });
+                reply.classList.add('msg-highlight');
+                setTimeout(() => reply.classList.remove('msg-highlight'), 1800);
+                return;
+            }
             scrollThread();
             // Not on a phone, where the keyboard would cover the replies
             if (window.innerWidth > 900) document.getElementById('threadInput')?.focus();
@@ -168,6 +176,7 @@
         const component = getChatComponent();
         if (!component) return;
         window._setConversationOpen?.(true);
+        component.call('setActiveTab', 'chat');   // it may still be on Files or Photos
         component.call('selectConversation', conversationId)
             // let "scroll to bottom" for the newly opened chat finish first
             .then(() => setTimeout(() => window._jumpToPinned(messageId), 450));
@@ -2034,7 +2043,7 @@
     document.addEventListener('livewire:commit',       _guardMorphClass);
 
     document.addEventListener('click', (e) => {
-        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn') || e.target.closest('.threads-btn')) {
+        if (e.target.closest('.conv-item') || e.target.closest('.request-toggle') || e.target.closest('.announce-btn') || e.target.closest('.starred-btn') || e.target.closest('.tasks-btn') || e.target.closest('.threads-btn') || e.target.closest('.search-btn') || e.target.closest('.search-all-btn')) {
             setConversationOpen(true);
         }
         if (e.target.closest('#mobileBackBtn')) {

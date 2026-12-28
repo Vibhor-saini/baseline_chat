@@ -180,12 +180,20 @@
       @endif
     </div>
 
+    @if(trim($conversationSearch) !== '')
+    <button type="button" class="search-all-btn" wire:click="openSearch($wire.conversationSearch)">Search all messages for “{{ trim($conversationSearch) }}”</button>
+    @endif
+
     {{-- Unread filter, announcements and starred messages --}}
     <div class="side-chips">
       <label class="side-chip">
         <input type="checkbox" wire:model.live="showUnreadOnly">
         <span>Unread</span>
       </label>
+      <button type="button" wire:click="openSearch" title="Search in all your chats"
+              class="search-btn side-chip {{ $activeScreen === 'search' ? 'side-chip--on' : '' }}">
+        <span>Search all</span>
+      </button>
       <button type="button" wire:click="openAnnouncements"
               class="announce-btn side-chip {{ $activeScreen === 'announcements' ? 'announce-btn-active side-chip--on' : '' }}">
         <span>Announcements</span>
@@ -1735,6 +1743,9 @@
     {{-- == THREADS == --}}
     @elseif($activeScreen === 'threads')
       @include('livewire.chat.partials.threads-screen')
+
+    @elseif($activeScreen === 'search')
+      @include('livewire.chat.partials.search-screen')
 
     @else
       <div class="empty-state" role="status">
