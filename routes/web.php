@@ -46,6 +46,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->whereNumber('message')->name('chat.ai.tasks');
         Route::post('/chat/messages/{message}/voice-text', [\App\Http\Controllers\AiController::class, 'voice'])
             ->whereNumber('message')->name('chat.ai.voice');
+        Route::post('/chat/messages/{message}/replies', [\App\Http\Controllers\AiController::class, 'replies'])
+            ->whereNumber('message')->name('chat.ai.replies');
     });
 
     // ── Admin routes ──────────────────────────────────────────────────────

@@ -212,6 +212,51 @@ class AiTest extends TestCase
         $this->postJson("/chat/messages/{$voice->id}/voice-text")->assertNotFound();
     }
 
+    public function test_three_answers_are_suggested_from_the_last_few_texts(): void
+    {
+        $this->me->update(['name' => 'Asha Verma']);
+        $this->message(['body' => 'far too old']);
+        foreach (range(1, 4) as $i) $this->message(['body' => "older $i"]);
+        $this->message(['sender_id' => $this->me->id, 'body' => 'my own line']);
+        $message = $this->message(['body' => 'report bhej di?']);
+        $this->message(['body' => 'written after it']);
+        $this->gemini(json_encode(['replies' => [' Haan, bhej di. ', 'haan, bhej di.', '', 7, str_repeat('x', 300), 'Abhi check karte hain.', 'Kaunsi report?', 'One too many']]));
+
+        $this->actingAs(User::factory()->create(['account_status' => 'active']))->postJson("/chat/messages/{$message->id}/replies")->assertNotFound();
+        $this->actingAs($this->me)->postJson("/chat/messages/{$message->id}/replies")
+            ->assertExactJson(['replies' => ['Haan, bhej di.', 'Abhi check karte hain.', 'Kaunsi report?']]);
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request) {
+            $chat = $request['contents'][0]['parts'][0]['text'];
+            return str_contains($chat, "Person 1: older 1\n") && str_contains($chat, "Me: my own line\nPerson 1: report bhej di?")
+                && ! str_contains($chat, 'far too old') && ! str_contains($chat, 'written after it')
+                && ! str_contains($request->body(), 'Asha') && ! str_contains($request->body(), $this->ravi->name);
+        });
+        $this->assertSame(8, Message::count());
+    }
+
+    public function test_answers_are_offered_only_for_a_text_from_somebody_else(): void
+    {
+        $page = fn () => Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $this->chat->id);
+        $last = $this->message();
+        $page()->assertSeeHtml("data-reply-ideas=\"{$last->id}\"");
+        config(['services.gemini.key' => null]);
+        $page()->assertDontSeeHtml('data-reply-ideas');
+        config(['services.gemini.key' => 'secret-test-key']);
+        $mine = $this->message(['sender_id' => $this->me->id]);
+        $page()->assertDontSeeHtml('data-reply-ideas');
+        $mine->delete();
+        $page()->assertDontSeeHtml('data-reply-ideas');
+
+        $group = Conversation::create(['is_group' => true, 'name' => 'Web', 'created_by' => $this->ravi->id, 'status' => 'accepted', 'last_message_at' => now()]);
+        $group->members()->attach([$this->me->id => ['role' => 'member'], $this->ravi->id => ['role' => 'admin']]);
+        $this->message(['conversation_id' => $group->id]);
+        $open = fn () => Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $group->id);
+        $open()->assertSeeHtml('data-reply-ideas');
+        $group->forceFill(['admins_only' => true])->save();
+        $open()->assertDontSeeHtml('data-reply-ideas');
+    }
+
     public function test_what_i_say_comes_back_as_text_and_nothing_is_kept(): void
     {
         // The first bytes of a WebM recording

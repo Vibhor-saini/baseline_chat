@@ -7902,3 +7902,12 @@ body.voice-writing .voice-rec-dot { background: var(--accent-bright); }
     body.voice-recording:not(.voice-writing) .voice-rec-label:not(.voice-rec-label--warn) { display: none; }
     .voice-rec-label--warn { order: 1; flex-basis: 100%; }
 }
+.reply-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 4px 42px; }
+.reply-ideas button { max-width: 100%; padding: 6px 12px; border: 1px solid var(--accent-bright); border-radius: 16px; background: var(--bg-raised); color: var(--text-primary); font: inherit; font-size: .82rem; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.reply-ideas button:hover { background: var(--bg-hover); }
+.reply-ideas button[hidden] { display: none; }
+.reply-ideas [data-ideas-ask] { display: inline-flex; align-items: center; gap: 5px; border-color: var(--border-dim); color: var(--text-secondary); font-size: .76rem; }
+.reply-ideas [data-ideas-ask] svg { color: var(--accent-bright); }
+.reply-ideas [data-ideas-ask][hidden] { display: none; }
+.reply-ideas [data-ideas-hide] { border-color: transparent; background: none; color: var(--text-secondary); font-size: .76rem; }
+.reply-ideas.is-busy { opacity: .7; }

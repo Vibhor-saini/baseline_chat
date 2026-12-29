@@ -1117,6 +1117,15 @@
           {{-- Empty state removed - "Start of conversation" header shows instead --}}
         @endforelse
 
+        {{-- Three short answers to the last message, when somebody else wrote it (ai.js) --}}
+        @php $lastOne = collect($messages)->last(fn ($m) => $m->type !== 'system'); @endphp
+        @if($lastOne && $lastOne->type === 'text' && ! $lastOne->deleted_at && $lastOne->sender_id !== auth()->id()
+            && $canSend && ! $hasNewerMessages && ! $this->blockState && \App\Services\Gemini::ready())
+        <div class="reply-ideas" data-reply-ideas="{{ $lastOne->id }}" wire:ignore wire:key="reply-ideas-{{ $lastOne->id }}-{{ $lastOne->edited_at?->timestamp }}" aria-live="polite">
+          <button type="button" data-ideas-ask><svg width="13" height="13" aria-hidden="true"><use href="#ic-ai"/></svg>Suggest replies</button>
+        </div>
+        @endif
+
         {{-- Typing Indicator --}}
         <div id="typing-indicator-row" wire:ignore class="typing-indicator-row" style="display:none" aria-live="polite">
           <div class="typing-avatar" id="typing-indicator-avatar"></div>

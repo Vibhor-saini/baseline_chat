@@ -7,6 +7,7 @@ use App\Models\Message;
 use App\Services\AiProblem;
 use App\Models\User;
 use App\Services\Gemini;
+use App\Services\ReplyIdeas;
 use App\Services\TaskFinder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\JsonResponse;
@@ -64,6 +65,14 @@ class AiController extends Controller
         $people = User::canSignIn()->whereKey([$me, ...$found->conversation->recipientIds($me)])->orderBy('name')->get(['id', 'name']);
 
         return $this->answer(fn () => ['tasks' => $finder->in($found, $people)]);
+    }
+
+    /** Three short answers to pick from. The person checks and sends one. */
+    public function replies(Request $request, int $message, ReplyIdeas $ideas): JsonResponse
+    {
+        $found = $this->message($request, $message);
+
+        return $this->answer(fn () => ['replies' => $ideas->for($found, $request->user()->id)]);
     }
 
     /** What is said in a voice message. Written down once, then kept for everyone in the chat who asks. */

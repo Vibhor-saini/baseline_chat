@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════
    AI: improve or translate what I write, write what I say, translate a message I got,
-   write down a voice message, and fill in the task popup from a message.
+   write down a voice message, suggest replies, and fill in the task popup from a message.
    The server asks Google Gemini (app/Services/Gemini.php).
 ══════════════════════════════════════════════════════ */
 (function () {
@@ -21,7 +21,7 @@
             });
         } catch (_) { throw new Error('No connection. Please try again.'); }
         const json = await answer.json().catch(() => ({}));
-        if (answer.ok && (typeof json.text === 'string' || Array.isArray(json.tasks))) return json;
+        if (answer.ok && (typeof json.text === 'string' || Array.isArray(json.tasks) || Array.isArray(json.replies))) return json;
         if (answer.status === 429) throw new Error('Please wait a minute before using the AI again.');
         if (answer.status === 419 || answer.status === 401) throw new Error('Please reload the page and try again.');
         throw new Error([422, 503].includes(answer.status) && json.message ? json.message : 'The AI did not answer. Please try again.');
@@ -128,6 +128,45 @@
         }
     }
 
+    /* ── Three answers to pick from ─────────────────────────────────────── */
+
+    let picked = '';   // the idea now in the message box, so another one can take its place
+
+    async function suggest(place) {
+        const id = place.dataset.replyIdeas, start = place.querySelector('[data-ideas-ask]');
+        if (place.classList.contains('is-busy')) return;
+        place.classList.add('is-busy');
+        const label = start.lastChild, words = label.textContent;
+        label.textContent = 'Thinking…';
+        try {
+            const { replies } = await ask(`/chat/messages/${id}/replies`, {});
+            if (!place.isConnected) return;   // a newer message, or another chat
+            const close = button('Hide', { ideasHide: '' });
+            close.setAttribute('aria-label', 'Hide the suggested replies');
+            place.append(...replies.map(text => button(text, { idea: '' })), close);
+            start.hidden = true;
+            window._scrollToBottom?.(true);
+        } catch (e) {
+            if (place.isConnected) say(e.message);
+        } finally {
+            label.textContent = words;
+            place.classList.remove('is-busy');
+        }
+    }
+
+    function pick(text) {
+        const box = document.getElementById('messageInput');
+        if (!box?._rich) return;
+        const old = box._rich.text;
+        if (old.trim() && old !== picked) {   // something of their own: add to it
+            window._insertInBox(box, old.length, old.length, (/\s$/.test(old) ? '' : ' ') + text);
+            picked = '';
+        } else {
+            box._rich.change(text, '', text.length);
+            picked = text;
+        }
+    }
+
     /* ── A voice message ────────────────────────────────────────────────── */
 
     async function writeDown(place) {
@@ -214,6 +253,17 @@
             return;
         }
         if (e.target.closest('[data-ai-keep]')) { closeNote(); document.getElementById('messageInput')?.focus(); return; }
+
+        const ideas = e.target.closest('[data-reply-ideas]');
+        if (ideas) {
+            if (e.target.closest('[data-ideas-ask]')) suggest(ideas);
+            else if (e.target.closest('[data-idea]')) pick(e.target.closest('[data-idea]').textContent);
+            else if (e.target.closest('[data-ideas-hide]')) {
+                ideas.querySelectorAll('[data-idea], [data-ideas-hide]').forEach(el => el.remove());
+                ideas.querySelector('[data-ideas-ask]').hidden = false;
+            }
+            return;
+        }
 
         const voice = e.target.closest('[data-voice-text] > button');
         if (voice) { writeDown(voice.parentElement); return; }
