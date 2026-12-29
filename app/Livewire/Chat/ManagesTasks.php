@@ -15,7 +15,7 @@ use Livewire\Attributes\Computed;
  * Tasks: a message (or a line written by hand) with a person, a date and a
  * done mark. The person who made it can change and remove it; the person it
  * is for can mark it done. A group also has a list of its own, which every
- * member can add to, change and tick off; the chat shows who did what.
+ * member can add to and see; the chat shows who did what (see Task::rightsFor).
  */
 trait ManagesTasks
 {

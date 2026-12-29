@@ -23,6 +23,9 @@ trait ManagesTods
     /** The day on screen, empty for today. */
     #[Locked] public string $todDay = '';
 
+    /** The same day in the date box, never empty. */
+    public string $todDate = '';
+
     /** ['day' => 'Y-m-d', 'mine' => ?Tod, 'all' => [Tod, …], 'missing' => [names]] */
     #[Computed]
     public function tods(): array
@@ -46,6 +49,16 @@ trait ManagesTods
         $today = Tod::today();
         $this->todDay = $date && $date->format('Y-m-d') === $day && $day < $today ? $day : '';
         unset($this->tods);
+    }
+
+    public function updatedTodDate(): void
+    {
+        $this->showTodDay($this->todDate);
+    }
+
+    public function renderingManagesTods(): void
+    {
+        $this->todDate = $this->todDay ?: Tod::today();
     }
 
     /* ── The form ────────────────────────────────────────────────────── */

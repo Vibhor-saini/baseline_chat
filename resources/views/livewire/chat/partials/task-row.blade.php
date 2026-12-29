@@ -5,11 +5,15 @@
   $can   = $task->rightsFor($me);
 @endphp
 <article class="task-row" wire:key="task-{{ $task->id }}">
+  @if($can['done'])
   <button type="button" class="task-check {{ $task->done_at ? 'task-check--done' : '' }}"
           wire:click="setTaskDone({{ $task->id }}, {{ $task->done_at ? 'false' : 'true' }})" wire:loading.attr="disabled" wire:target="setTaskDone"
-          title="{{ $task->done_at ? 'Mark as not done' : 'Mark as done' }}" @disabled(! $can['done']) aria-label="{{ $task->done_at ? 'Mark as not done' : 'Mark as done' }}: {{ $task->title }}">
+          title="{{ $task->done_at ? 'Mark as not done' : 'Mark as done' }}" aria-label="{{ $task->done_at ? 'Mark as not done' : 'Mark as done' }}: {{ $task->title }}">
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
   </button>
+  @else
+  <span class="task-note" title="Only {{ $task->creator && $task->created_by !== $task->assigned_to ? $task->creator->name . ' and ' : '' }}{{ $task->assignee?->name ?? 'admins' }} can mark it as done"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 12h6M9.5 16h6"/></svg></span>
+  @endif
   <div class="task-main">
     <p class="task-title">{{ $task->title }}</p>
     <p class="task-meta">

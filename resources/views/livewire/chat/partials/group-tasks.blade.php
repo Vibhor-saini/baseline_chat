@@ -1,4 +1,4 @@
-{{-- The group's own list: every member sees it, and can change it unless only admins may write --}}
+{{-- The group's own list: every member sees it; Task::rightsFor says who can change and finish what --}}
 @php ['tasks' => $tasks, 'messages' => $openable] = $this->groupTasks; $counts = $this->groupTaskCounts; $canAdd = $selectedConversation->canSend(auth()->id()); @endphp
 <div class="group-tasks" wire:key="tasks-tab-{{ $selectedConversationId }}">
   <div class="group-tasks-head">
@@ -19,7 +19,7 @@
     @empty
     <div class="pending-empty">
       <h3>{{ $groupTaskTab === 'done' ? 'Nothing done yet' : 'Nothing to do' }}</h3>
-      <p>{{ match (true) { $groupTaskTab === 'done' => 'Tasks the group ticks off are kept here.', $canAdd => 'Add what this group has to do. Everyone here sees it and can tick it off.', default => 'Only admins can add tasks in this group.' } }}</p>
+      <p>{{ match (true) { $groupTaskTab === 'done' => 'Tasks the group ticks off are kept here.', $canAdd => 'Add what this group has to do. Everyone here sees it. The person it is for, or the one who added it, marks it done.', default => 'Only admins can add tasks in this group.' } }}</p>
     </div>
     @endforelse
   </div>

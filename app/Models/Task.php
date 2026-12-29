@@ -7,8 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Something to do, usually made from a message. A task for yourself is private;
  * one for somebody else also shows under its message, for everyone in that chat.
- * A group task is on the group's own list: any member can change it and tick it
- * off, and it can be for one person or (assigned_to empty) for anyone.
+ * A group task is on the group's own list, for everyone there to see. It is for
+ * one person, and then only they and its maker can change it and tick it off,
+ * or (assigned_to empty) for anyone, and then any member can.
  */
 class Task extends Model
 {
@@ -52,9 +53,11 @@ class Task extends Model
         $role  = $this->conversation?->roleOf($userId);
         $write = $role === 'admin' || ($role && ! $this->conversation->admins_only);
 
+        $mine  = $this->assigned_to === null || $this->involves($userId);
+
         return [
-            'done'   => $write || ($role && $this->assigned_to === $userId),
-            'edit'   => $write,
+            'done'   => $role && ($this->involves($userId) || ($mine && $write)),
+            'edit'   => $write && $mine,
             'remove' => $role === 'admin' || ($write && $this->created_by === $userId),
         ];
     }

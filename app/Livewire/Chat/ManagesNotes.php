@@ -10,7 +10,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * Shared notes: one page for each group, which everyone who can write in the
+ * Shared notes: one page for each group (teams have none), which everyone who can write in the
  * group can change. Every save is kept, so the history shows who changed what
  * and an older page can be brought back.
  */
@@ -195,7 +195,7 @@ trait ManagesNotes
     {
         $group = $this->selectedConversation;
 
-        return $group?->is_group && $this->isParticipant($group->id) ? $group : null;
+        return $group?->is_group && ! $group->is_team && $this->isParticipant($group->id) ? $group : null;
     }
 
     private function saveInOpenGroup(?int $saveId): ?GroupNote

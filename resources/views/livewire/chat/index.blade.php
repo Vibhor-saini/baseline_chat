@@ -432,6 +432,11 @@
             
             {{-- Tabs inline with name (Microsoft Teams style) --}}
             <div class="chat-header-tabs">
+              @if($selectedConversation->is_team)
+              <button type="button" title="Tasks of the day"
+                      class="chat-header-tab {{ $activeTab === 'tod' ? 'chat-header-tab--active' : '' }}"
+                      wire:click="setActiveTab('tod')">TOD</button>
+              @endif
               <button type="button" 
                       class="chat-header-tab {{ $activeTab === 'chat' ? 'chat-header-tab--active' : '' }}"
                       wire:click="setActiveTab('chat')"
@@ -458,14 +463,11 @@
                       aria-label="Tasks{{ $openTasks ? ", $openTasks open" : '' }}">
                 Tasks @if($openTasks)<span class="chat-header-tab-count">{{ $openTasks > 99 ? '99+' : $openTasks }}</span>@endif
               </button>
+              @unless($selectedConversation->is_team)
               <button type="button"
                       class="chat-header-tab {{ $activeTab === 'notes' ? 'chat-header-tab--active' : '' }}"
                       wire:click="setActiveTab('notes')">Notes</button>
-              @if($selectedConversation->is_team)
-              <button type="button" title="Tasks of the day"
-                      class="chat-header-tab {{ $activeTab === 'tod' ? 'chat-header-tab--active' : '' }}"
-                      wire:click="setActiveTab('tod')">TOD</button>
-              @endif
+              @endunless
               @endif
             </div>
           </div>
@@ -1480,7 +1482,7 @@
       @include('livewire.chat.partials.group-tasks')
       @endif
 
-      @if($activeTab === 'notes' && $selectedConversation->is_group)
+      @if($activeTab === 'notes' && $selectedConversation->is_group && ! $selectedConversation->is_team)
       @include('livewire.chat.partials.group-notes')
       @endif
 

@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Tod;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
@@ -133,13 +134,35 @@ class TodTest extends TestCase
         $this->fill($this->tab($this->ravi)->call('openTodForm'), 0, self::ONLINE + ['online_hours' => '9'])->call('saveTod')->assertHasNoErrors();
 
         $this->travelTo('2027-01-09 02:00');   // the same shift, after midnight
-        $this->tab($this->ravi)->assertSee('Today, 8 Jan')->assertSee('Change my TOD');
+        $this->tab($this->ravi)->assertSee('Today, Friday, 8 January')->assertSee('Change my TOD');
 
         $this->travelTo('2027-01-09 19:00');
-        $page = $this->tab($this->ravi)->assertSee('Today, 9 Jan')->assertSee('No TOD yet')->call('openTodForm')
+        $page = $this->tab($this->ravi)->assertSee('Today, Saturday, 9 January')->assertSee('No TOD yet')->call('openTodForm')
             ->assertSet('todProjects.0.client', 'Meera')->assertSet('todProjects.0.online_task', '')->assertSet('todProjects.0.online_hours', '')->call('closeTodForm');
         $page->call('showTodDay', '2027-01-08')->assertSee('Fix the cart')->assertDontSee('Not added yet')->assertDontSee('Change my TOD')
-            ->call('showTodDay', '2027-02-01')->assertSee('Today, 9 Jan')->call('showTodDay', 'nonsense')->assertSee('Today, 9 Jan');
+            ->call('showTodDay', '2027-02-01')->assertSee('Today, Saturday, 9 January')->call('showTodDay', 'nonsense')->assertSee('Today, Saturday, 9 January');
+    }
+
+    public function test_a_day_is_chosen_in_the_date_box(): void
+    {
+        $today = Tod::today();
+        $day   = Carbon::parse($today)->subDays(12)->format('Y-m-d');
+        $old   = ['kind' => 'online', 'client' => 'Old client', 'project' => 'Site', 'upwork' => 'A', 'online_task' => 'Fix', 'online_hours' => 8];
+        Tod::create(['conversation_id' => $this->team->id, 'user_id' => $this->ravi->id, 'day' => $day, 'projects' => [$old]]);
+
+        $page = $this->tab($this->asha)->assertSet('todDate', $today)->assertDontSee('Old client')
+            ->set('todDate', $day)->assertSee('Old client')->assertSet('todDay', $day)
+            ->call('showTodDay', '')->assertSet('todDate', $today)->assertDontSee('Old client');
+
+        // No date, no real date or one still to come: today
+        foreach (['', 'x', '2026-02-31', Carbon::parse($today)->addDay()->format('Y-m-d')] as $wrong) {
+            $page->set('todDate', $day)->set('todDate', $wrong)->assertSet('todDay', '')->assertSet('todDate', $today);
+        }
+    }
+
+    public function test_it_is_the_first_tab_of_a_team(): void
+    {
+        $this->tab($this->ravi)->assertSeeInOrder(["setActiveTab('tod')", "setActiveTab('chat')"], false);
     }
 
     public function test_only_teams_have_it_and_only_for_their_people(): void

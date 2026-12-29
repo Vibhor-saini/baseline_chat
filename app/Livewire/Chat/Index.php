@@ -831,8 +831,12 @@ class Index extends Component
         $this->switchNotesTo($conversationId);
         $this->showTodDay('');
         $this->stopPicking();
-        if (in_array($this->activeTab, ['tasks', 'notes'], true) && ! $conversation->is_group) $this->activeTab = 'chat';
-        if ($this->activeTab === 'tod' && ! $conversation->is_team) $this->activeTab = 'chat';
+        $this->activeTab = match (true) {
+            $this->activeTab === 'tasks' && ! $conversation->is_group,
+            $this->activeTab === 'notes' && (! $conversation->is_group || $conversation->is_team),
+            $this->activeTab === 'tod' && ! $conversation->is_team => 'chat',
+            default => $this->activeTab,
+        };
 
         // ── Restore draft for the new conversation ────────────────────────
         $this->body = $this->draftBodies[(string) $conversationId] ?? '';

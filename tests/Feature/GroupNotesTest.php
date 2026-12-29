@@ -169,6 +169,17 @@ class GroupNotesTest extends TestCase
         $this->assertSame(2, GroupNote::count());
     }
 
+    public function test_teams_have_no_notes(): void
+    {
+        $this->save($this->asha, 'Old team notes');
+        $this->group->forceFill(['is_team' => true])->save();
+
+        $this->notes($this->ravi)->assertDontSee('Old team notes')->assertDontSeeHtml("setActiveTab('notes')")
+            ->call('editNote')->assertSet('noteEditing', false)
+            ->call('selectConversation', $this->group->id)->assertSet('activeTab', 'chat');
+        $this->assertSame(1, GroupNote::count());   // what was written is kept
+    }
+
     public function test_too_long_and_in_a_chat_of_two(): void
     {
         $this->notes($this->asha)->call('editNote')->set('noteBody', str_repeat('a', GroupNote::MAX_LENGTH + 1))->call('saveNote')

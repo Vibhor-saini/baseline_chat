@@ -64,14 +64,16 @@
   <div class="group-tasks-head" wire:key="tod-head">
     <div class="tod-days">
       <button type="button" class="note-btn" wire:click="showTodDay('{{ $date->copy()->subDay()->format('Y-m-d') }}')" aria-label="Day before">‹</button>
-      <h3 class="note-title">{{ $today ? 'Today, ' : '' }}{{ $date->format($date->isCurrentYear() ? 'j M' : 'j M Y') }}</h3>
+      <input type="date" class="tod-date" wire:model.live.debounce.600ms="todDate" max="{{ Tod::today() }}" aria-label="Show the TOD of this day">
       <button type="button" class="note-btn" wire:click="showTodDay('{{ $date->copy()->addDay()->format('Y-m-d') }}')" aria-label="Day after" @disabled($today)>›</button>
+      @unless($today)<button type="button" class="note-btn" wire:click="showTodDay('')">Today</button>@endunless
     </div>
     @if($today)
     <button type="button" class="announce-post-btn tasks-new" wire:click="openTodForm">{{ $mine ? 'Change my TOD' : 'Add my TOD' }}</button>
     @endif
   </div>
 
+  <h3 class="note-title tod-day" wire:key="tod-day">{{ $today ? 'Today, ' : '' }}{{ $date->format($date->isCurrentYear() ? 'l, j F' : 'l, j F Y') }}</h3>
   @if($missing)<p class="note-meta tod-missing" wire:key="tod-missing">Not added yet: {{ implode(', ', $missing) }}</p>@endif
 
   @forelse($tods as $tod)
