@@ -125,8 +125,8 @@ trait ManagesTasks
         }
         if ($task?->assigned_to) $ids[] = $task->assigned_to;   // stays possible, also after they left the group
 
-        $others = User::whereKey(array_diff($ids, [$me]))->orderBy('name')->get(['id', 'name'])
-            ->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])->all();
+        $others = User::whereKey(array_diff($ids, [$me]))->orderBy('name')->get(['id', 'name', 'job_title', 'department'])
+            ->map(fn ($user) => ['id' => $user->id, 'name' => $user->name . ($user->work() ? " ({$user->work()})" : '')])->all();
 
         return [...$anyone, ['id' => $me, 'name' => 'Me'], ...$others];
     }

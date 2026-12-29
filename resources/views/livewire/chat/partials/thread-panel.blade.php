@@ -22,9 +22,9 @@
       <p class="thread-by"><b>{{ $root->sender_id === $me ? 'You' : ($root->sender?->name ?? 'Unknown') }}</b> <time>{{ $root->created_at->format('j M, g:i A') }}</time></p>
       @if($root->type === 'image' && ! $root->deleted_at)
         <img class="thread-root-photo" src="{{ $root->fileUrl() }}" alt="Photo" loading="lazy">
-        @if($root->body)<p class="thread-text">{!! $root->bodyHtml($this->mentionNames, $me) !!}</p>@endif
+        @if($root->body)<div class="thread-text">{!! $root->bodyHtml($this->mentionNames, $me) !!}</div>@endif
       @elseif($root->type === 'text' && $root->body && ! $root->deleted_at)
-        <p class="thread-text">{!! $root->bodyHtml($this->mentionNames, $me) !!}</p>
+        <div class="thread-text">{!! $root->bodyHtml($this->mentionNames, $me) !!}</div>
       @else
         <p class="thread-text">@include('livewire.chat.partials.thread-summary')</p>
       @endif

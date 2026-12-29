@@ -27,6 +27,8 @@ class User extends Authenticatable
         'show_last_seen',
         'show_read_receipts',
         'theme',
+        'job_title',
+        'department',
     ];
 
     protected $hidden = [
@@ -49,6 +51,29 @@ class User extends Authenticatable
         'two_factor_secret'   => 'encrypted',
         'two_factor_recovery' => 'array',
     ];
+
+    /** "Developer · Development", or null when the admin filled in nothing. */
+    public function work(): ?string
+    {
+        return implode(' · ', array_filter([$this->job_title, $this->department])) ?: null;
+    }
+
+    /** The departments in use. */
+    public static function departments(): array
+    {
+        return static::whereNotNull('department')->distinct()->orderBy('department')->pluck('department')->all();
+    }
+
+    /** Ready to save. "hr" becomes "HR" when that department is there already. */
+    public static function tidyWork(?string $jobTitle, ?string $department, array $known): array
+    {
+        $department = \Illuminate\Support\Str::squish((string) $department);
+        foreach ($known as $name) {
+            if (mb_strtolower($name) === mb_strtolower($department)) $department = $name;
+        }
+
+        return ['job_title' => \Illuminate\Support\Str::squish((string) $jobTitle) ?: null, 'department' => $department ?: null];
+    }
 
     /** Groups this person was the only admin of get a new one when the account is deleted. */
     protected static function booted(): void

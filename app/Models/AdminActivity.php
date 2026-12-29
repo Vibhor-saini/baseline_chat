@@ -51,7 +51,7 @@ class AdminActivity extends Model
     public static function recordEdit(User $user, array $before, bool $newPassword): void
     {
         $changes = [];
-        foreach (['name', 'email'] as $field) {
+        foreach (['name', 'email', 'job_title', 'department'] as $field) {
             if ($before[$field] !== $user->$field) $changes[$field] = [$before[$field], $user->$field];
         }
         if ($changes) static::record('user.changed', $user, ['changes' => $changes]);
@@ -108,7 +108,7 @@ class AdminActivity extends Model
         $about = $this->details ?? [];
         $notes = [];
 
-        foreach ($about['changes'] ?? [] as $field => [$old, $new]) $notes[] = ucfirst($field) . ": {$old} → {$new}";
+        foreach ($about['changes'] ?? [] as $field => [$old, $new]) $notes[] = ucfirst(str_replace('_', ' ', $field)) . ': ' . ($old ?? 'none') . ' → ' . ($new ?? 'none');
         if (isset($about['email'])) $notes[] = $about['email'];
         if (count($about['people'] ?? []) > 1 || ($this->action === 'user.imported' && isset($about['people']))) $notes[] = implode(', ', $about['people']);
         if (isset($about['text']))   $notes[] = '“' . $about['text'] . '”';

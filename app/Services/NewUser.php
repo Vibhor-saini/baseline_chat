@@ -9,7 +9,7 @@ use App\Models\User;
 /** An account made by an admin, with a first chat between the two. */
 class NewUser
 {
-    /** @param array{name: string, email: string, password: string, is_admin: bool} $details a plain or already hashed password */
+    /** @param array{name: string, email: string, password: string, is_admin: bool, job_title?: ?string, department?: ?string} $details a plain or already hashed password */
     public static function create(array $details, User $admin): User
     {
         $user = User::create($details);

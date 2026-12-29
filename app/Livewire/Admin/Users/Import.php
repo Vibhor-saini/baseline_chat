@@ -63,6 +63,8 @@ class Import extends Component
                         // random password, and Laravel raises it when the person first signs in.
                         'password' => Hash::make($password, ['rounds' => min(8, (int) config('hashing.bcrypt.rounds', 12))]),
                         'is_admin' => $row['is_admin'],
+                        'job_title'  => $row['job_title'],
+                        'department' => $row['department'],
                     ], auth()->user());
                     $created[] = ['name' => $row['name'], 'email' => $row['email'], 'password' => $password];
                 }
@@ -83,9 +85,9 @@ class Import extends Component
     public function downloadSample()
     {
         return $this->download('sample-users.csv', [
-            ['name', 'email', 'role'],
-            ['Asha Verma', 'asha@example.com', 'member'],
-            ['Ravi Nair', 'ravi@example.com', 'admin'],
+            ['name', 'email', 'role', 'job title', 'department'],
+            ['Asha Verma', 'asha@example.com', 'member', 'Developer', 'Development'],
+            ['Ravi Nair', 'ravi@example.com', 'admin', 'HR Manager', 'HR'],
         ]);
     }
 

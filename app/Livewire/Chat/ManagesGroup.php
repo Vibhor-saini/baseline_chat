@@ -57,7 +57,7 @@ trait ManagesGroup
         $this->closeTodForm();
         $this->stopPicking();
         $this->reset(
-            'selectedConversation', 'selectedConversationId', 'messages', 'body', 'attachments',
+            'selectedConversation', 'selectedConversationId', 'messages', 'body', 'bodyFormat', 'attachments',
             'conversationFiles', 'conversationPhotos', 'messageInfo', 'activeTab',
             'hasMoreMessages', 'hasNewerMessages', 'oldestLoadedMsgId',
         );
@@ -97,7 +97,7 @@ trait ManagesGroup
         return $this->selectedConversation->members()
             ->orderByRaw("case when group_members.role = 'admin' then 0 else 1 end")
             ->orderBy('users.name')
-            ->get(['users.id', 'users.name', 'users.profile_image'])
+            ->get(['users.id', 'users.name', 'users.profile_image', 'users.job_title', 'users.department'])
             ->all();
     }
 

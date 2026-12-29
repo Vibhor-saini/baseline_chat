@@ -1482,24 +1482,17 @@ body.sidebar-resizing * {
     font-size:.94rem;
     font-weight:400;
     resize:none;
-    overflow-y:hidden;
+    overflow-y:auto;
     overflow-x:hidden;
     line-height:1.5;
     padding:6.5px 0;
     display:block;
-    /* Modern browsers: auto-grow with no JS needed */
-    field-sizing: content;
 }
 
 .message-input:focus{
     border:none;
     outline:none;
     box-shadow:none;
-}
-
-/* .message-input::placeholder { color: var(--text-muted); } */
-.message-input::placeholder{
-    color:light-dark(#66667a, #8a8a8a);
 }
 
 .send-btn {
@@ -1768,13 +1761,6 @@ body.sidebar-resizing * {
     .messages-area { padding: 16px 12px; }
     .msg-row .msg-body-wrap { max-width: 86%; } /* .msg-row: must beat the 65% in layouts/app */
 
-    /* â”€â”€ Message action bar â€” tap to show on mobile â”€â”€ */
-    /* On mobile we use .mobile-actions-visible (set by tap JS) instead of hover.
-       We do NOT force opacity:1 always â€” that clutters every message. */
-    .msg-actions.mobile-actions-visible {
-        opacity: 1 !important;
-        pointer-events: auto !important;
-    }
 
     /* â”€â”€ Input area â€” iOS safe area support â”€â”€ */
     .chat-input-area {
@@ -2701,6 +2687,7 @@ body.sidebar-resizing * {
     color: var(--text-primary);
     margin-top: 6px;
     line-height: 1.45;
+    white-space: pre-wrap;
     word-break: break-word;
 }
 
@@ -3838,20 +3825,15 @@ body.sidebar-resizing * {
     z-index: 20;
 }
 
-/* Show when bubble is hovered OR when the bar itself has the active class */
-.msg-bubble:hover ~ .msg-actions,
+/* chat.js decides when: on hover, and after a click until you click elsewhere */
 .msg-actions.is-visible,
-.msg-actions.mobile-actions-visible {
+.msg-actions:has(:focus-visible) {   /* the second one is for the keyboard */
     opacity: 1;
     pointer-events: auto;
 }
 
-/* Also keep visible if a menu/picker inside is open */
-.msg-actions:focus-within,
-.msg-actions:hover {
-    opacity: 1;
-    pointer-events: auto;
-}
+/* A finger can tap a message to open its bar (iPhone needs the pointer for that) */
+@media (hover: none) { .msg-row { cursor: pointer; -webkit-tap-highlight-color: transparent; } }
 
 .msg-actions--mine   { right: 0; }
 .msg-actions--theirs { left: 0; }
@@ -4314,6 +4296,7 @@ body.sidebar-resizing * {
 
 .pp-hero-info { flex: 1; min-width: 0; padding-right: 26px; }
 .pp-hero-name { font-family: 'Space Grotesk', sans-serif; font-size: 1.02rem; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.pp-hero-work { margin-top: 1px; font-size: .8rem; color: var(--text-primary); overflow-wrap: anywhere; }
 .pp-hero-email { margin-top: 1px; font-size: .78rem; color: var(--text-secondary); overflow-wrap: anywhere; }
 .pp-hero-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .pp-status-label { font-size: .78rem; font-weight: 500; color: var(--text-secondary); }
@@ -4497,6 +4480,9 @@ body.sidebar-resizing * {
 .upc-name {
     margin-top: 4px; font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; font-weight: 700; color: var(--text-primary); text-align: center; overflow-wrap: anywhere;
 }
+
+.upc-work { margin-top: 2px; font-size: .85rem; color: var(--text-secondary); text-align: center; overflow-wrap: anywhere; }
+.upc-work:empty { display: none; }
 
 .upc-status-row {
     display: flex;
@@ -6823,7 +6809,7 @@ body.conv-reorder-dragging .conv-item:not(.conv-dragging) {
 /* Phones: with the poll button there is no room beside the text, so it gets its own line */
 @media (max-width: 600px) {
     .input-form:has(.input-poll-btn) { flex-wrap: wrap; justify-content: space-between; row-gap: 6px; }
-    .input-form:has(.input-poll-btn) .message-input { flex: 1 0 100%; }
+    .input-form:has(.input-poll-btn) .rich-box { flex: 1 0 100%; }
 }
 
 /* ── Group settings and invite link ──────────────────────── */
@@ -6881,7 +6867,7 @@ label.group-setting { cursor: pointer; }
     font-weight: 700;
 }
 .join-badge + .unread-badge { margin-left: 5px; }
-.join-requests .fwd-modal-conv-name small { display: block; font-size: .74rem; font-weight: 400; color: var(--text-secondary); overflow-wrap: anywhere; }
+.fwd-modal-conv-name small { display: block; font-size: .74rem; font-weight: 400; color: var(--text-secondary); overflow-wrap: anywhere; }
 .group-member-actions button.join-approve { background: var(--accent); border-color: var(--accent); color: #fff; }
 .group-member-actions button:disabled { opacity: .6; cursor: default; }
 .group-note.group-note--inside { margin: 8px 0 0; }
@@ -7776,3 +7762,95 @@ a.new-group-btn { text-decoration: none; }
 .load-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes load-dot { 0%, 70%, 100% { opacity: .25; } 35% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .load-dots i { animation: none; opacity: .6; } }
+
+/* ── Message text with formatting (rich-text.js, App\Services\RichText) ──────── */
+/* The first shade is for a light background, the second for a dark one */
+.rt-c-red, .rich font[color="#c4314b"] { color: light-dark(#c4314b, #ff8088); }
+.rt-c-orange, .rich font[color="#a14a00"] { color: light-dark(#a14a00, #ffa860); }
+.rt-c-yellow, .rich font[color="#7a5c00"] { color: light-dark(#7a5c00, #f5d04f); }
+.rt-c-green, .rich font[color="#0f7038"] { color: light-dark(#0f7038, #6fdc93); }
+.rt-c-teal, .rich font[color="#006b75"] { color: light-dark(#006b75, #5fd6e0); }
+.rt-c-blue, .rich font[color="#1f5fbf"] { color: light-dark(#1f5fbf, #82b8ff); }
+.rt-c-purple, .rich font[color="#6b3fc0"] { color: light-dark(#6b3fc0, #bb9dff); }
+.rt-c-pink, .rich font[color="#b0267e"] { color: light-dark(#b0267e, #ff8ccc); }
+.rt-c-gray, .rich font[color="#5f5f70"] { color: light-dark(#5f5f70, #b9b9c6); }
+/* Paler on my purple bubble, to stay readable */
+.bubble-mine .rt-c-red { color: light-dark(#c4314b, #ffb3b8); }
+.bubble-mine .rt-c-orange { color: light-dark(#a14a00, #ffcf9e); }
+.bubble-mine .rt-c-yellow { color: light-dark(#7a5c00, #ffe27a); }
+.bubble-mine .rt-c-green { color: light-dark(#0f7038, #a9ecbd); }
+.bubble-mine .rt-c-teal { color: light-dark(#006b75, #9ee8ef); }
+.bubble-mine .rt-c-blue { color: light-dark(#1f5fbf, #b9dcff); }
+.bubble-mine .rt-c-purple { color: light-dark(#6b3fc0, #dccbff); }
+.bubble-mine .rt-c-pink { color: light-dark(#b0267e, #ffc0e3); }
+.bubble-mine .rt-c-gray { color: light-dark(#5f5f70, #d3d3de); }
+/* A highlight is pale in both themes, so the text on it is always dark */
+.rt-h, .rich [style*="background-color: rgb"] { padding: 1px 2px; border-radius: 3px; color: #1b1b28; color-scheme: light; }
+.rt-h .msg-link, .rt-h .msg-mention { color: #3f3aa0; }
+.rt-h-yellow { background: #fff176; }
+.rt-h-green { background: #b9f6ca; }
+.rt-h-blue { background: #b3e5fc; }
+.rt-h-pink { background: #f8bbd0; }
+.rt-h-orange { background: #ffd9a8; }
+.rt-h-purple { background: #e1d0ff; }
+.rt-h-gray { background: #d9d9e3; }
+.rich font[color="#c4314b"] [style*="background-color: rgb"] { color: #c4314b; }
+.rich font[color="#a14a00"] [style*="background-color: rgb"] { color: #a14a00; }
+.rich font[color="#7a5c00"] [style*="background-color: rgb"] { color: #7a5c00; }
+.rich font[color="#0f7038"] [style*="background-color: rgb"] { color: #0f7038; }
+.rich font[color="#006b75"] [style*="background-color: rgb"] { color: #006b75; }
+.rich font[color="#1f5fbf"] [style*="background-color: rgb"] { color: #1f5fbf; }
+.rich font[color="#6b3fc0"] [style*="background-color: rgb"] { color: #6b3fc0; }
+.rich font[color="#b0267e"] [style*="background-color: rgb"] { color: #b0267e; }
+.rich font[color="#5f5f70"] [style*="background-color: rgb"] { color: #5f5f70; }
+.rt-z-lg, .rich font[size="5"] { font-size: 1.3em; line-height: 1.35; }
+.rt-z-sm, .rich font[size="2"] { font-size: .82em; }
+.msg-link .rt-c, .rich a .rt-c { color: inherit; }
+.rt-k, .rich code { padding: 1px 5px; border-radius: 4px; background: light-dark(rgba(20,20,45,.09), rgba(0,0,0,.3)); font-family: Consolas, 'Courier New', monospace; font-size: .92em; }
+.rt-ul, .rt-ol, .rich ul, .rich ol { margin: 2px 0; padding-left: 1.7em; }
+.rt-ul, .rich ul { list-style: disc; }
+.rt-ol, .rich ol { list-style: decimal; }
+.rt-quote, .rich blockquote { margin: 4px 0; padding: 2px 0 2px 10px; border-left: 3px solid light-dark(#8f91c9, rgba(255,255,255,.55)); }
+.rt-code, .rich pre { margin: 4px 0; padding: 8px 10px; overflow-x: auto; border-radius: 6px; background: light-dark(rgba(20,20,45,.07), rgba(0,0,0,.32)); font-family: Consolas, 'Courier New', monospace; font-size: .92em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-text strong, .msg-caption strong, .thread-text strong, .rich b, .rich strong { font-weight: 700; }
+
+/* The box to type in */
+.rich-box { flex: 1; min-width: 0; }
+.rich { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.rich.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: light-dark(#66667a, #8a8a8a); pointer-events: none; }
+.rich a { color: light-dark(#5546b8, #a89cf7); text-decoration: underline; }
+.rich font[color="#010101"] { color: inherit; }
+
+.rich-bar { display: none; flex-wrap: wrap; align-items: center; gap: 2px; }
+:root[data-format-bar="1"] .rich-bar { display: flex; }
+.rich-btn { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: 6px; background: none; color: light-dark(#4a4a5e, #c4c4c4); cursor: pointer; }
+.rich-btn:hover, .rich-btn[aria-expanded="true"] { background: light-dark(rgba(20,20,45,.06), rgba(255,255,255,.08)); color: var(--text-primary); }
+.rich-btn[aria-pressed="true"], .input-action-btn[data-rich-toggle][aria-pressed="true"] { background: light-dark(#e4e5f5, #46477a); color: light-dark(#43469b, #fff); }
+.rich-btn:focus-visible, .rich-menu button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
+.rich-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--border-dim); }
+.rich-discard { margin-left: auto; }
+.rich-drop { position: relative; }
+.rich-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; padding: 8px; border: 1px solid var(--border-dim); border-radius: 8px; background: var(--bg-float); box-shadow: 0 6px 20px rgba(0,0,0,.22); }
+.rich-menu[hidden] { display: none; }
+.rich-swatches { display: grid; grid-template-columns: repeat(5, 32px); gap: 4px; }
+.rich-swatch { height: 32px; padding: 0; border: 1px solid var(--border-subtle); border-radius: 6px; font-family: inherit; font-size: .95rem; font-weight: 700; cursor: pointer; }
+.rich-swatch:not(.rt-h) { background: transparent; }
+.rich-swatch:hover { border-color: var(--accent-bright); }
+.rich-none { grid-column: 1 / -1; }
+.rich-list { min-width: 150px; }
+.rich-list button, .rich-none { display: block; width: 100%; padding: 7px 10px; border: none; border-radius: 6px; background: none; color: var(--text-primary); font-family: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+.rich-list button:hover, .rich-none:hover { background: var(--bg-hover); }
+.rich-link { width: 260px; max-width: calc(100vw / var(--zoom) - 24px); }
+.rich-link label { display: block; margin-bottom: 8px; color: var(--text-secondary); font-size: .76rem; font-weight: 600; }
+.rich-link input { display: block; width: 100%; margin-top: 3px; padding: 7px 10px; border: 1px solid var(--border-dim); border-radius: 6px; background: var(--bg-overlay); color: var(--text-primary); font-family: inherit; font-size: .86rem; }
+
+/* With the buttons showing: buttons on top, text below them, the rest at the bottom right */
+:root[data-format-bar="1"] .input-form { flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; padding: 8px 10px; border-bottom: 2px solid var(--accent); }
+:root[data-format-bar="1"] .input-form .rich-box { flex: 1 0 100%; }
+:root[data-format-bar="1"] .message-input { min-height: 62px; padding: 8px 6px 4px; }
+.msg-edit-wrap .rich-bar { padding: 4px 6px; border: 1.5px solid var(--accent); border-bottom: none; border-radius: 10px 10px 0 0; background: var(--bg-float); }
+:root[data-format-bar="1"] .msg-edit-wrap .msg-edit-input { border-radius: 0; }
+@media (min-width: 769px) { :root[data-format-bar="1"] .msg-edit-wrap { min-width: min(500px, 100%); } }
+@media (max-width: 600px) { .rich-sep { display: none; } }
+.rich-link-save { width: 100%; padding: 8px; border: none; border-radius: 6px; background: var(--accent); color: #fff; font-family: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
+.rich-link-save:hover { background: #5558a1; }

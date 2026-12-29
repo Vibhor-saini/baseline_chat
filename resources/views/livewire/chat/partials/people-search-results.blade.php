@@ -18,6 +18,7 @@
       @include('livewire.chat.partials.person-avatar', ['id' => $user['id'], 'name' => $user['name'], 'photo' => $user['profile_image']])
       <div class="people-row-main">
         <div class="people-row-name">{{ $user['name'] }}</div>
+        @if($user['work'])<div class="people-row-sub">{{ $user['work'] }}</div>@endif
         @if($user['email'])<div class="people-row-sub">{{ $user['email'] }}</div>@endif
         @if($line)<div class="people-row-sub people-row-sub--state">{{ $line }}</div>@endif
       </div>

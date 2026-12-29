@@ -27,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
         // A stopped Reverb must not turn a page into an error
         Broadcast::extend('reverb', fn ($app, array $config) => new ReverbBroadcaster(Broadcast::pusher($config)));
 
+        \App\Support\LoadsModelsTogether::boot();
+
         // Livewire actions post to /livewire/update, which skips route middleware
         // unless it is registered here. Without this, a suspended user or a removed
         // admin with a page already open could keep using it.

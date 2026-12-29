@@ -20,6 +20,7 @@ class Message extends Model
         'conversation_id',
         'sender_id',
         'body',
+        'body_format',   // bold, colours, lists… (App\Services\RichText)
         'type',          // text | image | file | voice | poll | system ("Asha added Ravi")
         'file_path',
         'file_name',     // original client filename
@@ -37,6 +38,7 @@ class Message extends Model
     ];
 
     protected $casts = [
+        'body_format'  => 'array',
         'delivered_at' => 'datetime',
         'read_at'      => 'datetime',
         'edited_at'    => 'datetime',

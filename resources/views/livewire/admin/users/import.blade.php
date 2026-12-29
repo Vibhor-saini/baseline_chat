@@ -66,7 +66,7 @@
                             <tr wire:key="line-{{ $row['line'] }}">
                                 <td>
                                     <strong>{{ $row['name'] ?: '(no name)' }}</strong>
-                                    <span class="adm-line">Line {{ $row['line'] }}</span>
+                                    <span class="adm-line">Line {{ $row['line'] }}{{ implode('', array_map(fn ($text) => ' · ' . $text, array_filter([$row['job_title'], $row['department']]))) }}</span>
                                 </td>
                                 <td class="adm-soft adm-email">{{ $row['email'] ?: '(no email)' }}</td>
                                 <td><span @class(['adm-tag', 'adm-tag--admin' => $row['is_admin'], 'adm-soft' => ! $row['is_admin']])>{{ $row['is_admin'] ? 'Admin' : 'Member' }}</span></td>
@@ -101,13 +101,14 @@
 
             <div class="adm-card adm-panel">
                 <h2>How the file should look</h2>
-                <pre class="adm-sample">name,email,role
-Asha Verma,asha@example.com,member
-Ravi Nair,ravi@example.com,admin</pre>
+                <pre class="adm-sample">name,email,role,job title,department
+Asha Verma,asha@example.com,member,Developer,Development
+Ravi Nair,ravi@example.com,admin,HR Manager,HR</pre>
                 <ul>
                     <li>The first line holds the column names. <code>name</code> and <code>email</code> are needed, in any order.</li>
                     <li><code>role</code> is <code>admin</code> or <code>member</code>. Leave it out or empty for a member.</li>
-                    <li>Other columns, such as phone or department, are not used.</li>
+                    <li><code>job title</code> and <code>department</code> can be left out or empty.</li>
+                    <li>Other columns, such as phone, are not used.</li>
                     <li>Do not put passwords in the file. The app makes one for each person.</li>
                     <li>Up to {{ \App\Services\UserCsv::MAX_PEOPLE }} people in one file.</li>
                     <li>In Excel or Google Sheets, make the list and save or download it as CSV.</li>

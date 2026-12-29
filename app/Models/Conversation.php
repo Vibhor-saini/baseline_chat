@@ -86,6 +86,49 @@ class Conversation extends Model
         return $this->hasOne(Message::class)->oldestOfMany();
     }
 
+    /**
+     * Unread messages of all chats and groups of this person, as chat id => count,
+     * for the chats that have any. The same rule as Message::unreadBy() and
+     * notClearedBy(), but in two quick queries for everything together.
+     */
+    public static function unreadCounts(int $userId): array
+    {
+        $count = fn ($query) => $query
+            ->fromPeople()
+            ->where('messages.sender_id', '!=', $userId)
+            ->leftJoin('conversation_user as mine', fn ($join) => $join
+                ->on('mine.conversation_id', '=', 'messages.conversation_id')->where('mine.user_id', $userId))
+            ->where(fn ($q) => $q->whereNull('mine.last_seen_message_id')->orWhereColumn('mine.last_seen_message_id', '<', 'messages.id'))
+            ->groupBy('messages.conversation_id')
+            ->selectRaw('messages.conversation_id as chat, count(*) as unread')
+            ->toBase()->pluck('unread', 'chat')->map(fn ($n) => (int) $n)->all();
+
+        $chats = self::where('is_group', false)
+            ->where(fn ($q) => $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId))->pluck('id');
+
+        return $count(Message::whereIn('messages.conversation_id', $chats)->whereNull('messages.read_at'))
+            + $count(Message::join('group_members as me', fn ($join) => $join
+                ->on('me.conversation_id', '=', 'messages.conversation_id')
+                ->on('me.last_read_message_id', '<', 'messages.id')->where('me.user_id', $userId)));
+    }
+
+    /** Ids of this person's chats with a message like this, without what they cleared with "Delete chat". */
+    public static function withText(int $userId, string $like): array
+    {
+        $cleared = DB::table('conversation_user')->where('user_id', $userId)->pluck('last_seen_message_id', 'conversation_id');
+
+        // "+ 0" keeps the database from jumping between the messages of each chat
+        // through an index: reading all of them in order is many times faster
+        return Message::fromPeople()
+            ->whereIn(DB::raw('messages.conversation_id + 0'), self::accepted()->withParticipant($userId)->pluck('id'))
+            ->where('body', 'like', $like)
+            ->groupByRaw('messages.conversation_id + 0')
+            ->selectRaw('messages.conversation_id + 0 as chat, max(messages.id) as newest')
+            ->toBase()->get()
+            ->filter(fn ($row) => $row->newest > ($cleared[$row->chat] ?? 0))
+            ->pluck('chat')->all();
+    }
+
     /** Count of messages from other people that this user has not read. */
     public function unreadCountFor(int $userId): int
     {
@@ -189,7 +232,7 @@ class Conversation extends Model
             DB::table('conversation_user')->updateOrInsert(
                 ['conversation_id' => $this->id, 'user_id' => $userId],
                 ['last_seen_message_id' => null, 'is_deleted' => false, 'deleted_at' => null,
-                 'is_archived' => false, 'draft' => null, 'updated_at' => now()]
+                 'is_archived' => false, 'draft' => null, 'draft_format' => null, 'updated_at' => now()]
             );
         }
     }

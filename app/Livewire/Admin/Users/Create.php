@@ -11,7 +11,7 @@ use Livewire\Component;
 
 class Create extends Component
 {
-    use PicksTeams;
+    use PicksTeams, SetsWork;
 
     public string $name = '';
     public string $email = '';
@@ -28,7 +28,7 @@ class Create extends Component
 
             'password' => ['required', Password::defaults()],
 
-        ] + $this->teamRules();
+        ] + $this->teamRules() + $this->workRules();
     }
 
     public function save()
@@ -42,7 +42,7 @@ class Create extends Component
                 'email'    => $this->email,
                 'password' => $this->password,
                 'is_admin' => $this->is_admin,
-            ], auth()->user());
+            ] + $this->workValues(), auth()->user());
             AdminActivity::record('user.added', $user, ['email' => $user->email, 'admin' => $this->is_admin]);
             Teams::setTeamsOf($user, $this->teams);
         });

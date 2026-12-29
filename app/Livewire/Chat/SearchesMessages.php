@@ -115,9 +115,9 @@ trait SearchesMessages
         // Only the ids are put together; the page then loads what it shows
         $all = $messages->selectRaw("messages.id as id, messages.created_at as sent_at, 0 as is_reply")->toBase();
         $all->unionAll($replies->selectRaw('thread_replies.id as id, thread_replies.created_at as sent_at, 1 as is_reply')->toBase());
-        $rows  = DB::query()->fromSub($all, 'found');
-        $total = (clone $rows)->count();
-        $rows  = $rows->orderByDesc('sent_at')->orderByDesc('id')->take($this->findShown)->get();
+        $rows  = DB::query()->fromSub($all, 'found')->selectRaw('found.*, count(*) over () as total')   // the total comes along, so it is searched once
+            ->orderByDesc('sent_at')->orderByDesc('id')->take($this->findShown)->get();
+        $total = (int) ($rows->first()->total ?? 0);
 
         $people   = 'sender:id,name,profile_image';
         [$answers, $plain] = $rows->partition(fn ($row) => (int) $row->is_reply === 1);
@@ -153,9 +153,10 @@ trait SearchesMessages
     {
         $visible = $this->findableMessages();
 
-        return User::whereKeyNot(auth()->id())
-            ->where(fn ($q) => $q->whereIn('id', (clone $visible)->fromPeople()->select('messages.sender_id'))
-                ->orWhereIn('id', ThreadReply::whereIn('message_id', (clone $visible)->withTrashed()->select('messages.id'))->select('sender_id')))
+        $wrote = (clone $visible)->fromPeople()->selectRaw('distinct messages.sender_id + 0 as person')->toBase()->pluck('person')
+            ->merge(ThreadReply::whereIn('message_id', (clone $visible)->withTrashed()->select('messages.id'))->distinct()->pluck('sender_id'));
+
+        return User::whereKeyNot(auth()->id())->whereIn('id', $wrote->unique())
             ->orderBy('name')->pluck('name', 'id')->all();
     }
 
@@ -185,9 +186,10 @@ trait SearchesMessages
     {
         $me = auth()->id();
 
+        // In one chat its index helps; for all of them "+ 0" is faster, see Conversation::withText()
         return Message::query()->notClearedBy($me)
-            ->whereIn('messages.conversation_id', Conversation::accepted()->withParticipant($me)
-                ->when($chatId, fn ($q) => $q->whereKey($chatId))->select('conversations.id'));
+            ->whereIn($chatId ? 'messages.conversation_id' : DB::raw('messages.conversation_id + 0'), Conversation::accepted()->withParticipant($me)
+                ->when($chatId, fn ($q) => $q->whereKey($chatId))->pluck('id'));
     }
 
     /** The browser can send anything, so only what the page offers is used. */

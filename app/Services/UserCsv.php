@@ -22,10 +22,12 @@ class UserCsv
         'last'  => ['last name', 'lastname', 'surname', 'family name'],
         'email' => ['email', 'e mail', 'email address', 'e mail address', 'email id', 'mail'],
         'role'  => ['role', 'user role', 'access'],
+        'job_title'  => ['job title', 'job', 'post', 'designation', 'position', 'title'],
+        'department' => ['department', 'dept', 'department name'],
     ];
 
     /**
-     * @return array{error: ?string, ignored: list<string>, rows: list<array{line: int, name: string, email: string, is_admin: bool, problem: ?string}>}
+     * @return array{error: ?string, ignored: list<string>, rows: list<array{line: int, name: string, email: string, is_admin: bool, job_title: ?string, department: ?string, problem: ?string}>}
      */
     public static function read(string $contents): array
     {
@@ -52,7 +54,8 @@ class UserCsv
             return self::failed('The file has ' . count($lines) . ' people. Please split it into files of ' . self::MAX_PEOPLE . ' or fewer.');
         }
 
-        $rows = [];
+        $rows  = [];
+        $known = User::departments();
         foreach ($lines as $number => $cells) {
             $cell = fn (string $column) => isset($columns[$column]) ? Str::squish($cells[$columns[$column]] ?? '') : '';
             $role = Str::lower($cell('role'));
@@ -62,7 +65,8 @@ class UserCsv
                 'name'     => $cell('name') ?: trim($cell('first') . ' ' . $cell('last')),
                 'email'    => Str::lower($cell('email')),
                 'is_admin' => in_array($role, ['admin', 'administrator'], true),
-            ];
+            ] + User::tidyWork($cell('job_title'), $cell('department'), $known);
+            if ($row['department']) $known[] = $row['department'];
             $row['problem'] = self::problem($row, $role);
             $rows[] = $row;
         }
@@ -164,7 +168,11 @@ class UserCsv
         return Validator::make($row, [
             'name'  => ['required', 'min:3', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
+            'job_title'  => ['nullable', 'max:60'],
+            'department' => ['nullable', 'max:60'],
         ], [
+            'job_title.max'  => 'Job title is longer than 60 characters',
+            'department.max' => 'Department is longer than 60 characters',
             'name.required'  => 'Name is missing',
             'name.min'       => 'Name must be at least 3 letters',
             'name.max'       => 'Name is too long',

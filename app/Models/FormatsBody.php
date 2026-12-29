@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\RichText;
+
 /** Links and "@Ravi" in a text people wrote: chat messages and thread replies. */
 trait FormatsBody
 {
@@ -48,6 +50,8 @@ trait FormatsBody
      */
     public function bodyHtml(array $people = [], ?int $viewerId = null): string
     {
+        if ($format = $this->body_format) return RichText::html((string) $this->body, $format, $this->foundIn((string) $this->body, $people, $viewerId));
+
         $parts   = preg_split('/(https?:\/\/[^\s<>"\']+)/i', e($this->body), -1, PREG_SPLIT_DELIM_CAPTURE);
         $all     = $this->mentionsEveryone();
         if ($all) $people['everyone'] = 'everyone';
@@ -73,9 +77,40 @@ trait FormatsBody
         return $html;
     }
 
-    /** Any text as safe HTML with links only: in a forwarded message, "@Ravi" calls nobody. */
-    public static function linksHtml(?string $text): string
+    /** Links and "@Ravi" in a text with formatting, as RichText::html() takes them. */
+    private function foundIn(string $text, array $people, ?int $viewerId): array
     {
-        return (new static)->forceFill(['body' => $text])->bodyHtml();
+        $found = [];
+        $add   = function (string $pattern, callable $mark) use ($text, &$found) {
+            preg_match_all($pattern, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($matches as $match) {
+                $start   = mb_strlen(substr($text, 0, $match[0][1]));
+                $found[] = [$start, $start + mb_strlen($match[0][0]), ...$mark($match)];
+            }
+        };
+
+        $add('/https?:\/\/[^\s<>"\']+/i', fn ($match) => ['url', $match[0][0]]);
+        $all = $this->mentionsEveryone();
+        $me  = mb_strtolower($people[$viewerId] ?? '');
+        if ($all) $people['everyone'] = 'everyone';
+        if ($people) $add(self::mentionPattern($people), fn ($match) => ['at', 'msg-mention' . match (true) {
+            $all && mb_strtolower($match[1][0]) === 'everyone' => ' msg-mention--me msg-mention--everyone',
+            mb_strtolower($match[1][0]) === $me                => ' msg-mention--me',
+            default                                            => '',
+        }]);
+
+        return $found;
+    }
+
+    /** The text for a file or the clipboard, with its list numbers and link addresses. */
+    public function plainBody(): string
+    {
+        return RichText::plain((string) $this->body, $this->body_format);
+    }
+
+    /** Any text as safe HTML with links only: in a forwarded message, "@Ravi" calls nobody. */
+    public static function linksHtml(?string $text, ?array $format = null): string
+    {
+        return (new static)->forceFill(['body' => $text] + ($format ? ['body_format' => $format] : []))->bodyHtml();
     }
 }

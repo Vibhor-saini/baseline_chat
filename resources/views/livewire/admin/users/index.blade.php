@@ -37,7 +37,7 @@
     <div class="adm-tools">
         <div class="adm-search">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            <input type="search" wire:model.live="search" class="adm-input" placeholder="Search by name or email" aria-label="Search users">
+            <input type="search" wire:model.live="search" class="adm-input" placeholder="Search name, email or job" aria-label="Search users">
         </div>
         <span class="adm-count" aria-live="polite">{{ number_format($users->total()) }} {{ Str::plural('user', $users->total()) }}</span>
     </div>
@@ -60,7 +60,7 @@
                         <td>
                             <div class="adm-person">
                                 <x-admin.avatar :user="$user" />
-                                <span>{{ $user->name }}@if ($user->id === auth()->id()) <small>(you)</small>@endif</span>
+                                <span>{{ $user->name }}@if ($user->id === auth()->id()) <small>(you)</small>@endif @if ($user->work())<span class="adm-line">{{ $user->work() }}</span>@endif</span>
                             </div>
                         </td>
                         <td class="adm-soft adm-email">{{ $user->email }}</td>

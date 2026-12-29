@@ -37,7 +37,7 @@ trait ShowsSides
     {
         $me  = auth()->id();
         $new = Conversation::accepted()->withParticipant($me)
-            ->whereHas('messages', fn ($q) => $q->unreadBy($me)->notClearedBy($me))
+            ->whereKey(array_keys(Conversation::unreadCounts($me)))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('conversation_user')
                 ->whereColumn('conversation_user.conversation_id', 'conversations.id')->where('conversation_user.user_id', $me)
                 ->where(fn ($off) => $off->where('is_archived', true)->orWhere('muted_until', '>', now())))

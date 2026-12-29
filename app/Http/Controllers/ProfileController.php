@@ -79,6 +79,7 @@ class ProfileController extends Controller
         return response()->json([
             'id'           => $user->id,
             'name'         => $user->name,
+            'work'         => $user->work(),
             // Only expose the real status when the user is actually online.
             // If offline, send 'offline' so the card shows the correct state
             // even before the JS presence check runs.

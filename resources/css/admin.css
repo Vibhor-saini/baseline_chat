@@ -116,6 +116,8 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 /* Forms */
 .adm-form { padding: 24px; }
 .adm-field { margin-bottom: 18px; }
+.adm-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+@media (max-width: 560px) { .adm-pair { grid-template-columns: 1fr; } }
 .adm-field > label:not(.adm-check), .adm-legend { display: block; margin-bottom: 6px; font-size: .84rem; font-weight: 600; color: var(--text-1); }
 .adm .adm-input {
     width: 100%; min-height: 42px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 8px;
@@ -136,7 +138,7 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 .adm-form-end { display: flex; gap: 10px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 
 /* Import from a CSV file */
-.adm-import { display: grid; gap: 14px; }
+.adm-import { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .adm-import .adm-panel p, .adm-import .adm-panel ul { margin: 8px 0 0; font-size: .85rem; line-height: 1.6; color: var(--text-2); }
 .adm-import .adm-panel ul { padding-left: 18px; list-style: disc; }
 .adm-import code { padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--text-1); font-size: .8rem; }
@@ -145,7 +147,7 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 .adm-pick { position: relative; }
 .adm-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .adm-pick:focus-within { outline: 2px solid var(--accent-h); outline-offset: 2px; }
-.adm-table .adm-line { display: block; font-size: .76rem; color: var(--text-3); }
+.adm-table .adm-line, .adm-work { display: block; font-size: .76rem; font-weight: 500; color: var(--text-3); }
 .adm-table--import th:last-child { text-align: left; }
 .adm-table .adm-password { font-family: Consolas, monospace; font-size: .92rem; user-select: all; }
 .adm-notice { padding: 12px 16px; font-size: .85rem; line-height: 1.5; color: var(--text-1); border-left: 3px solid light-dark(#b87300, #ffaa44); }

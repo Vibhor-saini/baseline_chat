@@ -1148,12 +1148,6 @@
         
         Livewire.on('message-sent', () => {
             setTimeout(() => scrollToBottom(true), 80); // Keep smooth scroll for new messages
-            // Reset textarea height after message sends
-            const input = document.getElementById('messageInput');
-            if (input) {
-                input.style.removeProperty('height');
-                input.style.overflowY = 'hidden';
-            }
         });
 
         // Sender's own reaction toggle — update the reactions container immediately
@@ -1575,7 +1569,9 @@
                     if (component) component.call('handleRemoteDelete', event.messageId);
                 })
                 .listen('.message.edited', (event) => {
-                    applyEditedMessageInDOM(event.messageId, event.newBody);
+                    // Bold, colours… are drawn by the server
+                    if (event.formatted) window._refreshLinkCard?.(event.messageId);
+                    else applyEditedMessageInDOM(event.messageId, event.newBody);
                     // ALWAYS update sidebar preview, even if this chat is open
                     updateSidebarForEditedMessage(event.conversationId, event.newBody);
                 })
@@ -1932,45 +1928,6 @@
         if (!input || input._typingListenerAttached) return;
         input._typingListenerAttached = true;
 
-        /* ── Auto-resize textarea (JS fallback for browsers without field-sizing:content) ── */
-        function autoResize(el) {
-            // Remove height constraint momentarily so scrollHeight is accurate
-            el.style.removeProperty('height');
-            el.style.removeProperty('overflow-y');
-            const natural = el.scrollHeight;
-            const max     = 200;
-            if (natural <= max) {
-                el.style.height    = natural + 'px';
-                el.style.overflowY = 'hidden';
-            } else {
-                el.style.height    = max + 'px';
-                el.style.overflowY = 'auto';
-            }
-        }
-
-        // Run once on attach so initial height is correct
-        autoResize(input);
-
-        // Resize on every input event
-        input.addEventListener('input', () => autoResize(input));
-
-        // Reset height after send — called by Livewire message-sent event
-        input._resetHeight = () => {
-            input.style.removeProperty('height');
-            input.style.removeProperty('overflow-y');
-            // Let it settle to natural single-line height
-            requestAnimationFrame(() => autoResize(input));
-        };
-
-        // Livewire clears value after send; re-run resize
-        document.addEventListener('livewire:update', () => {
-            const ta = document.getElementById('messageInput');
-            if (ta && (!ta.value || ta.value === '')) {
-                ta.style.removeProperty('height');
-                ta.style.overflowY = 'hidden';
-            }
-        });
-
         input.addEventListener('input', () => {
             const component = getChatComponent();
             if (!component) return;
@@ -1988,7 +1945,7 @@
 
         input.addEventListener('keydown', (e) => {
             // Enter (without Shift) → submit the form / send message
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
                 if (window._attachUploading?.()) return;   // files still going up
                 window._cancelDraftSave?.();
@@ -1997,7 +1954,7 @@
                 if (component) component.call('sendMessage');
                 return;
             }
-            // Shift+Enter → allow default (new line in textarea)
+            // Shift+Enter → a new line (rich-text.js)
         });
     }
 
@@ -2115,43 +2072,6 @@
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') Livewire.dispatch('close-profile-panel');
     });
-
-    /* ── Message action bar — tap to show on mobile ──────────────────────
-       On touch devices the hover CSS never fires, so we toggle the bar on
-       a tap anywhere in the message row. A second tap (or tap elsewhere)
-       hides it again.                                                      ── */
-    (function setupMobileMsgActions() {
-        let _currentlyVisibleBar = null;
-
-        document.addEventListener('touchend', (e) => {
-            // Only apply the tap-to-show logic on actual touch devices
-            if (!window.matchMedia('(max-width: 900px)').matches) return;
-
-            const row = e.target.closest('.msg-row');
-
-            // Tap inside an action button → let the button handler fire, don't toggle
-            if (e.target.closest('.msg-actions button, .msg-actions a')) return;
-
-            if (row) {
-                const bar = row.querySelector('.msg-actions');
-                if (!bar) return;
-
-                if (_currentlyVisibleBar && _currentlyVisibleBar !== bar) {
-                    _currentlyVisibleBar.classList.remove('mobile-actions-visible');
-                }
-
-                bar.classList.toggle('mobile-actions-visible');
-                _currentlyVisibleBar = bar.classList.contains('mobile-actions-visible') ? bar : null;
-                return;
-            }
-
-            // Tap outside any message row → hide current bar
-            if (_currentlyVisibleBar) {
-                _currentlyVisibleBar.classList.remove('mobile-actions-visible');
-                _currentlyVisibleBar = null;
-            }
-        }, { passive: true });
-    })();
 
     /* ── Profile avatar file-reader (JS-driven, no wire:model) ──────────── */
     document.addEventListener('DOMContentLoaded', () => { attachAvatarInputListener(); });
@@ -2648,6 +2568,7 @@
 
         // Show with loading state
         document.getElementById('upcName').textContent           = '…';
+        document.getElementById('upcWork').textContent           = '';
         document.getElementById('upcStatusLabel').textContent    = '';
         document.getElementById('upcAvatarInitials').textContent = '…';
         document.getElementById('upcAvatarImg').style.display    = 'none';
@@ -2712,6 +2633,7 @@
 
             // Name
             document.getElementById('upcName').textContent = user.name;
+            document.getElementById('upcWork').textContent = user.work || '';
 
             // Status dot + label
             const dot = document.getElementById('upcStatusDot');
@@ -2875,76 +2797,95 @@
     }, { capture: true, passive: true });
     window.addEventListener('resize', () => window._closeAllMsgMenus());
 
-    /* ── Bubble hover → show/hide action bar (Teams behaviour) ────── */
-    // Use mouseenter/mouseleave on both bubble and bar with a shared delay timer
-    // so moving the mouse from the bubble into the bar doesn't cause a flash-hide.
-    let _msgActionsHideTimer = null;
+    /* ── Action bar of a message: hover shows it, a click or tap keeps it open ── */
+    let _barHideTimer = null, _barShowTimer = null;
+    let _keptBarId = null;   // the message whose bar was opened with a click
 
-    function showMsgActions(actionsEl) {
-        clearTimeout(_msgActionsHideTimer);
-        // Hide all other bars first
-        document.querySelectorAll('.msg-actions.is-visible').forEach(el => {
-            if (el !== actionsEl) el.classList.remove('is-visible');
-        });
-        actionsEl.classList.add('is-visible');
+    const barOf   = (zone) => zone?.closest('.msg-body-wrap')?.querySelector('.msg-actions');
+    const barById = (id) => id ? document.querySelector(`.msg-actions[data-msg-id="${id}"]`) : null;
+    // Its three-dot menu or its emoji picker is open
+    const barBusy = (bar) => !!bar.querySelector('.msg-more-menu.is-open, .msg-emoji-picker-btn[aria-expanded="true"]');
+
+    function showBar(bar) {
+        clearTimeout(_barHideTimer);
+        clearTimeout(_barShowTimer);
+        document.querySelectorAll('.msg-actions.is-visible').forEach(el => el !== bar && el.classList.remove('is-visible'));
+        bar.classList.add('is-visible');
     }
 
-    function hideMsgActions(actionsEl, immediate) {
-        if (immediate) {
-            actionsEl.classList.remove('is-visible');
+    function hideBars() {
+        clearTimeout(_barHideTimer);
+        clearTimeout(_barShowTimer);
+        _keptBarId = null;
+        document.querySelectorAll('.msg-actions.is-visible').forEach(el => el.classList.remove('is-visible'));
+    }
+
+    function hideBarSoon() {
+        clearTimeout(_barHideTimer);
+        clearTimeout(_barShowTimer);
+        _barHideTimer = setTimeout(() => {
+            const open = document.querySelector('.msg-actions.is-visible');
+            if (open && !barById(_keptBarId) && !barBusy(open)) hideBars();
+        }, 500);
+    }
+
+    // Only a real mouse hovers; a finger opens the bar with a tap, below
+    document.addEventListener('pointerover', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        const bar  = barOf(e.target.closest?.('.msg-bubble, .msg-actions'));
+        const open = document.querySelector('.msg-actions.is-visible');
+        if (!bar) { if (open) hideBarSoon(); else clearTimeout(_barShowTimer); return; }
+        if (bar === open) { clearTimeout(_barHideTimer); clearTimeout(_barShowTimer); return; }
+        if (!open) { showBar(bar); return; }
+        if (barById(_keptBarId) || barBusy(open)) return;
+        // On its way to the open bar the mouse can cross another message: wait a little before changing
+        clearTimeout(_barHideTimer);
+        clearTimeout(_barShowTimer);
+        _barShowTimer = setTimeout(() => showBar(bar), 180);
+    });
+    document.documentElement.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideBarSoon(); });
+
+    // In the capture phase, so it also sees the clicks that a button keeps for itself
+    document.addEventListener('click', (e) => {
+        const at = e.target, touch = e.pointerType && e.pointerType !== 'mouse';
+        if (at.closest('#msgEmojiPicker')) {
+            if (at.closest('.mep-emoji-btn') && _mepCurrentMsgId) { _keptBarId = null; hideBarSoon(); }
             return;
         }
-        clearTimeout(_msgActionsHideTimer);
-        _msgActionsHideTimer = setTimeout(() => {
-            actionsEl.classList.remove('is-visible');
-        }, 300);  // 300 ms grace period — enough to move mouse from bubble to bar
-    }
-
-    // Use event delegation on the messages container
-    const _msgContainer = document.getElementById('messages-container') || document.body;
-
-    _msgContainer.addEventListener('mouseenter', (e) => {
-        // Entering the bubble
-        const bubble = e.target.closest('.msg-bubble');
-        if (!bubble) return;
-        const wrap    = bubble.closest('.msg-body-wrap');
-        const actions = wrap?.querySelector('.msg-actions');
-        if (actions) showMsgActions(actions);
+        if (at.closest('.msg-actions')) {
+            // An action was chosen: the bar may close again. The dots and the picker only open more.
+            if (at.closest('button') && !at.closest('.msg-more-btn, .msg-emoji-picker-btn')) {
+                _keptBarId = null;
+                if (touch) hideBars();
+            }
+            return;
+        }
+        const area = at.closest(touch ? '.msg-row' : '.msg-bubble');
+        const bar  = area?.querySelector('.msg-actions') ?? barOf(area);
+        if (!bar) { hideBars(); return; }
+        // Links, photos, players and so on do their own thing
+        const own = at.closest('a, button, input, textarea, select, audio, video, label, [onclick], [role="button"]');
+        if (own && area.contains(own)) return;
+        if (touch && _keptBarId === bar.dataset.msgId) { hideBars(); return; }   // a second tap closes it
+        showBar(bar);
+        _keptBarId = bar.dataset.msgId;
     }, true);
 
-    _msgContainer.addEventListener('mouseleave', (e) => {
-        // Leaving the bubble — start hide timer
-        const bubble = e.target.closest('.msg-bubble');
-        if (!bubble) return;
-        const wrap    = bubble.closest('.msg-body-wrap');
-        const actions = wrap?.querySelector('.msg-actions');
-        if (actions) hideMsgActions(actions);
-    }, true);
-
-    _msgContainer.addEventListener('mouseenter', (e) => {
-        // Entering the action bar — cancel hide timer
-        const actions = e.target.closest('.msg-actions');
-        if (!actions) return;
-        clearTimeout(_msgActionsHideTimer);
-        actions.classList.add('is-visible');
-    }, true);
-
-    _msgContainer.addEventListener('mouseleave', (e) => {
-        // Leaving the action bar — start hide timer
-        const actions = e.target.closest('.msg-actions');
-        if (!actions) return;
-        hideMsgActions(actions);
-    }, true);
-
-    // Also hide all bars when a menu or picker closes
-    function hideAllMsgActions() {
-        clearTimeout(_msgActionsHideTimer);
-        document.querySelectorAll('.msg-actions.is-visible').forEach(el => {
-            el.classList.remove('is-visible');
+    // The page is drawn again whenever something new arrives: an open bar or menu stays as it was
+    document.addEventListener('livewire:init', () => {
+        Livewire.hook('morph.updating', ({ el, toEl }) => {
+            if (!el.classList || !toEl?.classList) return;
+            if (el.classList.contains('msg-actions') && el.classList.contains('is-visible') && el.dataset.msgId === toEl.dataset.msgId) {
+                toEl.classList.add('is-visible');
+            } else if (el.classList.contains('msg-more-menu') && el.classList.contains('is-open')) {
+                toEl.classList.add('is-open');
+                toEl.setAttribute('style', el.getAttribute('style') || '');
+            } else if (el.matches('.msg-more-btn, .msg-emoji-picker-btn') && el.getAttribute('aria-expanded') === 'true') {
+                toEl.setAttribute('aria-expanded', 'true');
+            }
         });
-    }
+    });
 
-    window._hideAllMsgActions = hideAllMsgActions;
     document.addEventListener('click', (e) => {
         // Reaction pill click (JS-created pills via updateReactionsInDOM)
         const reactionPill = e.target.closest('.reaction-pill');
@@ -2999,12 +2940,7 @@
                 if (input) {
                     const start = input.selectionStart ?? input.value.length;
                     const end   = input.selectionEnd   ?? input.value.length;
-                    input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
-                    // Sync to Livewire
-                    input.dispatchEvent(new Event('input', { bubbles: true }));
-                    // Restore cursor after emoji
-                    const newPos = start + emoji.length;
-                    requestAnimationFrame(() => { input.setSelectionRange(newPos, newPos); input.focus(); });
+                    window._insertInBox(input, start, end, emoji);
                 }
             }
             mepClose();
@@ -3039,15 +2975,13 @@
         const insidePicker    = e.target.closest('#msgEmojiPicker');
         const insideEmojiBtn  = e.target.closest('#inputEmojiBtn');
         const insideMenu      = e.target.closest('.msg-more-menu');
-        const insideBar       = e.target.closest('.msg-actions');
         if (!insidePicker && !insideEmojiBtn) mepClose();
         if (!insideMenu)   window._closeAllMsgMenus();
-        if (!insideBar && !insidePicker && !insideMenu) window._hideAllMsgActions && window._hideAllMsgActions();
     });
 
     // Close picker on Escape
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { mepClose(); window._closeAllMsgMenus(); }
+        if (e.key === 'Escape') { mepClose(); window._closeAllMsgMenus(); hideBars(); }
     });
 
     /* ── Edit message ────────────────────────────────────────────────── */
@@ -3061,24 +2995,14 @@
                 ta.focus();
                 // Move cursor to end
                 ta.setSelectionRange(ta.value.length, ta.value.length);
-                // Auto-resize
-                ta.style.height = 'auto';
-                ta.style.height = ta.scrollHeight + 'px';
             }
         }, 80));
     };
 
-    // Auto-resize edit textarea on input + submit on Enter (Shift+Enter = newline)
-    document.addEventListener('input', (e) => {
-        if (e.target.classList.contains('msg-edit-input')) {
-            e.target.style.height = 'auto';
-            e.target.style.height = e.target.scrollHeight + 'px';
-        }
-    });
-
+    // Enter saves the edit (Shift+Enter = new line)
     document.addEventListener('keydown', (e) => {
         if (e.target.classList.contains('msg-edit-input')) {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
                 const $wire = getChatComponent();
                 if ($wire) $wire.call('updateMessage');
@@ -5317,16 +5241,13 @@ document.addEventListener('livewire:init', () => {
     function pick(i) {
         const el = input(), person = matches[i];
         if (!el || !person) return;
-        const after = el.value.slice(el.selectionStart).replace(/^ /, '');
-        const upTo  = el.value.slice(0, start) + '@' + person.name + ' ';
-        el.value = upTo + after;
-        el.setSelectionRange(upTo.length, upTo.length);
-        el.dispatchEvent(new Event('input', { bubbles: true })); // Livewire, draft and height
+        const at = el.selectionStart;
+        window._insertInBox(el, start, el.value[at] === ' ' ? at + 1 : at, '@' + person.name + ' ');
         close();
     }
 
     document.addEventListener('input', (e) => { if (e.target === input()) update(); });
-    document.addEventListener('click', (e) => { if (e.target === input()) update(); else close(); });
+    document.addEventListener('click', (e) => { if (input()?.contains(e.target)) update(); else close(); });
     document.addEventListener('focusout', (e) => { if (e.target.id === 'messageInput' || e.target.id === 'threadInput') close(); });
 
     // Before the message box's own keys: Enter picks a name instead of sending

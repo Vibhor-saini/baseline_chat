@@ -83,11 +83,11 @@
   @endif
   <div class="conv-info">
     <div class="conv-info-top">
-      <span class="conv-name">@if($isGroup)<svg class="conv-group-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" role="img" aria-label="Group"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>@endif{{ $chatName }}</span>
+      <span class="conv-name">@if($isGroup)<svg class="conv-group-icon" width="13" height="13" role="img" aria-label="Group"><use href="#ic-group"/></svg>@endif{{ $chatName }}</span>
       <div class="conv-top-right">
         @if($isMuted)
         <span class="conv-muted-icon" title="Muted" aria-label="Muted">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          <svg width="12" height="12" aria-hidden="true"><use href="#ic-muted"/></svg>
         </span>
         @endif
         <span class="conv-time">{{ $isSelf && ! $latest ? '' : $conversation->last_message_at?->diffForHumans(short:true) ?? '' }}</span>
@@ -96,9 +96,7 @@
                 onclick="event.stopPropagation(); window._toggleConvMenu({{ $conversation->id }})"
                 aria-label="Conversation options"
                 title="More options">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>
-          </svg>
+          <svg width="16" height="16" aria-hidden="true"><use href="#ic-dots"/></svg>
         </button>
       </div>
     </div>
@@ -159,7 +157,7 @@
       @endphp
       @if($wantToJoin)
       <span class="join-badge" title="{{ $wantToJoin }} {{ $wantToJoin === 1 ? 'person wants' : 'people want' }} to join">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        <svg width="11" height="11" aria-hidden="true"><use href="#ic-join"/></svg>
         {{ $wantToJoin }}<span class="sr-only"> waiting to join</span>
       </span>
       @endif
@@ -179,11 +177,7 @@
             class="conv-menu-item"
             onclick="event.stopPropagation(); window._openInNewWindow({{ $conversation->id }}, @js($chatName), {{ $other?->id ?? 'null' }})"
             title="Open chat in a separate window">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-        <polyline points="15 3 21 3 21 9"/>
-        <line x1="10" y1="14" x2="21" y2="3"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-window"/></svg>
       <span>Open in New Window</span>
     </button>
     
@@ -195,9 +189,7 @@
             wire:click="toggleFavorite({{ $conversation->id }})"
             onclick="event.stopPropagation();"
             title="Remove from favorites">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-star-full"/></svg>
       <span>Unfavourite</span>
     </button>
     @else
@@ -206,9 +198,7 @@
             wire:click="toggleFavorite({{ $conversation->id }})"
             onclick="event.stopPropagation();"
             title="Add to favorites">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-star"/></svg>
       <span>Favourite</span>
     </button>
     @endif
@@ -219,10 +209,7 @@
             wire:click="markAsUnread({{ $conversation->id }})"
             onclick="event.stopPropagation();"
             title="Mark this conversation as unread">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-        <polyline points="22,6 12,13 2,6"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-mail"/></svg>
       <span>Mark as Unread</span>
     </button>
 
@@ -232,9 +219,7 @@
             wire:click="unmuteConversation({{ $conversation->id }})"
             onclick="event.stopPropagation();"
             title="Get sound and notifications for this chat again">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-bell"/></svg>
       <span>Unmute</span>
     </button>
     @else
@@ -243,11 +228,9 @@
             onclick="event.stopPropagation(); this.nextElementSibling.hidden = !this.nextElementSibling.hidden; this.setAttribute('aria-expanded', String(!this.nextElementSibling.hidden));"
             aria-expanded="false"
             title="No sound or notifications for this chat">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-bell-off"/></svg>
       <span>Mute</span>
-      <svg class="conv-mute-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      <svg class="conv-mute-chevron" width="12" height="12" aria-hidden="true"><use href="#ic-down"/></svg>
     </button>
     <div class="conv-mute-options" hidden>
       <button type="button" class="conv-menu-item conv-mute-option" wire:click="muteConversation({{ $conversation->id }}, '8h')" onclick="event.stopPropagation();">For 8 hours</button>
@@ -262,9 +245,7 @@
             wire:click="unarchiveConversation({{ $conversation->id }})"
             onclick="event.stopPropagation();"
             title="Move this chat back to the main list">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><polyline points="9 15 12 12 15 15"/><line x1="12" y1="12" x2="12" y2="18"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-unarchive"/></svg>
       <span>Unarchive</span>
     </button>
     @else
@@ -273,9 +254,7 @@
             wire:click="archiveConversation({{ $conversation->id }})"
             onclick="event.stopPropagation();"
             title="Hide this chat from the main list; nothing is deleted">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-archive"/></svg>
       <span>Archive</span>
     </button>
     @endif
@@ -284,9 +263,7 @@
        download
        onclick="event.stopPropagation();"
        title="Download this chat as a text file">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-download"/></svg>
       <span>Export chat</span>
     </a>
     <div class="conv-menu-divider"></div>
@@ -298,7 +275,7 @@
             wire:click="unblockUser({{ $other->id }})"
             onclick="event.stopPropagation();"
             title="Let {{ $other->name }} message you again">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-block"/></svg>
       <span>Unblock</span>
     </button>
     @else
@@ -309,7 +286,7 @@
             data-confirm-title="Block {{ $other->name }}?" data-confirm-button="Block"
             onclick="event.stopPropagation();"
             title="Stop messages from {{ $other->name }}">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-block"/></svg>
       <span>Block</span>
     </button>
     @endif
@@ -317,12 +294,7 @@
             class="conv-menu-item conv-menu-item--danger"
             onclick="event.stopPropagation(); window._confirmDeleteConversation({{ $conversation->id }}, @js($chatName))"
             title="Delete this conversation">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="3 6 5 6 21 6"/>
-        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-        <line x1="10" y1="11" x2="10" y2="17"/>
-        <line x1="14" y1="11" x2="14" y2="17"/>
-      </svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-bin"/></svg>
       <span>Delete Conversation</span>
     </button>
   </div>

@@ -128,7 +128,7 @@ class Teams extends Component
         // Who can be ticked: everybody who can sign in and is not in the team yet
         $choices = ($this->box === 'people' && $team) || ($this->box === 'form' && ! $this->teamId)
             ? User::where('account_status', 'active')->whereNotIn('id', $members->pluck('id'))
-                ->orderBy('name')->get(['id', 'name', 'email', 'profile_image'])
+                ->orderBy('name')->get(['id', 'name', 'email', 'profile_image', 'job_title', 'department'])
             : collect();
         $term = trim($this->peopleSearch);
 
@@ -137,7 +137,7 @@ class Teams extends Component
             'team'    => $team,
             'members' => $members,
             'anyone'  => $choices->isNotEmpty(),
-            'choices' => $term === '' ? $choices : $choices->filter(fn ($u) => mb_stripos($u->name . ' ' . $u->email, $term) !== false),
+            'choices' => $term === '' ? $choices : $choices->filter(fn ($u) => mb_stripos("{$u->name} {$u->email} {$u->work()}", $term) !== false),
         ]);
     }
 }

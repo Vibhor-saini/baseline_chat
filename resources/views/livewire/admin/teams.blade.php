@@ -129,7 +129,7 @@
                         <li wire:key="member-{{ $member->id }}" @class(['is-suspended' => $member->isSuspended()])>
                             <div class="adm-person">
                                 <x-admin.avatar :user="$member" />
-                                <span>{{ $member->name }}@if ($member->id === auth()->id()) <small>(you)</small>@endif @if ($member->isSuspended()) <small>Suspended</small>@endif</span>
+                                <span>{{ $member->name }}@if ($member->id === auth()->id()) <small>(you)</small>@endif @if ($member->isSuspended()) <small>Suspended</small>@endif @if ($member->work())<span class="adm-work">{{ $member->work() }}</span>@endif</span>
                             </div>
                             @if ($leads)<span class="adm-tag adm-tag--admin">Team admin</span>@endif
                             <button type="button" class="adm-link" wire:click="setAdmin({{ $member->id }}, {{ $leads ? 'false' : 'true' }})">{{ $leads ? 'Remove as admin' : 'Make admin' }}</button>

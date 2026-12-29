@@ -14,7 +14,7 @@ use Livewire\Component;
 
 class Edit extends Component
 {
-    use PicksTeams;
+    use PicksTeams, SetsWork;
 
     public User $user;
 
@@ -36,6 +36,10 @@ class Edit extends Component
 
         $this->email = $user->email;
 
+        $this->job_title = (string) $user->job_title;
+
+        $this->department = (string) $user->department;
+
         $this->is_admin = $user->is_admin;
 
         $this->account_status = $user->account_status ?? 'active';
@@ -56,7 +60,7 @@ class Edit extends Component
 
             'account_status' => ['required', 'in:active,suspended'],
 
-        ] + $this->teamRules();
+        ] + $this->teamRules() + $this->workRules();
     }
 
     public function update()
@@ -87,14 +91,14 @@ class Edit extends Component
 
             'account_status' => $this->account_status,
 
-        ];
+        ] + $this->workValues();
 
         if (filled($this->password)) {
 
             $data['password'] = Hash::make($this->password);
         }
 
-        $before = $this->user->only('name', 'email', 'is_admin', 'account_status');
+        $before = $this->user->only('name', 'email', 'job_title', 'department', 'is_admin', 'account_status');
         DB::transaction(function () use ($data, $before) {
             $this->user->update($data);
             AdminActivity::recordEdit($this->user, $before, isset($data['password']));

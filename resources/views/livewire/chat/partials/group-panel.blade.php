@@ -182,7 +182,7 @@
                   {{ mb_strtoupper(mb_substr($member->name, 0, 1)) }}
                 @endif
               </span>
-              <span class="fwd-modal-conv-name">{{ $member->name }}{{ $isMe ? ' (You)' : '' }}</span>
+              <span class="fwd-modal-conv-name">{{ $member->name }}{{ $isMe ? ' (You)' : '' }}@if($member->work())<small>{{ $member->work() }}</small>@endif</span>
               @if($memberIsAdmin)<span class="group-admin-badge">Admin</span>@endif
               @if($isAdmin && ! $isMe && ! $isTeam)
               <button type="button" class="group-member-more" x-on:click="open = ! open" x-bind:aria-expanded="open"

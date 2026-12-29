@@ -12,6 +12,8 @@
         <x-admin.field name="email" label="Email address" type="email" placeholder="e.g. jane@company.com" autocomplete="off" />
         <x-admin.field name="password" label="Password" type="password" placeholder="Minimum 8 characters" autocomplete="new-password" />
 
+        @include('livewire.admin.users.work-fields')
+
         @include('livewire.admin.users.team-boxes')
 
         <span class="adm-legend">Permissions</span>

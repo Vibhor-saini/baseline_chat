@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Chat;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\Attributes\Locked;
@@ -29,6 +30,7 @@ use App\Events\ConversationUpdated;
 use App\Events\UserTyping;
 use App\Events\MessagePinned;
 use App\Services\LinkPreviewFetcher;
+use App\Services\RichText;
 use App\Events\AnnouncementsChanged;
 use App\Models\AdminActivity;
 use App\Models\Announcement;
@@ -119,6 +121,9 @@ class Index extends Component
     /** Text body being composed */
     public string $body = '';
 
+    /** Its bold, colours, lists… as JSON from the message box (App\Services\RichText). */
+    public string $bodyFormat = '';
+
     /** Files waiting in the message box; each one is sent as its own message. */
     public array $attachments = [];
 
@@ -163,6 +168,7 @@ class Index extends Component
 
     /** Per-conversation draft bodies — keyed by conversation ID */
     public array $draftBodies = [];
+    public array $draftFormats = [];
 
     /** "Message info" panel for one of my messages: sent / delivered / read times. Empty = closed. */
     public array $messageInfo = [];
@@ -178,6 +184,7 @@ class Index extends Component
     /** Edit message state ─────────────────── */
     public ?int   $editingMessageId = null;
     public string $editBody         = '';
+    public string $editFormat       = '';
 
     /** Files tab state ─────────────────── */
     public string $activeTab = 'chat';
@@ -308,8 +315,9 @@ class Index extends Component
         // Apply search filter if search term exists
         if (trim($this->conversationSearch) !== '') {
             $searchTerm = '%' . trim($this->conversationSearch) . '%';
+            $withText = Conversation::withText($userId, $searchTerm);
 
-            $query->where(function ($q) use ($searchTerm, $userId) {
+            $query->where(function ($q) use ($searchTerm, $userId, $withText) {
                 // Search by other user's name
                 $q->whereHas('userOne', function ($userQuery) use ($searchTerm, $userId) {
                     $userQuery->where('id', '!=', $userId)
@@ -323,38 +331,36 @@ class Index extends Component
                 ->orWhere(fn ($group) => $group->where('is_group', true)->where('name', 'like', $searchTerm))
                 ->orSelfChatNamed(auth()->user(), $this->conversationSearch)
                 // Search in message content
-                ->orWhereHas('messages', function ($msgQuery) use ($searchTerm, $userId) {
-                    $msgQuery->fromPeople()->where('body', 'like', $searchTerm)
-                             ->whereNull('deleted_at')
-                             ->notClearedBy($userId);
-                });
+                ->orWhereIn('id', $withText);
             });
         }
 
         $allConversations = $query
             ->with(['userOne', 'userTwo', 'latestMessage.sender'])
-            ->withCount(['messages as unread_count' => function ($q) use ($userId) {
-                $q->unreadBy($userId)->notClearedBy($userId);
-            }])
             ->latest('last_message_at')
             ->get()
             ->all();          // <── plain array, never Collection
 
+        $unread = Conversation::unreadCounts($userId);
         $this->unreadCounts = [];
         foreach ($allConversations as $conv) {
-            $this->unreadCounts[$conv->id] = (int) $conv->unread_count;
+            $this->unreadCounts[$conv->id] = $conv->unread_count = $unread[$conv->id] ?? 0;
         }
 
         // Load favorite IDs and sort_order for this user — both as plain scalar arrays
         // so they survive Livewire dehydration/rehydration without being wiped by find().
         $pivotRows = DB::table('conversation_user')
             ->where('user_id', $userId)
-            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until', 'draft', 'is_archived']);
+            ->get(['conversation_id', 'is_favorite', 'sort_order', 'muted_until', 'draft', 'draft_format', 'is_archived']);
 
         // Unsent drafts, kept in the database so they survive a page reload
         $this->draftBodies = $pivotRows
             ->filter(fn ($row) => trim((string) $row->draft) !== '')
             ->mapWithKeys(fn ($row) => [(string) $row->conversation_id => $row->draft])
+            ->all();
+        $this->draftFormats = $pivotRows
+            ->filter(fn ($row) => $row->draft_format && isset($this->draftBodies[(string) $row->conversation_id]))
+            ->mapWithKeys(fn ($row) => [(string) $row->conversation_id => $row->draft_format])
             ->all();
 
         $now = now();
@@ -531,7 +537,8 @@ class Index extends Component
 
         $users = User::query()
             ->canSignIn()
-            ->where(fn($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term))
+            ->where(fn($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term)
+                ->orWhere('job_title', 'like', $term)->orWhere('department', 'like', $term))
             ->limit(8)
             ->get();
 
@@ -554,6 +561,7 @@ class Index extends Component
             'id'       => $u->id,
             'name'     => $u->name . ($u->id === $authId ? ' (You)' : ''),
             'email'    => auth()->user()->is_admin || mb_strtolower($u->email) === $typed ? $u->email : null,
+            'work'     => $u->work(),
             'is_admin' => $u->is_admin,
             'profile_image' => $u->profile_image, // Add profile image
             'conv'     => $convMap->has($u->id) ? [
@@ -684,7 +692,7 @@ class Index extends Component
                 ->where(fn ($q) => $q->where('blocker_id', $authId)->whereColumn('blocked_id', 'users.id'))
                 ->orWhere(fn ($q) => $q->where('blocked_id', $authId)->whereColumn('blocker_id', 'users.id'))))
             ->orderBy('name')
-            ->get(['id', 'name', 'profile_image'])
+            ->get(['id', 'name', 'profile_image', 'job_title', 'department'])
             ->all();
     }
 
@@ -820,7 +828,7 @@ class Index extends Component
 
         // ── Save current draft before switching ───────────────────────────
         if ($this->selectedConversationId) {
-            $this->storeDraft($this->selectedConversationId, $this->body);
+            $this->storeDraft($this->selectedConversationId, $this->body, $this->bodyFormat);
         }
 
         $this->selectedConversation   = Conversation::with(['userOne', 'userTwo'])
@@ -840,7 +848,8 @@ class Index extends Component
         };
 
         // ── Restore draft for the new conversation ────────────────────────
-        $this->body = $this->draftBodies[(string) $conversationId] ?? '';
+        $this->body       = $this->draftBodies[(string) $conversationId] ?? '';
+        $this->bodyFormat = $this->draftFormats[(string) $conversationId] ?? '';
         $this->resetErrorBag('attachments');
 
         $this->loadLatestMessages($conversationId);
@@ -1054,11 +1063,11 @@ class Index extends Component
         // Close the current conversation (switch to empty state)
         // This mimics Microsoft Teams behavior
         if ($this->selectedConversationId === $conversationId) {
-            $this->storeDraft($conversationId, $this->body);   // keep what was typed
+            $this->storeDraft($conversationId, $this->body, $this->bodyFormat);   // keep what was typed
             $this->selectedConversation = null;
             $this->selectedConversationId = null;
             $this->messages = [];
-            $this->body = '';
+            $this->body = $this->bodyFormat = '';
             $this->activeScreen = 'chat';
         }
 
@@ -1116,7 +1125,7 @@ class Index extends Component
             $this->selectedConversation = null;
             $this->selectedConversationId = null;
             $this->messages = [];
-            $this->body = '';
+            $this->body = $this->bodyFormat = '';
             $this->activeScreen = 'chat';
         }
 
@@ -1398,6 +1407,8 @@ class Index extends Component
             }
         }
 
+        if (! $updatedMessageIds) $this->skipRenderIfAlone();
+
         // Sync the in-memory messages array so Livewire re-renders show the
         // correct delivered status and don't overwrite the tick JS just set.
         if (!empty($updatedMessageIds)) {
@@ -1436,6 +1447,7 @@ class Index extends Component
 
         // In a group the receiving side always reports it
         MessageReceipt::deliver($me->id);
+        $this->skipRenderIfAlone();
     }
 
     /** Last seen was hidden or shown in the profile panel: redraw the header. */
@@ -1451,10 +1463,11 @@ class Index extends Component
         $undelivered = Message::where('conversation_id', $conversationId)
             ->where('sender_id', '!=', auth()->id())
             ->whereNull('delivered_at')
-            ->get();
+            ->get(['id', 'sender_id']);
+        if ($undelivered->isEmpty()) return;
 
+        Message::whereKey($undelivered->modelKeys())->update(['delivered_at' => $now]);
         foreach ($undelivered as $msg) {
-            $msg->update(['delivered_at' => $now]);
             // No toOthers() — the original sender (msg->sender_id) receives this
             // on their user.{id} channel to update tick icons even if they
             // have switched to a different conversation.
@@ -1503,7 +1516,10 @@ class Index extends Component
      */
     public function markConversationRead(int $conversationId, string $readAt): void
     {
-        if ((int) $conversationId !== (int) $this->selectedConversationId) return;
+        if ((int) $conversationId !== (int) $this->selectedConversationId) {
+            $this->skipRenderIfAlone();
+            return;
+        }
 
         $fresh = Message::where('conversation_id', $this->selectedConversationId)
             ->where('sender_id', auth()->id())
@@ -1653,12 +1669,15 @@ class Index extends Component
 
         $this->attachments = [];
 
+        [$text, $format] = RichText::trimmed($this->body, $this->bodyFormat);
+
         $sentTypes = [];
         foreach ($rows as $i => $row) {
             $message = Message::create($row + [
                 'conversation_id' => $this->selectedConversation->id,
                 'sender_id'       => auth()->id(),
-                'body'            => $i === 0 ? trim($this->body) : '',
+                'body'            => $i === 0 ? $text : '',
+                'body_format'     => $i === 0 ? $format : null,
                 'reply_to_id'     => $i === 0 ? $replyToId : null,
             ]);
             $message->load('sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview');
@@ -1674,7 +1693,7 @@ class Index extends Component
         $this->restoreForRecipient($this->selectedConversation);
         $this->loadConversations();
 
-        $this->body = '';
+        $this->body = $this->bodyFormat = '';
         $this->cancelReply();
 
         // Draft sent — remove from store
@@ -2025,6 +2044,7 @@ class Index extends Component
 
         $this->editingMessageId = $messageId;
         $this->editBody         = $message->body ?? '';
+        $this->editFormat       = $message->body_format ? json_encode($message->body_format) : '';
     }
 
     /** Save the edited message body. */
@@ -2044,19 +2064,21 @@ class Index extends Component
             return;
         }
 
-        $newBody = trim($this->editBody);
+        [$newBody, $newFormat] = RichText::trimmed($this->editBody, $this->editFormat);
         if ($newBody === '') return; // don't allow empty
 
         $now = now();
         $message->update([
-            'body'      => $newBody,
-            'edited_at' => $now,
+            'body'        => $newBody,
+            'body_format' => $newFormat,
+            'edited_at'   => $now,
         ]);
 
         // Update in-memory array so the UI reflects changes immediately
         foreach ($this->messages as $i => $msg) {
             if ($msg->id === $this->editingMessageId) {
-                $this->messages[$i]->body      = $newBody;
+                $this->messages[$i]->body        = $newBody;
+                $this->messages[$i]->body_format = $newFormat;
                 $this->messages[$i]->edited_at = $now;
                 break;
             }
@@ -2071,6 +2093,7 @@ class Index extends Component
                 $newBody,
                 $now->toISOString(),
                 $conversation->recipientIds(auth()->id()),
+                $newFormat !== null,
             ))->toOthers();
         }
 
@@ -2085,6 +2108,7 @@ class Index extends Component
     {
         $this->editingMessageId = null;
         $this->editBody         = '';
+        $this->editFormat       = '';
     }
 
     /*
@@ -2577,6 +2601,7 @@ class Index extends Component
             'conversation_id'   => $convId,
             'sender_id'         => auth()->id(),
             'body'              => $extraText ?: ($original->deleted_at ? null : $original->body),
+            'body_format'       => $extraText || $original->deleted_at ? null : $original->body_format,
             'type'              => $original->deleted_at ? 'text' : $original->type,
             'file_path'         => $original->deleted_at ? null : $original->file_path,
             'file_name'         => $original->deleted_at ? null : $original->file_name,
@@ -2638,6 +2663,7 @@ class Index extends Component
             'conversation_id'   => $targetConv->id,
             'sender_id'         => $authId,
             'body'              => $original->deleted_at ? '' : ($original->body ?? ''),
+            'body_format'       => $original->deleted_at ? null : $original->body_format,
             'type'              => $original->deleted_at ? 'text' : $original->type,
             'file_path'         => $original->deleted_at ? null : $original->file_path,
             'file_name'         => $original->deleted_at ? null : $original->file_name,
@@ -2799,6 +2825,7 @@ class Index extends Component
 
     public function broadcastTyping(bool $isTyping): void
     {
+        $this->skipRenderIfAlone();
         if (! $this->selectedConversation || $this->selectedConversation->isSelf()) return;
         if ($this->isSendingOff($this->selectedConversation)) return;
 
@@ -3207,33 +3234,51 @@ class Index extends Component
         $this->forceRender();
     }
 
+    /**
+     * This call changes nothing on the page, so don't draw it again. When other
+     * calls came in the same request, theirs has to appear, so it is drawn.
+     */
+    private function skipRenderIfAlone(): void
+    {
+        foreach ((array) request()->input('components', []) as $sent) {
+            if (! str_contains((string) ($sent['snapshot'] ?? ''), '"id":"' . $this->getId() . '"')) continue;
+
+            $changed = array_diff(array_keys($sent['updates'] ?? []), ['body', 'bodyFormat']);
+            if (count($sent['calls'] ?? []) === 1 && ! $changed) $this->skipRender();
+            return;
+        }
+    }
+
     public function saveDraft(): void
     {
         $this->skipRender();   // don't redraw the page while someone is typing
         if ($this->selectedConversationId) {
-            $this->storeDraft($this->selectedConversationId, $this->body);
+            $this->storeDraft($this->selectedConversationId, $this->body, $this->bodyFormat);
         }
     }
 
-    private function storeDraft(int $conversationId, ?string $text): void
+    private function storeDraft(int $conversationId, ?string $text, string $format = ''): void
     {
         $text   = trim((string) $text) === '' ? null : mb_substr((string) $text, 0, 10000);
+        $format = $text === null ? null : RichText::clean($format, $text);
+        $format = $format ? json_encode($format) : null;
         $key    = (string) $conversationId;
         $authId = auth()->id();
 
-        if (($this->draftBodies[$key] ?? null) === $text) return;   // nothing changed
+        if (($this->draftBodies[$key] ?? null) === $text && ($this->draftFormats[$key] ?? null) === $format) return;   // nothing changed
         if (! $this->isParticipant($conversationId)) return;
 
         if ($text === null) {
-            unset($this->draftBodies[$key]);
+            unset($this->draftBodies[$key], $this->draftFormats[$key]);
             DB::table('conversation_user')
                 ->where('conversation_id', $conversationId)->where('user_id', $authId)
-                ->update(['draft' => null]);
+                ->update(['draft' => null, 'draft_format' => null]);
         } else {
             $this->draftBodies[$key] = $text;
+            if ($format) $this->draftFormats[$key] = $format; else unset($this->draftFormats[$key]);
             DB::table('conversation_user')->updateOrInsert(
                 ['conversation_id' => $conversationId, 'user_id' => $authId],
-                ['draft' => $text, 'updated_at' => now()]
+                ['draft' => $text, 'draft_format' => $format, 'updated_at' => now()]
             );
         }
     }
@@ -3328,6 +3373,12 @@ class Index extends Component
 
     public function render()
     {
+        // Everything the lists show, in a few queries instead of a few for each row
+        (new EloquentCollection([...$this->favorites, ...$this->conversations, ...$this->archived, ...array_filter([$this->selectedConversation])]))
+            ->loadMissing(['userOne', 'userTwo', 'latestMessage.sender', 'latestMessage.forwardedFrom']);
+        (new EloquentCollection($this->messages))
+            ->loadMissing(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user']);
+
         return view('livewire.chat.index');
     }
 }

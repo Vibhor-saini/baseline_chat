@@ -1,7 +1,7 @@
 {{-- Tick people from $contacts into groupPeople (New group, and Add people) --}}
 @php
   $term    = trim($groupSearch);
-  $shown   = $term === '' ? $contacts : array_filter($contacts, fn ($c) => mb_stripos($c->name, $term) !== false);
+  $shown   = $term === '' ? $contacts : array_filter($contacts, fn ($c) => mb_stripos("{$c->name} {$c->work()}", $term) !== false);
   $picked  = array_filter($contacts, fn ($c) => in_array((string) $c->id, array_map('strval', $groupPeople), true));
   $initial = fn ($name) => mb_strtoupper(mb_substr($name, 0, 1));
 @endphp
@@ -24,7 +24,7 @@
   <div class="fwd-modal-search-wrap">
     <svg class="fwd-modal-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
     <input type="text" wire:model.live.debounce.200ms="groupSearch" class="fwd-modal-search-input"
-           placeholder="Search by name…" autocomplete="off" aria-label="Search people"
+           placeholder="Search by name or job…" autocomplete="off" aria-label="Search people"
            onkeydown="if(event.key==='Enter')event.preventDefault()">
   </div>
 
@@ -38,7 +38,7 @@
             {{ $initial($person->name) }}
           @endif
         </span>
-        <span class="fwd-modal-conv-name">{{ $person->name }}</span>
+        <span class="fwd-modal-conv-name">{{ $person->name }}@if($person->work())<small>{{ $person->work() }}</small>@endif</span>
         <input type="checkbox" value="{{ $person->id }}" wire:model.live="groupPeople" class="group-check">
       </label>
     @empty

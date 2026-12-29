@@ -72,6 +72,7 @@
         {{-- Name + status + admin pill --}}
         <div class="pp-hero-info">
             <div class="pp-hero-name">{{ auth()->user()->name }}</div>
+            @if(auth()->user()->work())<div class="pp-hero-work">{{ auth()->user()->work() }}</div>@endif
             <div class="pp-hero-email">{{ auth()->user()->email }}</div>
             <div class="pp-hero-meta">
                 <span class="pp-status-dot pp-status-dot--{{ $status }}"

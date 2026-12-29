@@ -98,7 +98,7 @@ class ChatExportController extends Controller
             default => '',
         };
         // Text, or the caption of a photo or file
-        if (trim((string) $m->body) !== '') $parts[] = str_replace(["\r\n", "\n"], "\r\n", trim($m->body));
+        if (trim((string) $m->body) !== '') $parts[] = str_replace(["\r\n", "\n"], "\r\n", trim($m->plainBody()));
         if ($m->type === 'poll')  $parts[] = $this->pollResult($m);
         if ($m->edited_at) $parts[] = '(edited)';
 
