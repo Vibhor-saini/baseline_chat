@@ -70,13 +70,15 @@ class TaskTest extends TestCase
             [$task->message_id, $task->conversation_id, $task->created_by, $task->assigned_to]);
         Event::assertDispatched(TaskChanged::class, function ($event) {
             $names = array_map(fn ($c) => $c->name, $event->broadcastOn());
-            return $event->broadcastWith()['notifyId'] === $this->ravi->id && in_array('private-chat.' . $this->group->id, $names);
+            return $event->broadcastWith()['notifyId'] === $this->ravi->id && ! in_array('private-chat.' . $this->group->id, $names);
         });
 
         $ravi = $this->page($this->ravi)->assertSet('newTasks', 1);
-        $ravi->call('openTasks')->assertSet('newTasks', 0)->assertSee('Send the report')->assertSee('From Asha')->assertSee('In group Office');
+        $ravi->call('openTasks')->assertSet('newTasks', 0)->assertSee('Send the report')->assertSee('Given by Asha')->assertSee('In group Office');
         $this->assertNotNull($task->fresh()->seen_at);
-        $this->page($this->meena, $this->group)->assertSee('Ravi, due 28 Dec')->assertDontSeeHtml('Mark as done: Send');
+        // Under the message only for the two of them, not for the rest of the group
+        $this->page($this->asha, $this->group)->assertSee('Ravi, due 28 Dec')->assertDontSeeHtml('Mark as done: Send');
+        $this->page($this->meena, $this->group)->assertDontSee('Ravi, due 28 Dec')->assertDontSeeHtml('class="task-line"');
     }
 
     public function test_a_task_for_myself_is_private(): void
@@ -207,7 +209,7 @@ class TaskTest extends TestCase
         DB::table('conversations')->delete();
         $this->asha->delete();
 
-        $this->page($this->ravi)->call('openTasks')->assertSee('Still open')->assertSee('From a deleted user')
+        $this->page($this->ravi)->call('openTasks')->assertSee('Still open')->assertSee('Given by a deleted user')
             ->call('showTaskTab', 'done')->assertSee('Call the client');
     }
 

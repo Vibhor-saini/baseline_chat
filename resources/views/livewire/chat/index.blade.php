@@ -457,7 +457,7 @@
                 Photos
               </button>
               @if($selectedConversation->is_group)
-              @php $openTasks = $this->groupTaskCounts['mine']; @endphp
+              @php $openTasks = $this->groupTaskCounts['open']; @endphp
               <button type="button"
                       class="chat-header-tab {{ $activeTab === 'tasks' ? 'chat-header-tab--active' : '' }}"
                       wire:click="setActiveTab('tasks')"
@@ -1215,6 +1215,12 @@
           <span class="voice-rec-time" id="voiceRecTime">0:00</span>
           <span class="voice-rec-level" id="voiceRecLevel" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
           <span class="voice-rec-label" id="voiceRecLabel">Recording…</span>
+          @if(\App\Services\Gemini::ready())
+          {{-- Not sent: the words go into the message box, to check first --}}
+          <button type="button" class="voice-rec-write" id="voiceRecWrite" title="Put the words in the message box">
+            <svg width="15" height="15" aria-hidden="true"><use href="#ic-ai"/></svg>Write as text
+          </button>
+          @endif
           <button type="button" class="voice-rec-send" id="voiceRecSend" title="Send voice message" aria-label="Send voice message">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>

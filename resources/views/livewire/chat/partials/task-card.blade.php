@@ -14,7 +14,7 @@
     <span class="{{ $task->isOverdue() ? 'task-late' : ($task->due_on->isToday() ? 'task-today' : '') }}">{{ $task->isOverdue() ? 'Late, was due' : 'Due' }} {{ $task->dueLabel() }}</span>
     @endif
     <span>For {{ $task->assigned_to === $me ? 'you' : ($task->assignee?->name ?? 'anyone') }}</span>
-    <span>Added by {{ $giver }}</span>
+    <span>{{ $task->assigned_to && $task->assigned_to !== $task->created_by ? 'Given' : 'Added' }} by {{ $giver }}</span>
   </p>
   <div class="board-card-foot">
     @if($can['done'])

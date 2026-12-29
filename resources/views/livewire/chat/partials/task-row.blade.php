@@ -24,7 +24,7 @@
         <span class="{{ $task->isOverdue() ? 'task-late' : ($task->due_on->isToday() ? 'task-today' : '') }}">{{ $task->isOverdue() ? 'Late, was due' : 'Due' }} {{ $task->dueLabel() }}</span>
       @endif
       @if($task->assigned_to !== $me) <span>For {{ $task->assignee?->name ?? 'anyone' }}</span>
-      @elseif($task->created_by !== $me) <span>From {{ $giver }}</span> @endif
+      @elseif($task->created_by !== $me) <span>Given by {{ $giver }}</span> @endif
       @if($chat) <span>{{ $chat->is_group ? 'In group' : 'In chat with' }} {{ $chat->chatName() }}</span> @endif
     </p>
   </div>

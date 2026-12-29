@@ -7,9 +7,11 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -103,7 +105,158 @@ class AiTest extends TestCase
             Http::fake(['*' => Http::response(['error' => ['status' => 'X', 'message' => 'my words']], $status)]);
             $this->assertStringContainsString($words, $this->postJson('/chat/ai/write', ['text' => 'my words', 'style' => 'short'])->assertStatus(503)->json('message'));
         }
-        Log::shouldHaveReceived('warning')->times(3)->withArgs(fn ($message, $more) => ! str_contains($message . json_encode($more), 'my words') && ! str_contains(json_encode($more), 'secret'));
+        Log::shouldHaveReceived('warning')->times(5)->withArgs(fn ($message, $more) => ! str_contains($message . json_encode($more), 'my words') && ! str_contains(json_encode($more), 'secret'));
+    }
+
+    public function test_a_busy_model_is_replaced_by_the_other_one_once(): void
+    {
+        config(['services.gemini.model' => 'first', 'services.gemini.backup' => 'second']);
+        Http::fake([
+            '*/first:*'  => Http::response([], 503),
+            '*/second:*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => 'Done']]], 'finishReason' => 'STOP']]]),
+        ]);
+        $this->actingAs($this->me)->postJson('/chat/ai/write', ['text' => 'hello', 'style' => 'short'])->assertExactJson(['text' => 'Done']);
+        Http::assertSentCount(2);
+    }
+
+    private function findsTasks(array $tasks): void
+    {
+        $this->gemini(json_encode(['tasks' => $tasks]));
+    }
+
+    public function test_tasks_in_a_message_are_suggested_and_nothing_is_saved(): void
+    {
+        $this->travelTo('2026-12-29 11:00');
+        $this->me->update(['name' => 'Asha Verma']);
+        $this->ravi->update(['name' => 'Ravi Kumar']);
+        $message = $this->message(['sender_id' => $this->me->id, 'body' => 'Ravi, Friday tak banner bana dena']);
+        $this->findsTasks([['title' => "  banner \n bana dena ", 'person' => 2, 'due' => '2027-01-01']]);
+
+        $this->actingAs($this->me)->postJson("/chat/messages/{$message->id}/tasks")->assertOk()
+            ->assertExactJson(['tasks' => [['title' => 'banner bana dena', 'for' => $this->ravi->id, 'name' => 'Ravi Kumar', 'due' => '2027-01-01']]]);
+        $this->assertDatabaseCount('tasks', 0);
+        Http::assertSent(fn ($request) => str_contains($request->body(), 'Friday 2027-01-01') && ! str_contains($request->body(), $this->ravi->email));
+
+        $this->actingAs(User::factory()->create(['account_status' => 'active']))->postJson("/chat/messages/{$message->id}/tasks")->assertNotFound();
+        Http::assertSentCount(1);
+    }
+
+    public function test_what_the_ai_makes_up_is_left_out(): void
+    {
+        $this->travelTo('2026-12-29 11:00');
+        $message = $this->message();
+        $this->findsTasks([
+            ['title' => 'A', 'person' => 99, 'due' => '2026-02-31'],
+            ['title' => 'B', 'person' => 0, 'due' => '2026-12-01'],
+            ['title' => ' ', 'person' => 1, 'due' => null],
+            ['title' => str_repeat('x', 500), 'person' => '1', 'due' => 'tomorrow'],
+            'nonsense',
+        ]);
+        $tasks = $this->actingAs($this->me)->postJson("/chat/messages/{$message->id}/tasks")->assertOk()->json('tasks');
+        $this->assertSame(['A', 'B', str_repeat('x', 197) . '...'], array_column($tasks, 'title'));
+        $this->assertSame([null], array_unique([...array_column($tasks, 'for'), ...array_column($tasks, 'due')]));
+    }
+
+    public function test_with_two_people_called_ravi_the_user_chooses(): void
+    {
+        [$a, $b] = [User::factory()->create(['name' => 'Ravi Kumar', 'account_status' => 'active']), User::factory()->create(['name' => 'Ravi Singh', 'account_status' => 'active'])];
+        $this->me->update(['name' => 'Asha Verma']);
+        $group = Conversation::create(['is_group' => true, 'name' => 'Web', 'created_by' => $this->me->id, 'status' => 'accepted', 'last_message_at' => now()]);
+        $group->members()->attach([$this->me->id => ['role' => 'admin'], $a->id => ['role' => 'member'], $b->id => ['role' => 'member']]);
+        $this->findsTasks([['title' => 'login', 'person' => 2, 'due' => null]]);
+
+        $for = fn (string $body) => $this->actingAs($this->me)->postJson('/chat/messages/' . $this->message(['conversation_id' => $group->id, 'sender_id' => $this->me->id, 'body' => $body])->id . '/tasks')->json('tasks.0.for');
+        $this->assertNull($for('Ravi login fix karo'));
+        $this->assertSame($a->id, $for('ravi kumar login fix karo'));
+    }
+
+    public function test_only_a_new_task_from_a_text_is_filled_in(): void
+    {
+        $text  = $this->message();
+        $photo = $this->message(['type' => 'image', 'body' => 'x']);
+        $page  = Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $this->chat->id);
+        $page->call('openTaskModal', $text->id)->assertSeeHtml('id="taskAi"')->assertSet('taskTitle', 'kal milte hain');
+        $page->call('openTaskModal', $photo->id)->assertDontSeeHtml('id="taskAi"');
+        $page->call('openTaskModal')->assertDontSeeHtml('id="taskAi"');
+        config(['services.gemini.key' => null]);
+        $page->call('openTaskModal', $text->id)->assertDontSeeHtml('id="taskAi"')->assertSeeHtml('id="taskTitle"');
+    }
+
+    private function voice(array $more = []): Message
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        Storage::disk('public')->put('chat-files/a.webm', 'SOUND');
+
+        return $this->message($more + ['type' => 'voice', 'body' => '', 'file_path' => 'chat-files/a.webm', 'duration' => 4]);
+    }
+
+    public function test_a_voice_message_is_written_down_once_and_kept(): void
+    {
+        $voice = $this->voice();
+        $copy  = $this->message(['type' => 'voice', 'body' => '', 'file_path' => 'chat-files/a.webm', 'duration' => 4]);
+        $this->gemini(json_encode(['text' => ' Kal report bhej dena. ']));
+
+        $this->actingAs(User::factory()->create(['account_status' => 'active']))->postJson("/chat/messages/{$voice->id}/voice-text")->assertNotFound();
+        foreach ([$this->me, $this->ravi] as $person) {
+            $this->actingAs($person)->postJson("/chat/messages/{$voice->id}/voice-text")->assertExactJson(['text' => 'Kal report bhej dena.']);
+        }
+        $this->postJson("/chat/messages/{$copy->id}/voice-text")->assertExactJson(['text' => 'Kal report bhej dena.']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request['contents'][0]['parts'][0]['inlineData'] === ['mimeType' => 'audio/webm', 'data' => base64_encode('SOUND')]);
+
+        // It goes with the message, the copy keeps its own
+        $voice->removeForEveryone($this->ravi->id);
+        $this->assertNull(DB::table('messages')->where('id', $voice->id)->value('voice_text'));
+        $this->assertSame('Kal report bhej dena.', $copy->fresh()->voice_text);
+        $this->postJson("/chat/messages/{$voice->id}/voice-text")->assertNotFound();
+    }
+
+    public function test_what_i_say_comes_back_as_text_and_nothing_is_kept(): void
+    {
+        // The first bytes of a WebM recording
+        $sound = fn () => UploadedFile::fake()->createWithContent('voice-message.webm', hex2bin('1a45dfa39f4286810142f7810142f2810442f381084282847765626d42878104428581021853806701ffffffffffffff'));
+        $this->gemini(json_encode(['text' => 'Main kal aaunga.']));
+        $this->actingAs($this->me);
+        $this->post('/chat/ai/dictate', ['audio' => $sound()], ['Accept' => 'application/json'])->assertOk()->assertExactJson(['text' => 'Main kal aaunga.']);
+        Http::assertSent(fn ($request) => $request['contents'][0]['parts'][0]['inlineData']['mimeType'] === 'audio/webm');
+        $this->assertSame(0, Message::count());
+
+        $this->post('/chat/ai/dictate', ['audio' => UploadedFile::fake()->createWithContent('a.txt', 'not a sound')], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->postJson('/chat/ai/dictate', [])->assertUnprocessable();
+        Http::assertSentCount(1);
+
+        $page = fn () => Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $this->chat->id);
+        $page()->assertSeeHtml('id="voiceRecWrite"');
+        config(['services.gemini.key' => null]);
+        $page()->assertDontSeeHtml('id="voiceRecWrite"')->assertSeeHtml('id="voiceRecSend"');
+    }
+
+    public function test_saying_nothing_is_not_an_empty_message(): void
+    {
+        $this->gemini(json_encode(['text' => '']));
+        $file = UploadedFile::fake()->createWithContent('a.webm', hex2bin('1a45dfa39f4286810142f7810142f2810442f381084282847765626d42878104428581021853806701ffffffffffffff'));
+        $this->actingAs($this->me)->post('/chat/ai/dictate', ['audio' => $file], ['Accept' => 'application/json'])
+            ->assertStatus(503)->assertJson(['message' => 'No words were heard. Please try again.']);
+    }
+
+    public function test_a_voice_message_without_words_or_file(): void
+    {
+        $voice = $this->voice();
+        $this->gemini(json_encode(['text' => '']));
+        $this->actingAs($this->me);
+        foreach ([1, 2] as $time) $this->postJson("/chat/messages/{$voice->id}/voice-text")->assertExactJson(['text' => '']);
+        Http::assertSentCount(1);
+
+        $gone = $this->message(['type' => 'voice', 'body' => '', 'file_path' => 'chat-files/gone.webm', 'duration' => 4]);
+        $this->postJson("/chat/messages/{$gone->id}/voice-text")->assertStatus(503)->assertJson(['message' => 'This recording is no longer there.']);
+        $this->postJson('/chat/messages/' . $this->message()->id . '/voice-text')->assertNotFound();   // a text
+        Http::assertSentCount(1);
+
+        $page = fn () => Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $this->chat->id);
+        $page()->assertSeeHtml("data-voice-text=\"{$voice->id}\"");
+        config(['services.gemini.key' => null]);
+        $page()->assertDontSeeHtml('data-voice-text')->assertSeeHtml('data-voice-player');
     }
 
     public function test_an_answer_that_was_cut_off_is_not_used(): void

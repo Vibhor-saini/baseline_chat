@@ -1,5 +1,6 @@
 /* ══════════════════════════════════════════════════════
-   AI: improve or translate what I write, and translate a message I got.
+   AI: improve or translate what I write, write what I say, translate a message I got,
+   write down a voice message, and fill in the task popup from a message.
    The server asks Google Gemini (app/Services/Gemini.php).
 ══════════════════════════════════════════════════════ */
 (function () {
@@ -7,20 +8,20 @@
 
     const say = (message) => window.Livewire?.dispatch('drop-send-error', { message });
 
-    async function ask(url, data) {
+    async function ask(url, data, signal) {
         let answer;
         try {
             answer = await fetch(url, {
-                method: 'POST',
+                method: 'POST', signal,
                 headers: {
-                    'Content-Type': 'application/json', 'Accept': 'application/json',
+                    ...(data instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'Accept': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
                 },
-                body: JSON.stringify(data),
+                body: data instanceof FormData ? data : JSON.stringify(data),
             });
         } catch (_) { throw new Error('No connection. Please try again.'); }
         const json = await answer.json().catch(() => ({}));
-        if (answer.ok && typeof json.text === 'string') return json.text;
+        if (answer.ok && (typeof json.text === 'string' || Array.isArray(json.tasks))) return json;
         if (answer.status === 429) throw new Error('Please wait a minute before using the AI again.');
         if (answer.status === 419 || answer.status === 401) throw new Error('Please reload the page and try again.');
         throw new Error([422, 503].includes(answer.status) && json.message ? json.message : 'The AI did not answer. Please try again.');
@@ -32,6 +33,12 @@
     let busy   = false;
 
     const note = () => document.getElementById('aiNote');
+    function showNote(what, old) {
+        before = old;
+        if (!note()) return;
+        note().querySelector('span').textContent = `${what} by AI. Please check it before you send.`;
+        note().hidden = false;
+    }
     function closeNote() { before = null; if (note()) note().hidden = true; }
 
     async function rewrite(style) {
@@ -45,13 +52,12 @@
         busy = true;
         button?.classList.add('is-busy');
         try {
-            const answer = await ask('/chat/ai/write', { text, style });
+            const { text: answer } = await ask('/chat/ai/write', { text, style });
             // Sent, changed or in another chat by now: leave that alone
             if (box !== document.getElementById('messageInput') || here !== note() || box._rich.text !== text) return;
             if (answer === text) { say('The AI found nothing to change.'); return; }
             box._rich.change(answer, '', answer.length);
-            before = { text, format };
-            if (here) here.hidden = false;
+            showNote('Changed', { text, format });
         } catch (e) {
             say(e.message);
         } finally {
@@ -59,6 +65,26 @@
             document.getElementById('aiBtn')?.classList.remove('is-busy');
         }
     }
+
+    /** Puts what is said in this recording where the cursor was (the recorder in chat.js). */
+    window._dictate = async function (file, signal) {
+        const box = document.getElementById('messageInput');
+        if (!box?._rich) return;
+        const data = new FormData();
+        data.append('audio', file);
+        try {
+            const { text } = await ask('/chat/ai/dictate', data, signal);
+            if (signal.aborted || box !== document.getElementById('messageInput')) return;
+            return () => {
+                const old = { text: box._rich.text, format: box._rich.format }, at = box.selectionEnd;
+                const gap = (side) => side && !/\s/.test(side) ? ' ' : '';
+                window._insertInBox(box, at, at, gap(old.text[at - 1]) + text + gap(old.text[at]));
+                showNote('Written', old);
+            };
+        } catch (e) {
+            if (!signal.aborted) say(e.message);
+        }
+    };
 
     /* ── A message in the chat ──────────────────────────────────────────── */
 
@@ -92,7 +118,7 @@
         if (known.has(`${id}:${to}`)) return;
 
         try {
-            const text = await ask(`/chat/messages/${id}/translate`, { to });
+            const { text } = await ask(`/chat/messages/${id}/translate`, { to });
             if (find() !== place) return;   // edited meanwhile, or another chat
             known.set(`${id}:${to}`, text);
             if (place.dataset.to === to && words.isConnected) words.textContent = text;
@@ -101,6 +127,77 @@
             say(e.message);
         }
     }
+
+    /* ── A voice message ────────────────────────────────────────────────── */
+
+    async function writeDown(place) {
+        const id = place.dataset.voiceText, [open, box] = [place.querySelector('button'), place.querySelector('div')];
+        const words = document.createElement('p'), foot = document.createElement('div');
+        const close = () => { box.hidden = true; box.replaceChildren(); open.hidden = false; };
+        const hide  = button('Hide', {});
+        hide.addEventListener('click', () => { close(); open.focus(); });
+        foot.append('Written by AI', hide);
+        words.textContent = known.get(`${id}:voice`) ?? 'Writing it down…';
+        box.replaceChildren(words, foot);
+        box.hidden  = false;
+        open.hidden = true;
+        if (known.has(`${id}:voice`)) return;
+
+        try {
+            const { text } = await ask(`/chat/messages/${id}/voice-text`, {});
+            known.set(`${id}:voice`, text || 'No words heard in this voice message.');
+            words.textContent = known.get(`${id}:voice`);
+        } catch (e) {
+            if (words.isConnected) { close(); say(e.message); }
+        }
+    }
+
+    /* ── The task popup ─────────────────────────────────────────────────── */
+
+    window._suggestTask = async function (place, $wire, id) {
+        const icon  = '<svg width="15" height="15" aria-hidden="true"><use href="#ic-ai"/></svg>';
+        const tell  = (words) => { place.innerHTML = icon; place.append(Object.assign(document.createElement('span'), { textContent: words })); };
+        const FIELDS = ['taskTitle', 'taskFor', 'taskDue'];
+        const start  = Object.fromEntries(FIELDS.map(name => [name, $wire[name]]));
+        let filled   = { ...start };   // what stands there without the user having touched it
+
+        const put = (name, value) => {
+            if (String($wire[name]) !== String(filled[name])) return;   // changed by hand: that stays
+            $wire[name] = filled[name] = value;
+        };
+        const use = (task) => {
+            const canDo = task.for && [...(document.getElementById('taskFor')?.options ?? [])].some(o => o.value === String(task.for));
+            put('taskTitle', task.title);
+            put('taskFor', canDo ? task.for : start.taskFor);
+            put('taskDue', task.due ?? '');
+        };
+
+        tell('AI is reading the message…');
+        try {
+            const { tasks } = await ask(`/chat/messages/${id}/tasks`, {});
+            if (!place.isConnected) return;
+            if (!tasks.length) { tell('The AI found no task in this message. You can write one yourself.'); return; }
+            use(tasks[0]);
+            if (tasks.length === 1) {
+                tell(tasks[0].for ? 'Filled in by AI. Please check it.' : 'Filled in by AI. It is not clear who it is for, so please choose.');
+                return;
+            }
+            tell(`The AI found ${tasks.length} tasks. Choose one:`);
+            const list = document.createElement('div');
+            tasks.forEach((task, i) => {
+                const choice = button(task.name ? `${task.name}: ${task.title}` : task.title, {});
+                choice.setAttribute('aria-pressed', String(i === 0));
+                choice.addEventListener('click', () => {
+                    list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === choice)));
+                    use(task);
+                });
+                list.append(choice);
+            });
+            place.append(list);
+        } catch (e) {
+            if (place.isConnected) tell(`${e.message} You can fill it in yourself.`);
+        }
+    };
 
     document.addEventListener('click', (e) => {
         const style = e.target.closest('[data-ai]');
@@ -117,6 +214,9 @@
             return;
         }
         if (e.target.closest('[data-ai-keep]')) { closeNote(); document.getElementById('messageInput')?.focus(); return; }
+
+        const voice = e.target.closest('[data-voice-text] > button');
+        if (voice) { writeDown(voice.parentElement); return; }
 
         const asked = e.target.closest('[data-translate]');
         if (asked) { window._closeAllMsgMenus?.(); translate(asked.dataset.translate, asked.dataset.to || 'auto'); return; }

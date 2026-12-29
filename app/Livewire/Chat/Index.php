@@ -57,6 +57,18 @@ class Index extends Component
     ];
     public const VOICE_MAX_SECONDS = 300;   // 5 minutes
 
+    /** The file ending for a recording of this type. */
+    public static function voiceExtension(string $mime): string
+    {
+        return match (true) {
+            str_contains($mime, 'webm') => 'webm',
+            str_contains($mime, 'ogg')  => 'ogg',
+            str_contains($mime, 'mp4'), str_contains($mime, 'm4a'), str_contains($mime, 'aac') => 'm4a',
+            str_contains($mime, 'mpeg') => 'mp3',
+            default                     => 'wav',
+        };
+    }
+
     /** How many files can wait in the message box to be sent together. */
     public const MAX_ATTACHMENTS = 10;
 
@@ -1744,14 +1756,7 @@ class Index extends Component
             throw $e;
         }
 
-        $mime = $this->voiceNote->getMimeType();
-        $ext  = match (true) {
-            str_contains($mime, 'webm') => 'webm',
-            str_contains($mime, 'ogg')  => 'ogg',
-            str_contains($mime, 'mp4'), str_contains($mime, 'm4a'), str_contains($mime, 'aac') => 'm4a',
-            str_contains($mime, 'mpeg') => 'mp3',
-            default                     => 'wav',
-        };
+        $ext  = self::voiceExtension((string) $this->voiceNote->getMimeType());
         $path = $this->storeChatFile($this->voiceNote, $conversation, \Illuminate\Support\Str::random(40) . '.' . $ext);
         $this->voiceNote = null;
 
@@ -2606,6 +2611,7 @@ class Index extends Component
             'file_path'         => $original->deleted_at ? null : $original->file_path,
             'file_name'         => $original->deleted_at ? null : $original->file_name,
             'duration'          => $original->deleted_at ? null : $original->duration,
+            'voice_text'        => $original->deleted_at ? null : $original->voice_text,
             'forwarded_from_id' => $original->id,
         ]);
 
@@ -2668,6 +2674,7 @@ class Index extends Component
             'file_path'         => $original->deleted_at ? null : $original->file_path,
             'file_name'         => $original->deleted_at ? null : $original->file_name,
             'duration'          => $original->deleted_at ? null : $original->duration,
+            'voice_text'        => $original->deleted_at ? null : $original->voice_text,
             'forwarded_from_id' => $original->id,
         ]);
 

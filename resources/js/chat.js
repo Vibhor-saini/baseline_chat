@@ -4912,13 +4912,15 @@ document.addEventListener('livewire:init', () => {
    Recording uses the browser's MediaRecorder; the file is uploaded into
    $voiceNote and sent with the recorder's own count of seconds, because
    recorded WebM files often do not say how long they are.
+   "Write as text" sends nothing: the words go into the message box (ai.js).
 ══════════════════════════════════════════════════════ */
 (function () {
     const MAX_SECONDS = 300;                       // same limit as the server
     const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
     const toast = (message) => window.Livewire && Livewire.dispatch('drop-send-error', { message });
 
-    let recorder = null, stream = null, chunks = [], startedAt = 0, tick = null, sendOnStop = false;
+    let recorder = null, stream = null, chunks = [], startedAt = 0, tick = null, then = null;
+    let writing = null;   // AbortController while the words are written down
     // Live level from the microphone, so a muted or wrong mic shows up while recording
     let audioCtx = null, analyser = null, levelBuf = null, voicedMs = 0, lastFrame = 0, meterRaf = null;
     // Speech is ~0.02+ RMS. A buzz or hum stays far below it, and a knock on the mic
@@ -4981,7 +4983,7 @@ document.addEventListener('livewire:init', () => {
     }
 
     async function startRecording() {
-        if (recorder) return;
+        if (recorder || writing) return;
         if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
             toast('Voice recording does not work in this browser.');
             return;
@@ -5000,7 +5002,7 @@ document.addEventListener('livewire:init', () => {
         const type = pickMimeType();
         recorder   = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
         chunks     = [];
-        sendOnStop = false;
+        then       = null;
         recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
         recorder.onstop = finish;
         recorder.start(250);
@@ -5012,17 +5014,46 @@ document.addEventListener('livewire:init', () => {
             const secs = (Date.now() - startedAt) / 1000;
             const t = document.getElementById('voiceRecTime');
             if (t) t.textContent = fmt(secs);
-            if (secs >= MAX_SECONDS) stopRecording(true);   // 5 minutes: send what we have
+            if (secs >= MAX_SECONDS) full();
         }, 250);
     }
 
-    function stopRecording(send) {
-        if (!recorder) return;
-        sendOnStop = send;
+    /** 5 minutes: send what we have, or let them choose between text and voice. */
+    function full() {
+        if (!document.getElementById('voiceRecWrite')) { stopRecording('send'); return; }
         clearInterval(tick);
+        recorder.pause();
+        stopMeter();
+        tell('That is the longest recording. Write it as text or send it.', true);
+    }
+
+    function tell(words, warn = false) {
+        const label = document.getElementById('voiceRecLabel');
+        if (!label) return;
+        label.textContent = words;
+        label.classList.toggle('voice-rec-label--warn', warn);
+    }
+
+    /** @param what 'send' | 'write' | null (throw it away) */
+    function stopRecording(what) {
+        if (writing) { writing.abort(); endWriting(); return; }
+        if (!recorder) return;
+        then = what;
+        clearInterval(tick);
+        if (what === 'write') {
+            writing = new AbortController();
+            document.body.classList.add('voice-writing');
+            tell('Writing it down…');
+        } else setRecordingUi(false);
         if (recorder.state !== 'inactive') recorder.stop();
         stream?.getTracks().forEach((t) => t.stop());
         stopMeter();
+        if (what === 'write') tell('Writing it down…');
+    }
+
+    function endWriting() {
+        writing = null;
+        document.body.classList.remove('voice-writing');
         setRecordingUi(false);
     }
 
@@ -5030,17 +5061,35 @@ document.addEventListener('livewire:init', () => {
         const seconds = Math.round((Date.now() - startedAt) / 1000);
         const type    = recorder?.mimeType || 'audio/webm';
         const parts   = chunks;
+        const job     = writing;   // null when it was cancelled right away
         recorder = null; stream = null; chunks = [];
-        if (!sendOnStop) return;
-        if (seconds < 1 || !parts.length) { toast('That recording was too short.'); return; }
+        if (!then || (then === 'write' && !job)) return;
+        const file = check(seconds, type, parts);
+        if (then === 'write') {
+            Promise.resolve(file && window._dictate(file, job.signal)).then((insert) => {
+                if (writing !== job) return;
+                endWriting();   // the message box has to be visible to put text in it
+                insert?.();
+            });
+            return;
+        }
+        if (file) send(file, seconds);
+    }
+
+    /** The recording as a file, or null (and a message) when there is nothing in it. */
+    function check(seconds, type, parts) {
+        if (seconds < 1 || !parts.length) { toast('That recording was too short.'); return null; }
         // A recording with no sound at all would only play a faint hum
         if (analyser && !heardVoice()) {
-            toast('No voice was recorded, so it was not sent. Check that your microphone is plugged in, not muted, and chosen in your browser and Windows sound settings.');
-            return;
+            toast('No voice was recorded, so nothing was sent. Check that your microphone is plugged in, not muted, and chosen in your browser and Windows sound settings.');
+            return null;
         }
 
         const ext  = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-        const file = new File([new Blob(parts, { type })], `voice-message.${ext}`, { type: type.split(';')[0] });
+        return new File([new Blob(parts, { type })], `voice-message.${ext}`, { type: type.split(';')[0] });
+    }
+
+    function send(file, seconds) {
         const $wire = window._getChatComponent?.();
         if (!$wire) return;
 
@@ -5052,19 +5101,20 @@ document.addEventListener('livewire:init', () => {
     // Buttons live inside Livewire-rendered markup, so listen on the document
     document.addEventListener('click', (e) => {
         if (e.target.closest('#voiceRecBtn'))    { e.preventDefault(); startRecording(); }
-        if (e.target.closest('#voiceRecCancel')) { e.preventDefault(); stopRecording(false); }
-        if (e.target.closest('#voiceRecSend'))   { e.preventDefault(); stopRecording(true); }
+        if (e.target.closest('#voiceRecCancel')) { e.preventDefault(); stopRecording(null); }
+        if (e.target.closest('#voiceRecWrite'))  { e.preventDefault(); if (!writing) stopRecording('write'); }
+        if (e.target.closest('#voiceRecSend'))   { e.preventDefault(); if (!writing) stopRecording('send'); }
     });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && recorder) stopRecording(false);
+        if (e.key === 'Escape' && (recorder || writing)) stopRecording(null);
     });
 
     // Leaving the chat throws the recording away
     document.addEventListener('livewire:init', () => {
         Livewire.hook('commit', ({ commit }) => {
             const calls = (commit.calls || []).map((c) => c.method);
-            if (recorder && (calls.includes('selectConversation') || calls.includes('closeChatView'))) {
-                stopRecording(false);
+            if ((recorder || writing) && (calls.includes('selectConversation') || calls.includes('closeChatView'))) {
+                stopRecording(null);
             }
         });
     });

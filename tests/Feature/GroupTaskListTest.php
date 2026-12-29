@@ -90,7 +90,8 @@ class GroupTaskListTest extends TestCase
 
         $event = Event::dispatched(TaskChanged::class)[0][0];
         $this->assertSame($this->ravi->id, $event->broadcastWith()['notifyId']);
-        $this->assertContains('private-' . Conversation::channelFor($this->group->id), array_map(fn ($c) => $c->name, $event->broadcastOn()));
+        // Not to the whole chat: the others don't have it
+        $this->assertEqualsCanonicalizing(["private-user.{$this->asha->id}", "private-user.{$this->ravi->id}"], array_map(fn ($c) => $c->name, $event->broadcastOn()));
         Livewire::actingAs($this->ravi)->test(Chat::class)->assertSet('newTasks', 1)->call('openTasks')->assertSee('Call the hotel')->assertSee('In group Office');
         $this->assertSame(['Asha added a task for Ravi: "Call the hotel"'], $this->lines());
     }
@@ -103,9 +104,9 @@ class GroupTaskListTest extends TestCase
         $page->call('openTaskModal', $message->id)->set('taskTitle', 'My secret')->set('taskFor', $this->ravi->id)->call('saveTask')
             ->call('openTaskModal', $message->id)->set('taskTitle', 'Ask the shop')->set('taskFor', $this->meena->id)->call('saveTask');
 
-        $this->list($this->asha)->assertSee('We need chairs')->assertDontSee('Ask the shop')
-            ->set('boardAll', true)->assertSee('Ask the shop')->assertDontSee('My secret')
-            ->call('setActiveTab', 'chat')->assertSee('Anyone')
+        $this->list($this->meena)->assertSee('Ask the shop')->assertDontSee('My secret');
+        $this->list($this->asha)->assertSee('We need chairs')->assertDontSee('Ask the shop')->assertDontSee('My secret')
+            ->call('setActiveTab', 'chat')->assertSee('Anyone')->assertDontSee('Ask the shop')->assertDontSee('My secret')
             // A task between two people keeps its own rules
             ->call('setTaskDone', Task::where('title', 'Ask the shop')->value('id'), true);
         $this->assertNull(Task::where('title', 'Ask the shop')->value('done_at'));
@@ -152,10 +153,11 @@ class GroupTaskListTest extends TestCase
     {
         $task = $this->task($this->ravi, $this->meena);
 
-        // The maker, and others with a group admin among them, only see it
+        // The maker only sees it, and a group admin who has nothing to do with it not even that
+        $this->list($this->ravi)->assertSee('Book the hall')->assertSee('Only Meena can move this')->assertDontSeeHtml("moveTask({$task->id}");
+        $this->list($this->asha)->assertDontSee('Book the hall');
         foreach ([$this->ravi, $this->asha] as $other) {
-            $this->list($other)->set('boardAll', true)->assertSee('Book the hall')->assertSee('Only Meena can move this')
-                ->assertDontSeeHtml("moveTask({$task->id}")->call('setTaskDone', $task->id, true)->call('moveTask', $task->id, 'doing');
+            $this->list($other)->call('setTaskDone', $task->id, true)->call('moveTask', $task->id, 'doing');
         }
         $this->assertSame('todo', $task->fresh()->column());
 
@@ -168,17 +170,29 @@ class GroupTaskListTest extends TestCase
         $this->assertNull($task->fresh());
     }
 
-    public function test_the_board_shows_my_tasks_first_and_everyones_on_request(): void
+    public function test_the_board_shows_only_what_concerns_me(): void
     {
         $this->task($this->ravi, $this->meena, ['title' => 'Not mine']);
         $this->task($this->asha, $this->ravi, ['title' => 'I gave it']);
         $this->task($this->ravi, $this->asha, ['title' => 'For me']);
         $this->task($this->ravi, null, ['title' => 'Who wants']);
 
-        $page = $this->list($this->asha)->assertSee(['I gave it', 'For me', 'Who wants', 'My tasks (3)', 'Everyone (4)'])->assertDontSee('Not mine')
-            ->set('boardAll', true)->assertSee('Not mine');
-        $this->assertSame(4, $page->instance()->groupTaskCounts()['todo']);
-        $page->set('boardAll', false)->assertDontSee('Not mine');
+        $page = $this->list($this->asha)->assertSee(['I gave it', 'For me', 'Who wants'])->assertDontSee('Not mine')->assertDontSee('Everyone (');
+        $this->assertSame(3, $page->instance()->groupTaskCounts()['open']);
+
+        // Once somebody takes the one for anyone, it leaves the lists of the others, and they are told
+        $this->list($this->meena)->assertSee('Who wants')->call('moveTask', Task::where('title', 'Who wants')->value('id'), 'doing');
+        $this->assertContains('private-' . Conversation::channelFor($this->group->id), array_map(fn ($c) => $c->name, Event::dispatched(TaskChanged::class)->last()[0]->broadcastOn()));
+        // (the line in the chat still names it)
+        $this->assertSame([], $this->list($this->asha)->instance()->groupTasks()['columns']['doing']);
+        $this->assertCount(1, $this->list($this->ravi)->instance()->groupTasks()['columns']['doing']);
+
+        // The maker left the group: its admin looks after the task, others still don't see it
+        $kabir = User::factory()->create(['name' => 'Kabir', 'account_status' => 'active']);
+        $this->group->members()->attach($kabir->id, ['role' => 'member']);
+        $this->group->removeMember($this->ravi->id);
+        $this->list($this->asha)->assertSee('Not mine');
+        $this->list($kabir)->assertDontSee('Not mine');
 
         // Only the last finished ones, until all are asked for
         foreach (range(1, 12) as $i) $this->task($this->asha, $this->asha, ['title' => "Old $i.", 'done_at' => now()->subDays($i)]);
@@ -193,7 +207,7 @@ class GroupTaskListTest extends TestCase
             ->call('moveTask', $task->id, 'doing')->assertSeeInOrder(['Doing', 'Book the hall', 'Nothing done yet.'])
             ->call('moveTask', $task->id, 'doing')->call('moveTask', $task->id, 'nowhere');   // nothing to do: no line
         $this->assertSame('doing', $task->fresh()->column());
-        $this->assertSame(['todo' => 0, 'doing' => 1, 'done' => 0, 'mine' => 1, 'all' => 1], $page->instance()->groupTaskCounts());
+        $this->assertSame(['todo' => 0, 'doing' => 1, 'done' => 0, 'open' => 1], $page->instance()->groupTaskCounts());
 
         $page->call('moveTask', $task->id, 'todo')->call('moveTask', $task->id, 'done')->call('moveTask', $task->id, 'doing');
         $this->assertNull($task->fresh()->done_by);

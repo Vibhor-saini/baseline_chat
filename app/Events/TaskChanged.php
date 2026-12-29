@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * A task was given, changed, done or removed: the people in it reload their
- * list, and whoever has the chat open reloads the line under the message.
+ * list, and for a task for anyone, whoever has the chat open reloads it too.
  */
 class TaskChanged implements ShouldBroadcastNow
 {
@@ -25,7 +25,7 @@ class TaskChanged implements ShouldBroadcastNow
     /**
      * @param string $action   'given' | 'done' | 'changed'; the first two notify somebody
      * @param array  $alsoTell people who were in the task before this change
-     * @param bool   $inChat   the line under the message or the group's list changed for everyone
+     * @param bool   $inChat   everybody in the chat sees this task, or did until now
      */
     public function __construct(string $action, Task $task, array $alsoTell = [], bool $inChat = false)
     {

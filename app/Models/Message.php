@@ -25,6 +25,7 @@ class Message extends Model
         'file_path',
         'file_name',     // original client filename
         'duration',      // voice message length in seconds
+        'voice_text',    // what is said in it, once the AI wrote it down
         'is_read',
         'delivered_at',
         'read_at',
@@ -198,6 +199,8 @@ class Message extends Model
         // A deleted message cannot stay pinned
         $unpinned = self::whereKey($this->id)->whereNotNull('pinned_at')->update(['pinned_at' => null, 'pinned_by' => null]);
         $this->delete(); // soft delete
+        // What was said goes with the recording
+        self::withTrashed()->whereKey($this->id)->toBase()->update(['voice_text' => null]);
         if ($unpinned) broadcast(new MessagePinned($this->conversation_id))->toOthers();
 
         // To the open chat (chat.{id}) and to people on another screen (user.{id})

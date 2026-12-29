@@ -16,3 +16,10 @@
   </span>
   <audio preload="none" src="{{ $message->fileUrl() }}"></audio>
 </div>
+@if(\App\Services\Gemini::ready())
+{{-- What is said in it, written down on request (ai.js) --}}
+<div class="voice-text" data-voice-text="{{ $message->id }}" wire:ignore wire:key="voice-text-{{ $message->id }}">
+  <button type="button"><svg width="13" height="13" aria-hidden="true"><use href="#ic-ai"/></svg>Show text</button>
+  <div class="msg-translation" aria-live="polite" hidden></div>
+</div>
+@endif

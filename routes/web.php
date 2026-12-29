@@ -39,8 +39,13 @@ Route::middleware(['auth', 'active'])->group(function () {
     // AI: improve or translate a text. Each person gets a fair share of the limit.
     Route::middleware('throttle:15,1,ai')->group(function () {
         Route::post('/chat/ai/write', [\App\Http\Controllers\AiController::class, 'write'])->name('chat.ai.write');
+        Route::post('/chat/ai/dictate', [\App\Http\Controllers\AiController::class, 'dictate'])->name('chat.ai.dictate');
         Route::post('/chat/messages/{message}/translate', [\App\Http\Controllers\AiController::class, 'translate'])
             ->whereNumber('message')->name('chat.ai.translate');
+        Route::post('/chat/messages/{message}/tasks', [\App\Http\Controllers\AiController::class, 'task'])
+            ->whereNumber('message')->name('chat.ai.tasks');
+        Route::post('/chat/messages/{message}/voice-text', [\App\Http\Controllers\AiController::class, 'voice'])
+            ->whereNumber('message')->name('chat.ai.voice');
     });
 
     // ── Admin routes ──────────────────────────────────────────────────────

@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Something to do, usually made from a message. A task for yourself is private;
- * one for somebody else also shows under its message, for everyone in that chat.
- * A group task is on the group's own board, for everyone there to see. It is for
- * one person or (assigned_to empty) for anyone, until somebody starts it.
+ * one for somebody else is seen by the two of them, also under its message.
+ * A group task is on the group's own board. It is for one person, or (assigned_to
+ * empty) for anyone: that one everybody there sees, until somebody starts it.
  */
 class Task extends Model
 {
@@ -87,6 +88,18 @@ class Task extends Model
         return $query->where(fn ($q) => $q->whereNull('assigned_to')->orWhere('assigned_to', $userId)->orWhere('created_by', $userId));
     }
 
+    public function concerns(int $userId): bool
+    {
+        return ! $this->assigned_to || $this->assigned_to === $userId || $this->created_by === $userId;
+    }
+
+    /** Scope: made by somebody who is no longer in the group, so its admins look after it (see rightsFor). */
+    public function scopeWithoutMaker($query, Conversation $group)
+    {
+        return $query->where('for_group', true)->where(fn ($q) => $q->whereNull('created_by')
+            ->orWhereNotIn('created_by', DB::table('group_members')->where('conversation_id', $group->id)->select('user_id')));
+    }
+
     public function isOverdue(): bool
     {
         return ! $this->done_at && $this->due_on?->lt(today());
@@ -105,7 +118,7 @@ class Task extends Model
         };
     }
 
-    /** Scope: the tasks of a chat that everyone in it can see. */
+    /** Scope: the tasks of a chat, without those somebody made for themselves from a message. */
     public function scopeSharedIn($query, int $conversationId)
     {
         return $query->where('conversation_id', $conversationId)->where(fn ($q) => $q->where('for_group', true)

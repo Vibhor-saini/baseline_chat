@@ -6986,7 +6986,7 @@ label.group-setting { cursor: pointer; }
     flex-shrink: 0;
     border-radius: 50%;
     border: none;
-    background: rgba(255,255,255,.16);
+    background: color-mix(in srgb, currentColor 16%, transparent);
     color: inherit;
     display: inline-flex;
     align-items: center;
@@ -6994,7 +6994,7 @@ label.group-setting { cursor: pointer; }
     cursor: pointer;
     transition: background .15s;
 }
-.voice-play:hover { background: rgba(255,255,255,.26); }
+.voice-play:hover { background: color-mix(in srgb, currentColor 26%, transparent); }
 .voice-icon-pause { display: none; }
 .voice-msg.is-playing .voice-icon-play  { display: none; }
 .voice-msg.is-playing .voice-icon-pause { display: block; }
@@ -7004,7 +7004,7 @@ label.group-setting { cursor: pointer; }
     flex: 1;
     height: 4px;
     border-radius: 2px;
-    background: rgba(255,255,255,.22);
+    background: color-mix(in srgb, currentColor 22%, transparent);
     cursor: pointer;
 }
 .voice-track::before { content: ''; position: absolute; inset: -8px 0; }   /* bigger click area */
@@ -7877,4 +7877,28 @@ a.new-group-btn { text-decoration: none; }
 @media (max-width: 600px) {
     .input-form:has(#aiBtn) { flex-wrap: wrap; justify-content: space-between; row-gap: 6px; }
     .input-form:has(#aiBtn) .rich-box { flex: 1 0 100%; }
+}
+.task-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 14px 22px 0; padding: 8px 10px; border-radius: 8px; background: light-dark(#eeeefa, rgba(255,255,255,.06)); color: var(--text-primary); font-size: .8rem; }
+.task-ai:empty { display: none; }
+.task-ai svg { flex-shrink: 0; color: var(--accent-bright); }
+.task-ai span { flex: 1; min-width: 0; }
+.task-ai div { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.task-ai button { padding: 7px 10px; border: 1px solid var(--border-dim); border-radius: 6px; background: var(--bg-float); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.task-ai button:hover { background: var(--bg-hover); }
+.task-ai button[aria-pressed="true"] { border-color: var(--accent-bright); font-weight: 700; }
+.board-note { margin: 0; color: var(--text-secondary); font-size: .8rem; }
+.voice-text { width: 0; min-width: 100%; }
+.voice-text > button { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 2px 0; border: none; background: none; color: inherit; font: inherit; font-size: .76rem; font-weight: 600; opacity: .85; cursor: pointer; }
+.voice-text > button[hidden] { display: none; }
+.voice-text > button:hover { opacity: 1; text-decoration: underline; }
+.voice-rec-write { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 36px; margin-left: auto; padding: 0 14px; border: 1px solid var(--accent-bright); border-radius: 18px; background: none; color: var(--text-primary); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
+.voice-rec-write:hover { background: var(--bg-hover); }
+.voice-rec-write svg { color: var(--accent-bright); }
+.voice-rec-write ~ .voice-rec-send { flex-shrink: 0; margin-left: 0; }
+body.voice-writing :is(.voice-rec-write, .voice-rec-send, .voice-rec-level, .voice-rec-time) { display: none; }
+body.voice-writing .voice-rec-dot { background: var(--accent-bright); }
+@media (max-width: 768px) {
+    body.voice-recording .voice-rec-bar { flex-wrap: wrap; gap: 8px 10px; }
+    body.voice-recording:not(.voice-writing) .voice-rec-label:not(.voice-rec-label--warn) { display: none; }
+    .voice-rec-label--warn { order: 1; flex-basis: 100%; }
 }

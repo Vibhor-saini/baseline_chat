@@ -30,8 +30,9 @@ return [
 
     // AI buttons in the chat (App\Services\Gemini). No key = no buttons.
     'gemini' => [
-        'key'   => env('GEMINI_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-helium'),
+        'key'    => env('GEMINI_API_KEY'),
+        'model'  => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),   // quick, and good enough for one message
+        'backup' => env('GEMINI_BACKUP_MODEL', 'gemini-helium'),     // when that one is busy
     ],
 
     'slack' => [

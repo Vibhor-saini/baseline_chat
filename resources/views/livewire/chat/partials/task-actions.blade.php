@@ -12,7 +12,7 @@
   @endif
   @if($can['remove'])
   <button type="button" class="task-remove" wire:click="deleteTask({{ $task->id }})"
-          wire:confirm="{{ match (true) { $task->for_group => 'It will be removed for everyone in the group.', $task->isShared() => 'It will also be removed for ' . $task->assignee->name . '.', default => 'It will be removed from your list.' } }}"
+          wire:confirm="{{ match (true) { ! $task->assigned_to => 'It will be removed for everyone in the group.', $task->assigned_to !== auth()->id() => 'It will also be removed for ' . $task->assignee->name . '.', default => 'It will be removed from your list.' } }}"
           data-confirm-title="Remove task?" data-confirm-button="Remove" title="Remove" aria-label="Remove task">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
   </button>
