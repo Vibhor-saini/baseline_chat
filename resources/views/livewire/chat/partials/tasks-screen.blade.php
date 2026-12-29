@@ -27,7 +27,6 @@
     @include('livewire.chat.partials.task-row', [
       'chat'     => in_array($task->conversation_id, $links['chats']) ? $task->conversation : null,
       'openable' => in_array($task->conversation_id, $links['chats']) && in_array($task->message_id, $links['messages']),
-      'inGroup'  => false,
     ])
     @empty
     <div class="pending-empty">

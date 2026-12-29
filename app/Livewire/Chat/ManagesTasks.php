@@ -14,11 +14,13 @@ use Livewire\Attributes\Computed;
 /**
  * Tasks: a message (or a line written by hand) with a person, a date and a
  * done mark. The person who made it can change and remove it; the person it
- * is for can mark it done. A group also has a list of its own, which every
+ * is for starts it and marks it done. A group also has a list of its own, which every
  * member can add to and see; the chat shows who did what (see Task::rightsFor).
  */
 trait ManagesTasks
 {
+    private const DONE_ON_BOARD = 10;
+
     public bool   $showTaskModal = false;
     public ?int   $taskId        = null;   // the task being changed, null for a new one
     public ?int   $taskMessageId = null;   // the message a new task is made from
@@ -33,8 +35,14 @@ trait ManagesTasks
     /** 'mine' | 'given' | 'done' */
     public string $taskTab = 'mine';
 
-    /** The list of the open group: 'open' | 'done' */
-    public string $groupTaskTab = 'open';
+    /** The column of the board on a small screen: 'todo' | 'doing' | 'done' */
+    public string $groupTaskTab = 'todo';
+
+    /** The board shows everyone's tasks, not only those that concern me. */
+    public bool $boardAll = false;
+
+    /** The Done column shows all, not only the last ones. */
+    public bool $boardAllDone = false;
 
     /* ── The popup ───────────────────────────────────────────────────── */
 
@@ -164,7 +172,7 @@ trait ManagesTasks
         $line      = null;
         if ($task) {
             // Somebody else has to see and do it from the start
-            if ($before !== $for) $values += ['seen_at' => null, 'done_at' => null, 'done_by' => null];
+            if ($before !== $for) $values += ['seen_at' => null, 'started_at' => null, 'done_at' => null, 'done_by' => null];
             $task->update($values);
             $line = match (true) {
                 $before !== $for && ! $for                  => 'opened the task %s to anyone',
@@ -189,21 +197,52 @@ trait ManagesTasks
 
     /* ── Done and removed ────────────────────────────────────────────── */
 
+    /** The tick mark of a task. */
     public function setTaskDone(int $taskId, bool $done): void
     {
-        $task = $this->taskICan('done', $taskId);
-        // Only the first of two people ticking it at the same time counts
-        $changed = $task && Task::whereKey($task->id)->whereNull('done_at', 'and', ! $done)
-            ->update(['done_at' => $done ? now() : null, 'done_by' => $done ? auth()->id() : null]);
-        if (! $changed) {
+        // Ticked off or opened again meanwhile: nothing left to do
+        if ((bool) Task::whereKey($taskId)->value('done_at') === $done) {
+            $this->forgetTasks();
+            return;
+        }
+
+        $this->moveTask($taskId, $done ? 'done' : 'todo');
+    }
+
+    /** To another column of the board. */
+    public function moveTask(int $taskId, string $to): void
+    {
+        $me   = auth()->id();
+        $task = isset(Task::COLUMNS[$to]) ? $this->taskICan('done', $taskId) : null;
+        $from = $task?->column();
+        if (! $task || $from === $to) {
+            $this->forgetTasks();
+            return;
+        }
+
+        $values = match ($to) {
+            'todo'  => ['started_at' => null, 'done_at' => null, 'done_by' => null],
+            'doing' => ['started_at' => now(), 'done_at' => null, 'done_by' => null],
+            'done'  => ['done_at' => now(), 'done_by' => $me],
+        };
+        // Whoever takes a task for anyone has it from then on, so no two people do the same
+        if (! $task->assigned_to) $values += ['assigned_to' => $me, 'seen_at' => now()];
+
+        // Only the first of two people moving it at the same time counts
+        if (! Task::whereKey($task->id)->inColumn($from)->where('assigned_to', $task->assigned_to)->update($values)) {
             $this->forgetTasks();
             return;
         }
 
         $task->refresh();
         $this->loadNewTasks();
-        $this->sayInGroup($task, $done ? 'finished the task %s' : 'reopened the task %s');
-        $this->tellAboutTask($done ? 'done' : 'changed', $task);
+        $this->sayInGroup($task, match (true) {
+            $to === 'done'   => 'finished the task %s',
+            $to === 'doing'  => 'started the task %s',
+            $from === 'done' => 'reopened the task %s',
+            default          => 'moved the task %s back to To do',
+        });
+        $this->tellAboutTask($to === 'done' ? 'done' : 'changed', $task);
     }
 
     public function deleteTask(int $taskId): void
@@ -267,40 +306,45 @@ trait ManagesTasks
         $this->activeScreen === 'tasks' ? $this->markTasksSeen() : $this->loadNewTasks();
     }
 
-    /* ── The list of a group ─────────────────────────────────────────── */
+    /* ── The board of a group ─────────────────────────────────────────── */
 
     public function showGroupTaskTab(string $tab): void
     {
-        $this->groupTaskTab = $tab === 'done' ? 'done' : 'open';
+        if (isset(Task::COLUMNS[$tab])) $this->groupTaskTab = $tab;
         $this->forgetTasks();
     }
 
-    /** ['open' => n, 'done' => n] of the open group. */
+    /** Tasks of the open group: ['todo' => n, 'doing' => n, 'done' => n] on the board, and still open ['mine' => n, 'all' => n]. */
     #[Computed]
     public function groupTaskCounts(): array
     {
         $group = $this->selectedConversation;
-        if (! $group?->is_group || ! $group->roleOf(auth()->id())) return ['open' => 0, 'done' => 0];
+        if (! $group?->is_group || ! $group->roleOf(auth()->id())) return ['todo' => 0, 'doing' => 0, 'done' => 0, 'mine' => 0, 'all' => 0];
 
-        $all = Task::sharedIn($group->id);
+        $counts = [];
+        foreach (Task::COLUMNS as $column => $label) $counts[$column] = $this->boardTasks($group->id)->inColumn($column)->count();
 
-        return ['open' => (clone $all)->whereNull('done_at')->count(), 'done' => (clone $all)->whereNotNull('done_at')->count()];
+        $open = Task::sharedIn($group->id)->whereNull('done_at');
+
+        return $counts + ['mine' => (clone $open)->concerning(auth()->id())->count(), 'all' => $open->count()];
     }
 
-    /** ['tasks' => [Task, …], 'messages' => [ids of messages I can open]]. */
+    /** ['columns' => ['todo' => [Task, …], …], 'messages' => [ids of messages I can open]]. */
     #[Computed]
     public function groupTasks(): array
     {
         $group = $this->selectedConversation;
-        if (! $group?->is_group || ! $group->roleOf(auth()->id())) return ['tasks' => [], 'messages' => []];
+        if (! $group?->is_group || ! $group->roleOf(auth()->id())) return ['columns' => ['todo' => [], 'doing' => [], 'done' => []], 'messages' => []];
 
-        $query = Task::sharedIn($group->id)->with('creator:id,name', 'assignee:id,name', 'doneBy:id,name', 'conversation');
-        $this->groupTaskTab === 'done'
-            ? $query->whereNotNull('done_at')->latest('done_at')
-            : $query->whereNull('done_at')->orderByRaw('due_on is null')->orderBy('due_on');
-        $tasks = $query->latest('id')->take(200)->get()->all();
+        $columns = [];
+        foreach (Task::COLUMNS as $column => $label) {
+            $query = $this->boardTasks($group->id)->inColumn($column)->with('creator:id,name', 'assignee:id,name', 'doneBy:id,name', 'conversation');
+            $column === 'done' ? $query->latest('done_at') : $query->orderByRaw('due_on is null')->orderBy('due_on');
+            $columns[$column] = $query->latest('id')->take($column === 'done' && ! $this->boardAllDone ? self::DONE_ON_BOARD : 200)->get()->all();
+        }
+        $tasks = array_merge(...array_values($columns));
 
-        return ['tasks' => $tasks, 'messages' => Message::whereKey(array_filter(array_column($tasks, 'message_id')))
+        return ['columns' => $columns, 'messages' => Message::whereKey(array_filter(array_column($tasks, 'message_id')))
             ->notClearedBy(auth()->id())->pluck('messages.id')->all()];
     }
 
@@ -362,6 +406,11 @@ trait ManagesTasks
     }
 
     /* ── Helpers ─────────────────────────────────────────────────────── */
+
+    private function boardTasks(int $groupId)
+    {
+        return Task::sharedIn($groupId)->when(! $this->boardAll, fn ($q) => $q->concerning(auth()->id()));
+    }
 
     /** Tasks for me or given by me. One for anyone is only on its group's list. */
     private function myTasks()

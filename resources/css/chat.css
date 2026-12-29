@@ -7370,7 +7370,6 @@ button.chat-header-members:hover { color: var(--text-primary); }
 }
 .task-check:hover { border-color: var(--accent-bright); color: var(--accent-bright); }
 .task-check:disabled { cursor: default; opacity: .55; }
-.task-note { flex-shrink: 0; display: inline-flex; margin-top: 1px; color: var(--text-muted); }
 .task-check--done, .task-check--done:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 .task-check:focus-visible, .task-actions button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 
@@ -7384,6 +7383,36 @@ button.chat-header-members:hover { color: var(--text-primary); }
 .task-modal-row { display: flex; }
 .task-modal-row .fwd-modal-section { flex: 1; min-width: 0; }
 .task-modal-row .fwd-modal-section + .fwd-modal-section { padding-left: 0; }
+
+.task-doing { color: var(--accent-bright); font-weight: 600; }
+.task-start { flex-shrink: 0; padding: 5px 12px; font-size: .78rem; }
+
+/* The board of a group: columns side by side, or one at a time where they don't fit */
+.board-wrap { container-type: inline-size; max-width: 1200px; }
+.board-wrap .group-tasks-head { max-width: none; margin-bottom: 14px; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.task-tabs.board-tabs { display: none; }
+.board-col { display: flex; flex-direction: column; gap: 10px; min-height: 220px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-hover); }
+.board-col--over { outline: 2px dashed var(--accent-bright); outline-offset: -2px; }
+.board-col-title { display: flex; align-items: center; gap: 8px; margin: 0 2px; font-size: .85rem; font-weight: 700; color: var(--text-primary); }
+.board-col-title span { color: var(--text-secondary); font-weight: 600; }
+.board-empty { margin: 4px 2px; font-size: .8rem; line-height: 1.5; color: var(--text-secondary); }
+.board-card { padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-raised); }
+.board-card--mine { cursor: grab; }
+.board-card--drag { opacity: .45; }
+.board-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.board-card-foot .note-btn { padding: 5px 10px; font-size: .76rem; }
+.board-card-foot .task-actions { margin-left: auto; }
+.task-mark { flex-shrink: 0; display: inline-flex; margin-top: 1px; color: var(--text-muted); }
+.board-col > .note-btn { align-self: center; }
+.task-note { flex: 1; min-width: 0; font-size: .74rem; line-height: 1.4; color: var(--text-secondary); }
+@container (max-width: 640px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .task-tabs.board-tabs { display: flex; }
+    .board-col { display: none; min-height: 0; padding: 0; border: 0; background: none; }
+    .board-col--on { display: flex; }
+    .board-col-title { display: none; }
+}
 
 /* under the message a task was made from */
 .task-line { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; margin-top: 5px; font-size: .75rem; line-height: 1.4; color: var(--text-secondary); }

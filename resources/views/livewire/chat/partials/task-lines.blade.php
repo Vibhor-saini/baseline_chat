@@ -5,7 +5,7 @@
   $who  = $task->assigned_to === $me ? 'You' : ($task->assignee?->name ?? 'Anyone');
   $text = $task->done_at
       ? 'Done' . ($task->done_by ? ' by ' . ($task->done_by === $me ? 'you' : $task->doneBy->name) : '')
-      : $who . ($task->due_on ? ', ' . ($task->isOverdue() ? 'late, was due ' : 'due ') . $task->dueLabel() : '');
+      : $who . ($task->started_at ? ', doing' : '') . ($task->due_on ? ', ' . ($task->isOverdue() ? 'late, was due ' : 'due ') . $task->dueLabel() : '');
   $tip  = $task->title . ($task->isShared() ? ' (given by ' . ($task->created_by === $me ? 'you' : ($task->creator?->name ?? 'a deleted user')) . ' to ' . (in_array($who, ['You', 'Anyone']) ? lcfirst($who) : $who) . ')' : ' (only you can see this)');
 @endphp
 <div class="task-line" wire:key="task-line-{{ $task->id }}" title="{{ $tip }}">

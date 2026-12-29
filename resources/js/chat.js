@@ -177,6 +177,36 @@
         _taskTimer = setTimeout(() => getChatComponent()?.call('refreshTasks'), 300);
     }
 
+    /* ── Task board: drag a card to another column ────────────────────────── */
+    let _boardCard = null;
+    const boardColumn = (e) => _boardCard ? e.target.closest?.('.board-col') : null;
+    const boardOver = (column) => document.querySelectorAll('.board-col--over').forEach((el) => el !== column && el.classList.remove('board-col--over'));
+    document.addEventListener('dragstart', (e) => {
+        _boardCard = e.target.closest?.('.board-card[data-task]') ?? null;
+        if (!_boardCard) return;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', _boardCard.querySelector('.task-title').textContent);
+        _boardCard.classList.add('board-card--drag');
+    });
+    document.addEventListener('dragover', (e) => {
+        const column = boardColumn(e);
+        if (_boardCard) boardOver(column);
+        if (!column) return;
+        e.preventDefault();
+        column.classList.toggle('board-col--over', !column.contains(_boardCard));
+    });
+    document.addEventListener('drop', (e) => {
+        const column = boardColumn(e);
+        if (!column) return;
+        e.preventDefault();
+        if (!column.contains(_boardCard)) getChatComponent()?.call('moveTask', Number(_boardCard.dataset.task), column.dataset.column);
+    });
+    document.addEventListener('dragend', () => {
+        _boardCard?.classList.remove('board-card--drag');
+        _boardCard = null;
+        boardOver(null);
+    });
+
     /* ── Open a starred message in its chat ───────────────────────────────── */
     window._openStarred = function (conversationId, messageId) {
         const component = getChatComponent();

@@ -827,7 +827,8 @@ class Index extends Component
             ->findOrFail($conversationId);
         $this->selectedConversationId = $conversationId;
         $this->showSideOf($conversation);
-        $this->groupTaskTab           = 'open';
+        $this->groupTaskTab           = 'todo';
+        $this->boardAllDone           = false;
         $this->switchNotesTo($conversationId);
         $this->showTodDay('');
         $this->stopPicking();

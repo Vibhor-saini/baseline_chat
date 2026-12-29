@@ -32,8 +32,7 @@ class TaskChanged implements ShouldBroadcastNow
         $me = auth()->user();
         $notify = match ($action) {
             'given' => $task->assigned_to,
-            // One for anyone is on the group's list, where the group sees who finished it
-            'done'  => $task->assigned_to ? $task->created_by : null,
+            'done'  => $task->created_by,
             default => null,
         };
         if ($notify === $me->id) $notify = null;

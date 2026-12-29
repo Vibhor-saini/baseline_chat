@@ -456,7 +456,7 @@
                 Photos
               </button>
               @if($selectedConversation->is_group)
-              @php $openTasks = $this->groupTaskCounts['open']; @endphp
+              @php $openTasks = $this->groupTaskCounts['mine']; @endphp
               <button type="button"
                       class="chat-header-tab {{ $activeTab === 'tasks' ? 'chat-header-tab--active' : '' }}"
                       wire:click="setActiveTab('tasks')"

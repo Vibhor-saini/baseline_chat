@@ -212,7 +212,7 @@ class Conversation extends Model
         MessageReceipt::forget($userId, $this->id);
         // Their open tasks on the group's list are for anyone again
         Task::where(['conversation_id' => $this->id, 'for_group' => true, 'assigned_to' => $userId])
-            ->whereNull('done_at')->update(['assigned_to' => null]);
+            ->whereNull('done_at')->update(['assigned_to' => null, 'started_at' => null]);
         $this->increment('channel_key');
     }
 

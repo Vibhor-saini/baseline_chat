@@ -7,15 +7,17 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Something to do, usually made from a message. A task for yourself is private;
  * one for somebody else also shows under its message, for everyone in that chat.
- * A group task is on the group's own list, for everyone there to see. It is for
- * one person, and then only they and its maker can change it and tick it off,
- * or (assigned_to empty) for anyone, and then any member can.
+ * A group task is on the group's own board, for everyone there to see. It is for
+ * one person or (assigned_to empty) for anyone, until somebody starts it.
  */
 class Task extends Model
 {
+    /** The columns of a group's task board. */
+    public const COLUMNS = ['todo' => 'To do', 'doing' => 'Doing', 'done' => 'Done'];
+
     protected $fillable = [
         'title', 'conversation_id', 'message_id', 'created_by', 'assigned_to',
-        'due_on', 'seen_at', 'done_at', 'done_by', 'for_group',
+        'due_on', 'seen_at', 'started_at', 'done_at', 'done_by', 'for_group',
     ];
 
     protected $casts = [
@@ -23,6 +25,7 @@ class Task extends Model
         'assigned_to' => 'integer',
         'due_on'      => 'date',
         'seen_at'     => 'datetime',
+        'started_at'  => 'datetime',
         'done_at'     => 'datetime',
         'for_group'   => 'boolean',
     ];
@@ -32,34 +35,56 @@ class Task extends Model
     public function assignee()     { return $this->belongsTo(User::class, 'assigned_to'); }
     public function doneBy()       { return $this->belongsTo(User::class, 'done_by'); }
 
+    /** Its column on the board: 'todo' | 'doing' | 'done'. */
+    public function column(): string
+    {
+        return match (true) {
+            (bool) $this->done_at    => 'done',
+            (bool) $this->started_at => 'doing',
+            default                  => 'todo',
+        };
+    }
+
+    public function scopeInColumn($query, string $column)
+    {
+        return match ($column) {
+            'done'  => $query->whereNotNull('done_at'),
+            'doing' => $query->whereNull('done_at')->whereNotNull('started_at'),
+            default => $query->whereNull('done_at')->whereNull('started_at'),
+        };
+    }
+
     /** On a group's list, or given to somebody else (created_by is empty once that account is deleted). */
     public function isShared(): bool
     {
         return $this->for_group || $this->created_by !== $this->assigned_to;
     }
 
-    public function involves(int $userId): bool
-    {
-        return $this->created_by === $userId || $this->assigned_to === $userId;
-    }
-
-    /** What this user may do with it: ['done' => …, 'edit' => …, 'remove' => …]. */
+    /**
+     * What this user may do with it: ['done' => …, 'edit' => …, 'remove' => …].
+     * Only the person it is for starts and finishes it; only its maker changes and removes it.
+     */
     public function rightsFor(int $userId): array
     {
-        if (! $this->for_group) {
-            return ['done' => $this->involves($userId), 'edit' => $this->created_by === $userId, 'remove' => $this->created_by === $userId];
-        }
+        $maker = $this->created_by === $userId;
+        if (! $this->for_group) return ['done' => $this->assigned_to === $userId, 'edit' => $maker, 'remove' => $maker];
 
         $role  = $this->conversation?->roleOf($userId);
         $write = $role === 'admin' || ($role && ! $this->conversation->admins_only);
-
-        $mine  = $this->assigned_to === null || $this->involves($userId);
+        // When the maker is gone from the group, its admins look after the task
+        $owner = ($role && $maker) || ($role === 'admin' && ! ($this->created_by && $this->conversation->roleOf($this->created_by)));
 
         return [
-            'done'   => $role && ($this->involves($userId) || ($mine && $write)),
-            'edit'   => $write && $mine,
-            'remove' => $role === 'admin' || ($write && $this->created_by === $userId),
+            'done'   => $this->assigned_to ? $role && $this->assigned_to === $userId : $write,
+            'edit'   => $write && $owner,
+            'remove' => $owner,
         ];
+    }
+
+    /** Scope: what is for this user, for anyone, or made by them. */
+    public function scopeConcerning($query, int $userId)
+    {
+        return $query->where(fn ($q) => $q->whereNull('assigned_to')->orWhere('assigned_to', $userId)->orWhere('created_by', $userId));
     }
 
     public function isOverdue(): bool

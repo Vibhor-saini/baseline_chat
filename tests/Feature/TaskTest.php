@@ -144,11 +144,12 @@ class TaskTest extends TestCase
         $this->assertSame('today', Task::sole()->dueLabel());
     }
 
-    public function test_done_by_either_of_the_two_but_nobody_else(): void
+    public function test_done_by_the_person_it_is_for_and_nobody_else(): void
     {
         $task = $this->task($this->asha, $this->ravi, ['message_id' => $this->message($this->asha, 'x')->id, 'conversation_id' => $this->group->id]);
 
         $this->page($this->meena)->call('setTaskDone', $task->id, true);
+        $this->page($this->asha)->call('openTasks')->call('showTaskTab', 'given')->assertDontSeeHtml("setTaskDone({$task->id}")->call('setTaskDone', $task->id, true);
         $this->assertNull($task->fresh()->done_at);
 
         $this->page($this->ravi, $this->group)->call('setTaskDone', $task->id, true)->assertSee('Done by you');
@@ -156,7 +157,10 @@ class TaskTest extends TestCase
         Event::assertDispatched(TaskChanged::class, fn ($e) => $e->broadcastWith()['action'] === 'done' && $e->broadcastWith()['notifyId'] === $this->asha->id);
 
         $this->page($this->asha)->call('openTasks')->assertDontSee('Call the client')->call('showTaskTab', 'done')->assertSee('Done by Ravi')
-            ->call('setTaskDone', $task->id, false)->call('showTaskTab', 'given')->assertSee('Call the client');
+            ->call('setTaskDone', $task->id, false);
+        $this->assertNotNull($task->fresh()->done_at);
+        $this->page($this->ravi)->call('setTaskDone', $task->id, false);
+        $this->page($this->asha)->call('openTasks')->call('showTaskTab', 'given')->assertSee('Call the client');
     }
 
     public function test_only_the_maker_can_change_or_remove_it(): void
