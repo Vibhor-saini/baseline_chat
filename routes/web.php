@@ -36,6 +36,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('throttle:30,1')
         ->name('chat.link-preview');
 
+    // AI: improve or translate a text. Each person gets a fair share of the limit.
+    Route::middleware('throttle:15,1,ai')->group(function () {
+        Route::post('/chat/ai/write', [\App\Http\Controllers\AiController::class, 'write'])->name('chat.ai.write');
+        Route::post('/chat/messages/{message}/translate', [\App\Http\Controllers\AiController::class, 'translate'])
+            ->whereNumber('message')->name('chat.ai.translate');
+    });
+
     // ── Admin routes ──────────────────────────────────────────────────────
     Route::middleware('admin')->group(function () {
 

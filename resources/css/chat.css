@@ -7854,3 +7854,27 @@ a.new-group-btn { text-decoration: none; }
 @media (max-width: 600px) { .rich-sep { display: none; } }
 .rich-link-save { width: 100%; padding: 8px; border: none; border-radius: 6px; background: var(--accent); color: #fff; font-family: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
 .rich-link-save:hover { background: #5558a1; }
+
+/* ── AI: improve and translate (ai.js) ───────────────────── */
+.ai-menu { width: 210px; }
+.ai-menu p { margin: 6px 10px 2px; color: var(--text-secondary); font-size: .72rem; font-weight: 700; }
+.ai-menu small { display: block; margin: 6px 2px 0; padding: 7px 8px 0; border-top: 1px solid var(--border-dim); color: var(--text-secondary); font-size: .72rem; }
+#aiBtn.is-busy { color: var(--accent-bright); pointer-events: none; animation: ai-busy 1s ease-in-out infinite alternate; }
+@keyframes ai-busy { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #aiBtn.is-busy { animation: none; opacity: .5; } }
+.ai-note { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 10px; border: 1px solid var(--border-dim); border-radius: 8px; background: var(--bg-float); color: var(--text-primary); font-size: .8rem; }
+.ai-note[hidden] { display: none; }
+.ai-note svg { flex-shrink: 0; color: var(--accent-bright); }
+.ai-note span { flex: 1; min-width: 0; }
+.ai-note button { padding: 4px 8px; border: none; border-radius: 6px; background: none; color: light-dark(#5546b8, #a89cf7); font: inherit; font-weight: 700; cursor: pointer; }
+.ai-note button:hover { background: var(--bg-hover); }
+.msg-translation { margin-top: 8px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent); }
+.msg-translation[hidden] { display: none; }
+.msg-translation p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-translation div { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 5px; font-size: .74rem; }
+.msg-translation button { padding: 0; border: none; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+/* Phones: one button more, so the text gets its own line, as in a group */
+@media (max-width: 600px) {
+    .input-form:has(#aiBtn) { flex-wrap: wrap; justify-content: space-between; row-gap: 6px; }
+    .input-form:has(#aiBtn) .rich-box { flex: 1 0 100%; }
+}

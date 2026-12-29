@@ -1,6 +1,7 @@
 import './bootstrap';
 import './dialog';
 import './rich-text';
+import './ai';
 import './chat';
 import './sides';
 import './notifications';

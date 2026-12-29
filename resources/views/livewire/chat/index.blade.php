@@ -882,6 +882,10 @@
                       @else
                       <span class="msg-text" id="msg-text-{{ $message->id }}">{!! $message->bodyHtml($selectedConversation->is_group ? $this->mentionNames : [], auth()->id()) !!}</span>
                       @endif
+                      @if(\App\Services\Gemini::ready())
+                      {{-- A translation that only I see (ai.js); a new one after an edit --}}
+                      <div class="msg-translation" id="msg-translation-{{ $message->id }}" wire:ignore wire:key="translation-{{ $message->id }}-{{ $message->edited_at?->timestamp }}" aria-live="polite" hidden></div>
+                      @endif
                       {{-- Card for the first link: title, description and picture of the page --}}
                       @php $lp = $message->linkPreview; @endphp
                       @if($lp && $lp->isShowable())
@@ -1043,6 +1047,12 @@
                       <svg width="15" height="15" aria-hidden="true"><use href="#ic-copy"/></svg>
                       Copy
                     </button>
+                    @if(\App\Services\Gemini::ready())
+                    <button type="button" class="msg-more-item" role="menuitem" data-translate="{{ $message->id }}">
+                      <svg width="15" height="15" aria-hidden="true"><use href="#ic-translate"/></svg>
+                      Translate
+                    </button>
+                    @endif
                     @endif
                     @if(!$message->deleted_at)
                     @php $isPinned = in_array($message->id, array_column($this->pins, 'id'), true); @endphp
@@ -1219,6 +1229,16 @@
         </div>
         @endif
 
+        @if(\App\Services\Gemini::ready())
+        {{-- After the AI changed the text (ai.js) --}}
+        <div class="ai-note" id="aiNote" wire:ignore wire:key="ai-note-{{ $selectedConversationId }}" role="status" hidden>
+          <svg width="15" height="15" aria-hidden="true"><use href="#ic-ai"/></svg>
+          <span>Changed by AI. Please check it before you send.</span>
+          <button type="button" data-ai-undo>Undo</button>
+          <button type="button" data-ai-keep aria-label="Close this note">OK</button>
+        </div>
+        @endif
+
         <form wire:submit="sendMessage" class="input-form" enctype="multipart/form-data">
 
           {{-- Text with formatting (Shift+Enter = new line, Enter = send) --}}
@@ -1231,6 +1251,10 @@
             <button type="button" class="input-action-btn" data-rich-toggle wire:ignore.self title="Formatting" aria-label="Show or hide formatting">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 5-12.5L12 14.5M4.700 13h6"/><path d="m13 20 1-3.5 5.800-5.800a1.700 1.700 0 0 1 2.400 2.400L16.5 19z"/></svg>
             </button>
+
+            @if(\App\Services\Gemini::ready())
+            @include('livewire.chat.partials.ai-menu')
+            @endif
 
             {{-- Emoji --}}
             <button type="button" class="input-action-btn" id="inputEmojiBtn" title="Emoji" aria-label="Add emoji">

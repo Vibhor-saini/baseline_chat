@@ -549,6 +549,7 @@
     /* ── Apply an edited message body to DOM ────────────────────────────── */
     function applyEditedMessageInDOM(messageId, newBody) {
         
+        window._forgetTranslation?.(messageId);
         const textEl   = document.getElementById(`msg-text-${messageId}`);
         const editedEl = document.getElementById(`msg-edited-${messageId}`);
 
