@@ -1185,6 +1185,7 @@
 
     /* ── Load More — IntersectionObserver setup ──────────────────────────── */
     let _lmObserver  = null;
+    let _lmSentinel  = null;  // the element the observer was last set up for
     let _lmLoading   = false;
     let _lmAnchorTop = null;  // offsetTop of first visible message before prepend
 
@@ -1241,10 +1242,13 @@
         _lmLoading   = false;
         _lmAnchorTop = null;
         _lmDisconnect();
+        _lmSentinel = document.getElementById('load-more-sentinel');
         const spinner = document.getElementById('loadMoreSpinner');
         if (spinner) spinner.style.display = 'none';
         if (hasMore) _lmObserve();
     };
+    /** Coming back from the Files or Photos tab draws a new one. */
+    window._lmIsNew = (sentinel) => !!sentinel && sentinel !== _lmSentinel;
     /* ── end Load More ───────────────────────────────────────────────────── */
 
     /* ═══════════════════════════════════════════════════════════════════════
@@ -1644,8 +1648,8 @@
 
                     // Initialise load-more observer when conversation changes
                     const wasSelect = calls.some(c => c.method === 'selectConversation' || c.method === 'acceptRequest');
-                    if (wasSelect && window._lmInit) {
-                        const sentinel = document.getElementById('load-more-sentinel');
+                    const sentinel  = document.getElementById('load-more-sentinel');
+                    if (window._lmInit && (wasSelect || window._lmIsNew(sentinel))) {
                         const hasMore  = sentinel?.dataset.hasMore === 'true';
                         window._lmInit(hasMore);
                     }
@@ -1988,22 +1992,17 @@
         if (!btn) return;
         e.stopPropagation();
         const picker = document.getElementById('msgEmojiPicker');
-        const isOpen = picker?.classList.contains('is-open') && _mepCurrentMsgId === null;
+        const isOpen = picker?.classList.contains('is-open') && _mepCurrentMsgId === null && _mepInto === null;
         mepClose();
         window._closeAllMsgMenus();
         if (!isOpen) {
             _mepCurrentMsgId = null;
-            const rect = btn.getBoundingClientRect(), zoom = window._zoom();
             if (picker) {
-                picker.style.position = 'fixed';
-                picker.style.left = Math.min(rect.left / zoom, window.innerWidth / zoom - 340) + 'px';
-                picker.style.top  = Math.max(8, rect.top / zoom - 368) + 'px';
                 picker.classList.add('is-open');
                 picker.removeAttribute('aria-hidden');
                 _mepCurrentCat = 'recent';
-                mepRenderGrid('recent', '');
-                const search = document.getElementById('msgEmojiSearch');
-                if (search) { search.value = ''; search.focus(); }
+                mepRenderGrid('recent');
+                mepPlace(picker, btn);
                 document.querySelectorAll('.mep-cat').forEach(b => b.classList.toggle('mep-cat--active', b.dataset.cat === 'recent'));
             }
         }
@@ -2381,6 +2380,7 @@
     /* ── Message Search ──────────────────────────────────────────────────── */
     let _msgSearchOpen = false;
     let _findTimer     = null;
+    let _found         = null;   // the last answer: { term, results }
     const FIND_HINT    = 'Type a word to find messages in this chat.';
 
     window._toggleMsgSearch = function () {
@@ -2409,6 +2409,7 @@
         const input = document.getElementById('msgSearchInput');
         if (input) input.value = '';
         document.getElementById('findClear')?.setAttribute('hidden', '');
+        _found = null;
         showFind(FIND_HINT);
         getChatComponent()?.call('clearMsgSearch');
     }
@@ -2426,6 +2427,9 @@
         document.getElementById('findClear')?.toggleAttribute('hidden', e.target.value === '');
         clearTimeout(_findTimer);
         if (term.length < 2) showFind(term ? 'Type at least 2 letters.' : FIND_HINT);
+        // The server is not asked again for the word it answered last
+        else if (term === _found?.term) renderFound(term, _found.results);
+        else showFind('Searching…', '<span class="load-dots" aria-hidden="true"><i></i><i></i><i></i></span>');
         _findTimer = setTimeout(() => getChatComponent()?.set('msgSearch', term), 300);
     });
 
@@ -2449,6 +2453,7 @@
         Livewire.on('msg-search-results', ({ term, results }) => {
             // An answer to something typed earlier
             if (!term || term !== document.getElementById('msgSearchInput')?.value.trim()) return;
+            _found = { term, results };
             renderFound(term, results);
         });
     });
@@ -2745,19 +2750,25 @@
     }
 
     let _mepCurrentMsgId = null;
+    let _mepInto = null;   // id of the text box an emoji goes into, when it is not the message box
     let _mepCurrentCat   = 'recent';
 
-    function mepRenderGrid(cat, filter) {
+    /** Above its button, or below it when there is no room above or a text box is there. */
+    function mepPlace(picker, btn) {
+        const rect = btn.getBoundingClientRect(), zoom = window._zoom(), h = picker.offsetHeight;
+        const winH = window.innerHeight / zoom, above = rect.top / zoom - h - 8, below = rect.bottom / zoom + 8;
+        picker.style.left = Math.max(8, Math.min(rect.left / zoom, window.innerWidth / zoom - 340)) + 'px';
+        const fits = below + h <= winH - 8;
+        picker.style.top  = (fits && (btn.dataset.into || above < 8) ? below : Math.max(8, above)) + 'px';
+    }
+
+    function mepRenderGrid(cat) {
         const grid  = document.getElementById('msgEmojiGrid');
         const label = document.querySelector('.mep-section-label');
         if (!grid) return;
 
         let emojis;
-        if (filter && filter.trim()) {
-            // Simple text search across all categories
-            emojis = Object.values(EMOJI_CATS).flat().filter((e, i, a) => a.indexOf(e) === i);
-            // No name data — just show all when filtering (user sees all emojis to pick)
-        } else if (cat === 'recent') {
+        if (cat === 'recent') {
             emojis = mepGetRecent();
             if (!emojis.length) {
                 emojis = ['👍','❤️','😆','😮','😢','😡','🎉','👏'];
@@ -2766,7 +2777,7 @@
             emojis = EMOJI_CATS[cat] || [];
         }
 
-        if (label) label.textContent = filter ? 'Search results' : (cat === 'recent' ? 'Recent' : cat.charAt(0).toUpperCase() + cat.slice(1));
+        if (label) label.textContent = cat === 'recent' ? 'Recent' : cat.charAt(0).toUpperCase() + cat.slice(1);
 
         grid.innerHTML = emojis.map(e =>
             `<button type="button" class="mep-emoji-btn" data-emoji="${e}" title="${e}" aria-label="${e}">${e}</button>`
@@ -2777,22 +2788,17 @@
         const picker = document.getElementById('msgEmojiPicker');
         if (!picker) return;
 
+        mepClose();
         _mepCurrentMsgId = triggerBtn.dataset.msgId || null;
-
-        // Position picker above the trigger button
-        const rect = triggerBtn.getBoundingClientRect(), zoom = window._zoom();
-        picker.style.left = Math.min(rect.left / zoom, window.innerWidth / zoom - 340) + 'px';
-        picker.style.top  = (rect.top / zoom - 360 + window.scrollY) + 'px';
-        if (parseFloat(picker.style.top) < 8) picker.style.top = '8px';
+        _mepInto         = triggerBtn.dataset.into || null;
 
         picker.classList.add('is-open');
         picker.removeAttribute('aria-hidden');
         triggerBtn.setAttribute('aria-expanded', 'true');
 
         _mepCurrentCat = 'recent';
-        mepRenderGrid('recent', '');
-        const search = document.getElementById('msgEmojiSearch');
-        if (search) { search.value = ''; search.focus(); }
+        mepRenderGrid('recent');
+        mepPlace(picker, triggerBtn);
 
         // Highlight active cat
         document.querySelectorAll('.mep-cat').forEach(b => b.classList.toggle('mep-cat--active', b.dataset.cat === 'recent'));
@@ -2805,6 +2811,7 @@
         picker.setAttribute('aria-hidden', 'true');
         document.querySelectorAll('.msg-emoji-picker-btn[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
         _mepCurrentMsgId = null;
+        _mepInto         = null;
     }
 
     /* ── Three-dot menu ──────────────────────────────────────────────── */
@@ -2939,7 +2946,7 @@
         if (emojiBtn) {
             e.stopPropagation();
             const picker = document.getElementById('msgEmojiPicker');
-            const isOpen = picker?.classList.contains('is-open') && _mepCurrentMsgId === emojiBtn.dataset.msgId;
+            const isOpen = picker?.classList.contains('is-open') && _mepCurrentMsgId === (emojiBtn.dataset.msgId ?? null) && _mepInto === (emojiBtn.dataset.into ?? null);
             window._closeAllMsgMenus();
             if (isOpen) { mepClose(); } else { mepOpen(emojiBtn); }
             return;
@@ -2958,7 +2965,7 @@
             } else if (emoji && !_mepCurrentMsgId) {
                 // Input mode — insert emoji into message input
                 mepAddRecent(emoji);
-                const input = document.getElementById('messageInput');
+                const input = document.getElementById(_mepInto || 'messageInput');
                 if (input) {
                     const start = input.selectionStart ?? input.value.length;
                     const end   = input.selectionEnd   ?? input.value.length;
@@ -2994,9 +3001,7 @@
             e.stopPropagation();
             _mepCurrentCat = catBtn.dataset.cat;
             document.querySelectorAll('.mep-cat').forEach(b => b.classList.toggle('mep-cat--active', b === catBtn));
-            mepRenderGrid(_mepCurrentCat, '');
-            const search = document.getElementById('msgEmojiSearch');
-            if (search) search.value = '';
+            mepRenderGrid(_mepCurrentCat);
             return;
         }
 
@@ -3010,13 +3015,6 @@
         if (!insideBar && !insidePicker && !insideMenu) window._hideAllMsgActions && window._hideAllMsgActions();
     });
 
-    // Emoji search
-    document.addEventListener('input', (e) => {
-        if (e.target.id === 'msgEmojiSearch') {
-            mepRenderGrid(_mepCurrentCat, e.target.value);
-        }
-    });
-
     // Close picker on Escape
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { mepClose(); window._closeAllMsgMenus(); }
@@ -3026,10 +3024,8 @@
     window._startEditMessage = function (msgId, currentBody) {
         const $wire = getChatComponent();
         if (!$wire) return;
-        $wire.call('startEdit', msgId);
-
         // Auto-focus the textarea after Livewire re-renders
-        setTimeout(() => {
+        $wire.call('startEdit', msgId).then(() => setTimeout(() => {
             const ta = document.getElementById(`msg-edit-input-${msgId}`);
             if (ta) {
                 ta.focus();
@@ -3039,7 +3035,7 @@
                 ta.style.height = 'auto';
                 ta.style.height = ta.scrollHeight + 'px';
             }
-        }, 80);
+        }, 80));
     };
 
     // Auto-resize edit textarea on input + submit on Enter (Shift+Enter = newline)

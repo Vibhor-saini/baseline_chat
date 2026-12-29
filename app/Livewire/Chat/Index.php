@@ -35,7 +35,7 @@ use App\Models\Announcement;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesNotes, ManagesTods, ManagesThreads, ReportsMessages, SearchesMessages, ShowsSides;
+    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesNotes, ManagesTods, ManagesThreads, PicksShared, ReportsMessages, SearchesMessages, ShowsSides;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -830,6 +830,7 @@ class Index extends Component
         $this->groupTaskTab           = 'open';
         $this->switchNotesTo($conversationId);
         $this->showTodDay('');
+        $this->stopPicking();
         if (in_array($this->activeTab, ['tasks', 'notes'], true) && ! $conversation->is_group) $this->activeTab = 'chat';
         if ($this->activeTab === 'tod' && ! $conversation->is_team) $this->activeTab = 'chat';
 
@@ -855,6 +856,7 @@ class Index extends Component
     public function setActiveTab(string $tab): void
     {
         $this->activeTab = $tab;
+        $this->stopPicking();
 
         // Load data for the new tab if needed
         if ($this->selectedConversationId) {
@@ -901,7 +903,8 @@ class Index extends Component
             ->get();
         $files = $this->withThreadFiles($files, $conversationId, 'file');
 
-        $this->conversationFiles = $files->map(function ($message) {
+        $mayDelete = $this->mayDeleteShared();
+        $this->conversationFiles = $files->map(function ($message) use ($mayDelete) {
             $filePath = $message->file_path;
             $fileName = $message->file_name ?? basename($filePath);
             $extension = pathinfo($fileName, PATHINFO_EXTENSION);
@@ -926,6 +929,7 @@ class Index extends Component
                 'type' => $message->type,
                 'sent_at' => $message->created_at->format('M j, Y'),
                 'sender_name' => $message->sender->name ?? 'Unknown',
+                'can_delete' => $mayDelete($message),
             ];
         })->all();
     }
@@ -990,7 +994,8 @@ class Index extends Component
             ->get();
         $photos = $this->withThreadFiles($photos, $conversationId, 'image');
 
-        $this->conversationPhotos = $photos->map(function ($message) {
+        $mayDelete = $this->mayDeleteShared();
+        $this->conversationPhotos = $photos->map(function ($message) use ($mayDelete) {
             $filePath = $message->file_path;
             $fileName = $message->file_name ?? basename($filePath);
 
@@ -1002,6 +1007,7 @@ class Index extends Component
                 'thumbnail_url' => $message->fileUrl(), // For now, same as full image
                 'sent_at' => $message->created_at->format('M j, Y'),
                 'sender_name' => $message->sender->name ?? 'Unknown',
+                'can_delete' => $mayDelete($message),
             ];
         })->all();
     }
@@ -1983,6 +1989,10 @@ class Index extends Component
     /** Called from JS when the other user deletes a message. */
     public function handleRemoteDelete(int $messageId): void
     {
+        $chatId = (int) $this->selectedConversationId;
+        if (in_array($messageId, array_column($this->conversationFiles, 'id'), true)) $this->loadConversationFiles($chatId);
+        if (in_array($messageId, array_column($this->conversationPhotos, 'id'), true)) $this->loadConversationPhotos($chatId);
+
         foreach ($this->messages as $i => $msg) {
             if ($msg->id === $messageId) {
                 $this->messages[$i]->deleted_at = now();
@@ -2144,7 +2154,7 @@ class Index extends Component
 
     /**
      * Called from JS IntersectionObserver when the top sentinel enters view.
-     * Prepends 30 messages older than the current oldest loaded message.
+     * Prepends 50 messages older than the current oldest loaded message.
      * Dispatches 'prepend-messages' with the new messages so JS can insert
      * them into the DOM without triggering a full Livewire re-render (which
      * would scroll the window back to bottom).
@@ -2174,7 +2184,7 @@ class Index extends Component
         $older = $olderQuery
             ->with(['sender', 'forwardedFrom.sender', 'replyTo.sender', 'linkPreview', 'reactions.user'])
             ->latest('id')
-            ->take(30)
+            ->take(50)
             ->get()
             ->reverse()
             ->values();
@@ -2189,6 +2199,7 @@ class Index extends Component
         $this->messages = array_merge($older->all(), $this->messages);
 
         // Update tracking state
+        $wasFirst                = $this->oldestLoadedMsgId;
         $this->oldestLoadedMsgId = $older->first()->id;
         
         $hasMoreQuery = Message::withTrashed()
@@ -2202,13 +2213,8 @@ class Index extends Component
         
         $this->hasMoreMessages = $hasMoreQuery->exists();
 
-        // Dispatch to JS with serializable payload
-        $payload = $older->map(fn($m) => [
-            'id'           => $m->id,
-            'html_id'      => 'msg-' . $m->id,
-        ])->values()->all();
-
-        $this->dispatch('prepend-messages', anchorId: $older->last()->id, hasMore: $this->hasMoreMessages);
+        // chat.js keeps the message that was on top where it is
+        $this->dispatch('prepend-messages', anchorId: $wasFirst, hasMore: $this->hasMoreMessages);
     }
 
     /*

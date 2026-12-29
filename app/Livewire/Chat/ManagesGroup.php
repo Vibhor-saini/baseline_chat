@@ -55,6 +55,7 @@ trait ManagesGroup
         $this->stopNote();
         $this->closeNoteHistory();
         $this->closeTodForm();
+        $this->stopPicking();
         $this->reset(
             'selectedConversation', 'selectedConversationId', 'messages', 'body', 'attachments',
             'conversationFiles', 'conversationPhotos', 'messageInfo', 'activeTab',

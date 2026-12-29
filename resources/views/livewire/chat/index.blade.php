@@ -552,10 +552,14 @@
         {{-- â”€â”€ Load More sentinel â€” IntersectionObserver watches this â”€â”€ --}}
         <div id="load-more-sentinel" class="load-more-sentinel" aria-hidden="true"
              data-has-more="{{ $hasMoreMessages ? 'true' : 'false' }}">
-          <div class="load-more-spinner" id="loadMoreSpinner" style="display:none">
-            <span class="lm-dot"></span><span class="lm-dot"></span><span class="lm-dot"></span>
+          <div class="load-dots" id="loadMoreSpinner" style="display:none">
+            <i></i><i></i><i></i>
           </div>
         </div>
+
+        @if(! $hasMoreMessages && count($messages) >= 20)
+        <p class="no-more-messages" wire:key="no-more-messages">No more messages</p>
+        @endif
 
         {{-- Start of Conversation Header (Microsoft Teams style) --}}
         {{-- Only show when there are NO messages at all --}}
@@ -852,20 +856,8 @@
                         <div class="msg-edit-toolbar">
                           <div class="msg-edit-tools">
                             {{-- Emoji --}}
-                            <button type="button" class="msg-edit-tool-btn" title="Emoji" aria-label="Add emoji">
+                            <button type="button" class="msg-edit-tool-btn msg-emoji-picker-btn" data-into="msg-edit-input-{{ $message->id }}" title="Emoji" aria-label="Add emoji">
                               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
-                            </button>
-                            {{-- Attach file --}}
-                            <button type="button" class="msg-edit-tool-btn" title="Attach file" aria-label="Attach file">
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                            </button>
-                            {{-- Image --}}
-                            <button type="button" class="msg-edit-tool-btn" title="Insert image" aria-label="Insert image">
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                            </button>
-                            {{-- More (+) --}}
-                            <button type="button" class="msg-edit-tool-btn" title="More options" aria-label="More options">
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                             </button>
                           </div>
                           <div class="msg-edit-actions">
@@ -1329,17 +1321,21 @@
         {{-- Files count header --}}
         <div class="files-header">
           <span class="files-count">{{ count($conversationFiles) }} {{ count($conversationFiles) === 1 ? 'file' : 'files' }}</span>
+          @include('livewire.chat.partials.shared-picker', ['items' => $conversationFiles, 'word' => 'files'])
         </div>
 
         {{-- Files List --}}
         <div class="files-list">
           @forelse($conversationFiles as $file)
-            <div class="file-item" 
-                 wire:key="file-{{ $file['id'] }}"
+            <div class="file-item {{ $pickingShared && ! $file['can_delete'] ? 'pick-off' : '' }}"
+                 wire:key="file-{{ $file['id'] }}{{ $pickingShared ? '-pick' : '' }}"
                  onclick="@if($file['extension'] === 'pdf') window._openPdfViewer(@js($file['url']), @js($file['name'])) @else window.open(@js($file['url']), '_blank') @endif"
                  style="cursor: pointer;"
                  title="Click to view">
-              
+              @if($pickingShared && $file['can_delete'])
+              <label class="pick-cover" onclick="event.stopPropagation()"><input type="checkbox" class="group-check" wire:model="sharedPicked" value="{{ $file['id'] }}" aria-label="Select {{ $file['name'] }}"></label>
+              @endif
+
               {{-- File icon based on type --}}
               <div class="file-icon file-icon--{{ $file['extension'] ?? 'default' }}">
                 @if(in_array($file['extension'] ?? '', ['pdf']))
@@ -1426,12 +1422,16 @@
         {{-- Photos count header --}}
         <div class="photos-header">
           <span class="photos-count">{{ count($conversationPhotos) }} {{ count($conversationPhotos) === 1 ? 'photo' : 'photos' }}</span>
+          @include('livewire.chat.partials.shared-picker', ['items' => $conversationPhotos, 'word' => 'photos'])
         </div>
 
         {{-- Photos Grid --}}
         <div class="photos-grid">
           @forelse($conversationPhotos as $photo)
-            <div class="photo-item" wire:key="photo-{{ $photo['id'] }}">
+            <div class="photo-item {{ $pickingShared && ! $photo['can_delete'] ? 'pick-off' : '' }}" wire:key="photo-{{ $photo['id'] }}{{ $pickingShared ? '-pick' : '' }}">
+              @if($pickingShared && $photo['can_delete'])
+              <label class="pick-cover" onclick="event.stopPropagation()"><input type="checkbox" class="group-check" wire:model="sharedPicked" value="{{ $photo['id'] }}" aria-label="Select {{ $photo['name'] }}"></label>
+              @endif
               
               {{-- Photo thumbnail - click to open lightbox --}}
               <div class="photo-thumbnail" 
@@ -2074,15 +2074,6 @@
      role="dialog"
      aria-label="Emoji picker"
      aria-hidden="true">
-
-  {{-- Search --}}
-  <div class="mep-search-wrap">
-    <input type="text" id="msgEmojiSearch" class="mep-search"
-           placeholder="Search emoji…" autocomplete="off" aria-label="Search emoji">
-    <svg class="mep-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-    </svg>
-  </div>
 
   {{-- Section label + grid --}}
   <div class="mep-section-label">Recent</div>

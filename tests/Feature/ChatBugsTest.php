@@ -173,13 +173,13 @@ class ChatBugsTest extends TestCase
     public function test_messages_sent_in_the_same_second_stay_in_order_without_duplicates(): void
     {
         $this->freezeSecond();
-        $all = collect(range(1, 90))->map(fn ($i) => $this->message($this->friend, ['body' => "m$i"])->id)->all();
+        $all = collect(range(1, 130))->map(fn ($i) => $this->message($this->friend, ['body' => "m$i"])->id)->all();
 
         $page = $this->openChat();
         $this->assertSame(array_slice($all, -50), $this->ids($page));
 
         $page->call('loadOlderMessages');
-        $this->assertSame(array_slice($all, -80), $this->ids($page));
+        $this->assertSame(array_slice($all, -100), $this->ids($page));
 
         $page->call('loadOlderMessages');
         $this->assertSame($all, $this->ids($page));

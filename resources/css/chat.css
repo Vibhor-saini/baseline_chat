@@ -3959,38 +3959,6 @@ body.sidebar-resizing * {
 
 .msg-emoji-picker.is-open { display: flex; }
 
-.mep-search-wrap {
-    position: relative;
-    padding: 10px 12px 8px;
-    border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
-}
-
-.mep-search {
-    width: 100%;
-    background: var(--bg-raised);
-    border: none;
-    border-bottom: 2px solid var(--accent);
-    border-radius: 6px 6px 0 0;
-    padding: 8px 32px 8px 10px;
-    color: var(--text-primary);
-    font-size: .85rem;
-    font-family: 'DM Sans', sans-serif;
-    outline: none;
-    box-sizing: border-box;
-}
-.mep-search::placeholder { color: var(--text-muted); }
-
-.mep-search-icon {
-    position: absolute;
-    right: 20px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-muted);
-    pointer-events: none;
-    margin-top: 5px;
-}
-
 .mep-section-label {
     font-size: .72rem;
     font-weight: 600;
@@ -7753,3 +7721,24 @@ a.new-group-btn { text-decoration: none; }
     .chat-header-tabs { overflow-x: auto; scrollbar-width: none; }
     .chat-header-tab { flex-shrink: 0; padding: 4px 5px; font-size: .76rem; }
 }
+
+/* Files and Photos: choose several */
+.shared-picker { margin-left: auto; font-size: .82rem; color: var(--text-secondary); }
+.shared-delete:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+.file-item, .photo-item { position: relative; }
+.pick-cover { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: flex-end; padding: 10px; cursor: pointer; }
+.file-item .pick-cover { align-items: center; padding-right: 16px; }
+.file-item:has(.pick-cover) .file-download-btn { visibility: hidden; }
+.photo-item .group-check:not(:checked) { background-color: rgba(0,0,0,.45); border-color: #fff; }
+.file-item:has(:checked), .photo-item:has(:checked) { border-color: var(--accent); }
+.file-item:has(:focus-visible), .photo-item:has(:focus-visible) { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.pick-off { opacity: .4; pointer-events: none; }
+
+/* Older messages and Find in chat */
+.no-more-messages { margin: 4px 0 14px; text-align: center; font-size: .78rem; color: var(--text-secondary); }
+.load-dots { display: flex; justify-content: center; gap: 6px; padding: 12px; }
+.load-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-bright); animation: load-dot 1s ease-in-out infinite; }
+.load-dots i:nth-child(2) { animation-delay: .15s; }
+.load-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes load-dot { 0%, 70%, 100% { opacity: .25; } 35% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .load-dots i { animation: none; opacity: .6; } }
