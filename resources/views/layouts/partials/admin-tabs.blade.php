@@ -4,6 +4,7 @@
         ['dashboard',      'dashboard',  'Dashboard'],
         ['users.index',    'users.*',    'Users'],
         ['teams.manage',   'teams.*',    'Teams'],
+        ['tod.report',     'tod.*',      'TOD report'],
         ['reports.index',  'reports.*',  'Reports'],
         ['activity.index', 'activity.*', 'Activity'],
     ] as [$to, $pages, $label])

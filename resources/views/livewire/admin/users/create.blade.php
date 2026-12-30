@@ -24,6 +24,13 @@
                 <small>Can open the dashboard and manage every user.</small>
             </span>
         </label>
+        <label class="adm-check" style="margin-top: 8px">
+            <input type="checkbox" wire:model="is_tl">
+            <span>
+                <strong>Team lead (TL)</strong>
+                <small>Adds the TOD of the people under them. Choose those people in Teams. Everything else is as for a member.</small>
+            </span>
+        </label>
 
         <div class="adm-form-end">
             <button type="submit" class="adm-btn adm-btn--main" wire:loading.attr="disabled" wire:target="save">Create user</button>

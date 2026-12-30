@@ -27,6 +27,9 @@ class Teams extends Component
     public string $peopleSearch = '';
     public array  $people       = [];
 
+    /** The TL: of a new team, or of the people who are being added. Empty = none. */
+    public string $tl = '';
+
     /** Livewire requests don't go through the page's "admin" check by themselves. */
     public function hydrate(): void
     {
@@ -52,11 +55,19 @@ class Teams extends Component
         $this->close();
         $this->teamId = Conversation::teams()->findOrFail($teamId)->id;
         $this->box    = 'people';
+        $this->suggestTl();
+    }
+
+    /** With one TL in the team, new people most likely work under them. */
+    private function suggestTl(): void
+    {
+        $leads    = Conversation::teams()->find($this->teamId)?->members()->where('is_tl', true)->pluck('users.id');
+        $this->tl = $leads?->count() === 1 ? (string) $leads[0] : '';
     }
 
     public function close(): void
     {
-        $this->reset('box', 'teamId', 'name', 'description', 'people', 'peopleSearch');
+        $this->reset('box', 'teamId', 'name', 'description', 'people', 'peopleSearch', 'tl');
         $this->resetValidation();
     }
 
@@ -77,7 +88,7 @@ class Teams extends Component
             TeamService::rename(Conversation::teams()->findOrFail($this->teamId), $this->name, $this->description ?: null);
             session()->flash('success', 'Team saved.');
         } else {
-            TeamService::create($this->name, $this->description ?: null, $this->pickedIds());
+            TeamService::create($this->name, $this->description ?: null, $this->pickedIds(), (int) $this->tl ?: null);
             session()->flash('success', "{$this->name} is ready.");
         }
         $this->close();
@@ -89,7 +100,7 @@ class Teams extends Component
         if (! $ids = $this->pickedIds()) {
             throw ValidationException::withMessages(['people' => 'Choose at least one person.']);
         }
-        TeamService::add(Conversation::teams()->findOrFail($this->teamId), $ids);
+        TeamService::add(Conversation::teams()->findOrFail($this->teamId), $ids, leadId: (int) $this->tl ?: null);
         $this->reset('people', 'peopleSearch');
     }
 
@@ -101,6 +112,13 @@ class Teams extends Component
     public function setAdmin(int $userId, bool $admin): void
     {
         TeamService::setAdmin(Conversation::teams()->findOrFail($this->teamId), User::findOrFail($userId), $admin);
+    }
+
+    /** @param string $who 'own', 'tl' or the id of a TL in this team */
+    public function setTod(int $userId, string $who): void
+    {
+        TeamService::setTod(Conversation::teams()->findOrFail($this->teamId), User::findOrFail($userId), $who);
+        $this->suggestTl();
     }
 
     public function delete(int $teamId): void
@@ -119,7 +137,7 @@ class Teams extends Component
     {
         $teams = Conversation::teams()
             ->when(trim($this->search) !== '', fn ($q) => $q->where('name', 'like', '%' . trim($this->search) . '%'))
-            ->with(['members' => fn ($q) => $q->select('users.id', 'users.name', 'users.profile_image')->orderBy('users.name')])
+            ->with(['members' => fn ($q) => $q->select('users.id', 'users.name', 'users.profile_image', 'users.is_tl')->orderBy('users.name')])
             ->orderBy('name')->get();
 
         $team    = $this->box === 'people' ? Conversation::teams()->find($this->teamId) : null;
@@ -136,6 +154,7 @@ class Teams extends Component
             'teams'   => $teams,
             'team'    => $team,
             'members' => $members,
+            'tls'     => $this->box === 'form' ? $choices->whereIn('id', $this->pickedIds()) : $members->where('is_tl', true),
             'anyone'  => $choices->isNotEmpty(),
             'choices' => $term === '' ? $choices : $choices->filter(fn ($u) => mb_stripos("{$u->name} {$u->email} {$u->work()}", $term) !== false),
         ]);

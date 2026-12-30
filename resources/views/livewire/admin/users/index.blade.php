@@ -67,7 +67,11 @@
                         <td>
                             @if ($user->is_admin)
                                 <span class="adm-tag adm-tag--admin">Admin</span>
-                            @else
+                            @endif
+                            @if ($user->is_tl)
+                                <span class="adm-tag adm-tag--admin" title="Team lead: adds the TOD of the people under them">TL</span>
+                            @endif
+                            @if (! $user->is_admin && ! $user->is_tl)
                                 <span class="adm-tag adm-soft">Member</span>
                             @endif
                         </td>

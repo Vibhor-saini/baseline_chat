@@ -1019,7 +1019,7 @@
       data-user-status="{{ auth()->user()->status?->value }}"
       data-chat-url="{{ route('chat.index') }}"
       data-notify-icon="{{ asset('favicon.ico') }}" @endauth class="{{ request()->routeIs('chat.*') ? 'is-chat-page' : '' }}">
-    @php $onAdminPage = auth()->user()?->is_admin && request()->routeIs('dashboard', 'users.*', 'teams.*', 'reports.*', 'activity.*'); @endphp
+    @php $onAdminPage = auth()->user()?->is_admin && request()->routeIs('dashboard', 'users.*', 'teams.*', 'tod.*', 'reports.*', 'activity.*'); @endphp
     <div class="app-shell">
 
         {{-- ══════════════ DESKTOP NAV RAIL ══════════════ --}}

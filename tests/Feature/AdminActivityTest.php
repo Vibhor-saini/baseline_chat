@@ -195,7 +195,7 @@ class AdminActivityTest extends TestCase
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(base_path($folder), \FilesystemIterator::SKIP_DOTS)) as $file) $source .= file_get_contents($file);
         }
         preg_match_all("/(?:AdminActivity|static)::record\(([^;]+);/", $source, $calls);
-        preg_match_all("/'((?:user|admin|password|two-factor|report|announcement|backup|team)\.[a-z-]+)'/", implode($calls[1]), $used);
+        preg_match_all("/'((?:user|admin|tl|password|two-factor|report|announcement|backup|team)\.[a-z-]+)'/", implode($calls[1]), $used);
         $used    = array_unique($used[1]);
         $covered = array_merge(...array_column(AdminActivity::TYPES, 1));
 

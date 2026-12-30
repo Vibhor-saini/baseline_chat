@@ -27,6 +27,13 @@
                     <small>Can open the dashboard and manage every user.</small>
                 </span>
             </label>
+            <label class="adm-check" style="margin-top: 8px">
+                <input type="checkbox" wire:model="is_tl">
+                <span>
+                    <strong>Team lead (TL)</strong>
+                    <small>Adds the TOD of the people under them. Choose those people in Teams. Everything else is as for a member.</small>
+                </span>
+            </label>
             @error('is_admin') <p class="adm-error" role="alert">{{ $message }}</p> @enderror
         </div>
 

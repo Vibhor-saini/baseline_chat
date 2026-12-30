@@ -69,7 +69,7 @@
                                     <span class="adm-line">Line {{ $row['line'] }}{{ implode('', array_map(fn ($text) => ' · ' . $text, array_filter([$row['job_title'], $row['department']]))) }}</span>
                                 </td>
                                 <td class="adm-soft adm-email">{{ $row['email'] ?: '(no email)' }}</td>
-                                <td><span @class(['adm-tag', 'adm-tag--admin' => $row['is_admin'], 'adm-soft' => ! $row['is_admin']])>{{ $row['is_admin'] ? 'Admin' : 'Member' }}</span></td>
+                                <td><span @class(['adm-tag', 'adm-tag--admin' => $row['is_admin'] || $row['is_tl'], 'adm-soft' => ! $row['is_admin'] && ! $row['is_tl']])>{{ $row['is_admin'] ? 'Admin' : ($row['is_tl'] ? 'TL' : 'Member') }}</span></td>
                                 <td>
                                     @if ($row['problem'])
                                         <span class="adm-tag adm-tag--off" style="white-space: normal"><i></i>Skipped: {{ $row['problem'] }}</span>
@@ -106,7 +106,7 @@ Asha Verma,asha@example.com,member,Developer,Development
 Ravi Nair,ravi@example.com,admin,HR Manager,HR</pre>
                 <ul>
                     <li>The first line holds the column names. <code>name</code> and <code>email</code> are needed, in any order.</li>
-                    <li><code>role</code> is <code>admin</code> or <code>member</code>. Leave it out or empty for a member.</li>
+                    <li><code>role</code> is <code>admin</code>, <code>tl</code> or <code>member</code>. Leave it out or empty for a member.</li>
                     <li><code>job title</code> and <code>department</code> can be left out or empty.</li>
                     <li>Other columns, such as phone, are not used.</li>
                     <li>Do not put passwords in the file. The app makes one for each person.</li>

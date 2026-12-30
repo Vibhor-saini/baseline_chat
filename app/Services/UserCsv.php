@@ -15,6 +15,8 @@ class UserCsv
 {
     public const MAX_PEOPLE = 200;
 
+    private const TL = ['tl', 'team lead', 'team leader'];
+
     /** Column names people really use, for the ones we need. */
     private const COLUMNS = [
         'name'  => ['name', 'full name', 'user name', 'username', 'employee name', 'display name'],
@@ -27,7 +29,7 @@ class UserCsv
     ];
 
     /**
-     * @return array{error: ?string, ignored: list<string>, rows: list<array{line: int, name: string, email: string, is_admin: bool, job_title: ?string, department: ?string, problem: ?string}>}
+     * @return array{error: ?string, ignored: list<string>, rows: list<array{line: int, name: string, email: string, is_admin: bool, is_tl: bool, job_title: ?string, department: ?string, problem: ?string}>}
      */
     public static function read(string $contents): array
     {
@@ -65,6 +67,7 @@ class UserCsv
                 'name'     => $cell('name') ?: trim($cell('first') . ' ' . $cell('last')),
                 'email'    => Str::lower($cell('email')),
                 'is_admin' => in_array($role, ['admin', 'administrator'], true),
+                'is_tl'    => in_array($role, self::TL, true),
             ] + User::tidyWork($cell('job_title'), $cell('department'), $known);
             if ($row['department']) $known[] = $row['department'];
             $row['problem'] = self::problem($row, $role);
@@ -162,7 +165,7 @@ class UserCsv
     private static function problem(array $row, string $role): ?string
     {
         if (str_ends_with($row['email'], '@example.com')) return 'This is the example from the sample file';
-        if (! in_array($role, ['', 'admin', 'administrator', 'member', 'user'], true)) return 'Role must be admin or member';
+        if (! in_array($role, ['', 'admin', 'administrator', 'member', 'user', ...self::TL], true)) return 'Role must be admin, tl or member';
 
         // The same rules as the "Add user" page
         return Validator::make($row, [

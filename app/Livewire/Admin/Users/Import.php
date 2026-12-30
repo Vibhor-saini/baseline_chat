@@ -63,6 +63,7 @@ class Import extends Component
                         // random password, and Laravel raises it when the person first signs in.
                         'password' => Hash::make($password, ['rounds' => min(8, (int) config('hashing.bcrypt.rounds', 12))]),
                         'is_admin' => $row['is_admin'],
+                        'is_tl'    => $row['is_tl'],
                         'job_title'  => $row['job_title'],
                         'department' => $row['department'],
                     ], auth()->user());

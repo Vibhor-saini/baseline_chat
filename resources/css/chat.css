@@ -6019,8 +6019,10 @@ body.dd-dragging-file .conv-item {
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     animation: dd-toast-in .2s cubic-bezier(.16, 1, .3, 1);
-    white-space: nowrap;
     pointer-events: auto;
+    width: max-content;
+    max-width: min(560px, calc(100vw - 32px));
+    box-sizing: border-box;
 }
 
 .dd-toast--success {
@@ -7695,6 +7697,8 @@ a.new-group-btn { text-decoration: none; }
 
 /* ── TOD: the tasks of the day in a team ───────────────────────────────── */
 .tod .group-tasks-head { margin-bottom: 14px; }
+.tod a.note-btn { text-decoration: none; }
+.tod .group-tasks-head { flex-wrap: wrap; }
 .tod-form { display: grid; gap: 14px; max-width: 760px; }
 .tod-days { display: flex; align-items: center; gap: 10px; }
 .tod-days .note-btn { padding: 6px 12px; }
@@ -7725,17 +7729,47 @@ a.new-group-btn { text-decoration: none; }
 .tod-field input, .tod-field textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border-dim); border-radius: 8px; background: transparent; color: var(--text-primary); font: inherit; font-size: .88rem; box-sizing: border-box; resize: vertical; }
 .tod-field input:focus, .tod-field textarea:focus { outline: none; border-color: var(--accent-bright); }
 .tod-field [aria-invalid] { border-color: var(--danger); }
-.tod-project { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .tod-kind { display: inline-block; padding: 2px 10px; border-radius: 6px; background: var(--accent-dim); color: var(--text-primary); font-size: .74rem; font-weight: 600; }
-.tod-project dl { display: grid; gap: 4px; margin: 8px 0 0; font-size: .86rem; line-height: 1.5; }
-.tod-project dl > div { display: grid; grid-template-columns: 160px 1fr; gap: 12px; }
-.tod-fields + .tod-fields, .tod-project dl + dl { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--text-secondary); }
-.tod-project dl + dl { margin-top: 10px; padding-top: 10px; }
-.tod-project dt { color: var(--text-secondary); }
-.tod-project dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.tod-kind--online { background: light-dark(rgba(27, 127, 59, .13), rgba(86, 211, 100, .16)); color: light-dark(#176b32, #56d364); }
+/* One form for the whole team */
+.tod-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tod-picks button { padding: 7px 13px; border: 1px solid var(--border-dim); border-radius: 99px; background: transparent; color: var(--text-primary); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
+.tod-picks button:hover { background: var(--bg-hover); }
+.tod-picks button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.tod-picks button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.tod-picks small { font-size: .74rem; font-weight: 400; opacity: .8; }
+.tod-picks .tod-pick-all { border-style: dashed; color: var(--text-secondary); }
+.tod-person { display: grid; gap: 14px; justify-items: start; min-width: 0; }
+.tod-person > .tod-card, .tod-person > .tod-card-head { width: 100%; }
+/* The TOD of the whole team on one sheet, in the form too */
+.tod-people { display: grid; gap: 14px; min-width: 0; }
+.tod-sheet { padding: 0; }
+.tod-sheet > .tod-person, .tod-row { padding: 16px 18px; border-bottom: 1px solid var(--border-subtle); }
+.tod-people.tod-sheet { gap: 0; }
+.tod-sheet-title { margin: 0; padding: 11px 18px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-hover); border-radius: 11px 11px 0 0; font-size: .84rem; font-weight: 700; color: var(--text-primary); }
+.tod-sheet .tod-card { padding: 0; border: 0; background: none; border-radius: 0; }
+.tod-sheet .tod-card + .tod-card { padding-top: 14px; border-top: 1px dashed var(--border-dim); }
+.tod-remove { padding: 2px 4px; border: 0; background: none; color: var(--danger); font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; }
+.tod-remove:hover { text-decoration: underline; }
+.tod-remove:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; border-radius: 4px; }
+.tod-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; }
+.tod-row .tod-status { display: flex; align-items: center; gap: 6px; font-size: .86rem; }
+.tod-status b { color: var(--text-primary); }
+.tod-lines { display: grid; gap: 4px; margin: 10px 0 0; }
+.tod-lines + .tod-lines { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-dim); }
+.tod-lines div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; font-size: .86rem; line-height: 1.5; }
+.tod-lines dt { font-weight: 700; color: var(--text-primary); }
+.tod-lines dd { margin: 0; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.tod-text { margin: 0; font-size: .86rem; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; color: var(--text-secondary); }
+.tod-text b { color: var(--text-primary); }
+.tod-foot { display: grid; gap: 12px; padding: 16px 18px; }
+.tod-please b { color: light-dark(#a34b00, #ffaa44); }
+.tod-billing { margin: 0; font-size: .92rem; font-weight: 600; color: var(--text-primary); }
+.tod-billing strong { color: light-dark(#176b32, #56d364); }
+.tod-remind { max-width: 760px; margin: 0 0 14px; padding: 10px 14px; border-left: 3px solid light-dark(#b87300, #ffaa44); border-radius: 6px; background: var(--bg-raised); font-size: .84rem; color: var(--text-primary); box-sizing: border-box; }
+.tod-fields + .tod-fields { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--text-secondary); }
 @media (max-width: 480px) {
     .tod-fields { grid-template-columns: 1fr; }
-    .tod-project dl > div { grid-template-columns: 128px 1fr; gap: 8px; }
     .tod-days { gap: 8px; }
     /* Six tabs in a team */
     .chat-header-tabs { overflow-x: auto; scrollbar-width: none; }

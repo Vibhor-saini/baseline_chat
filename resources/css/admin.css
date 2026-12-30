@@ -247,11 +247,13 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 .adm-pick-row .adm-avatar, .adm-members .adm-avatar { width: 30px; height: 30px; font-size: .76rem; }
 .adm-chosen { margin-left: 6px; font-size: .78rem; font-weight: 500; color: var(--text-2); }
 .adm-field .adm-hint a { color: var(--accent-h); text-decoration: underline; }
-.adm-box--wide { max-width: 560px; }
-.adm-members { max-height: 250px; margin: 0 0 20px; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: 8px; }
+.adm-box--wide { max-width: 780px; }
+.adm-members { max-height: 340px; margin: 0 0 20px; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: 8px; }
 .adm-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; font-size: .87rem; }
 .adm-members li + li { border-top: 1px solid var(--border); }
 .adm-members .adm-person { flex: 1 1 150px; }
+.adm-tod { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--text-2); }
+.adm-tod .adm-input { width: 168px; height: 32px; padding: 0 28px 0 10px; font-size: .8rem; }
 .adm-link { padding: 4px 2px; border: none; background: none; color: light-dark(#4f52b2, #a5a7ec); font-family: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
 .adm-link:hover { text-decoration: underline; }
 .adm-link--danger { color: var(--danger); }
@@ -263,9 +265,41 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 .adm-table--teams .adm-leads { overflow-wrap: anywhere; }
 @media (max-width: 900px) {
     .adm-members .adm-person { flex-basis: 60%; }
+    .adm-members .adm-tod { flex: 0 0 100%; order: 2; padding-left: 42px; box-sizing: border-box; }
+    .adm-members .adm-tod .adm-input { flex: 1; font-size: 16px; }
+    .adm-members .adm-tod + .adm-link { margin-left: 42px; }
     .adm-members .adm-tag + .adm-link, .adm-members .adm-person + .adm-link { margin-left: 42px; }
     .adm-members .adm-tag { order: 0; }
     .adm-members li::after { content: ''; order: 1; flex: 0 0 100%; height: 0; }
     .adm-members .adm-link { order: 2; }
     .adm-table--teams .adm-leads::before { content: 'Admins: '; }
+}
+
+/* ── TOD report ── */
+.tod-report .adm-filters { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tod-report .adm-filters input { grid-column: auto; }
+[data-theme="dark"] .tod-report input[type="date"] { color-scheme: dark; }
+.adm-table--tod td { vertical-align: top; }
+.adm-table--tod td:not(:has(.adm-person)) { padding-top: 14px; padding-bottom: 14px; }
+.adm-table--tod td:has(.adm-person) ~ td:not(:first-child) { padding-top: 19px; }
+.adm-table--tod th:last-child { text-align: left; }
+.tod-report .adm-tabs { margin: 20px 0 10px; }
+.adm-table--tod .num, .adm-table--tod th.num { width: 1%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adm-table--tod th:nth-child(5) { display: table-cell; }
+.adm-table--tod small { display: block; margin-top: 2px; font-size: .78rem; line-height: 1.45; color: var(--text-2); }
+.adm-table--tod .wide { overflow-wrap: anywhere; }
+.tod-missed { font-weight: 600; color: light-dark(#8f5600, #ffaa44); }
+.tod-work p { margin: 6px 0 0; font-size: .84rem; line-height: 1.5; white-space: pre-line; }
+@media (max-width: 900px) {
+    .adm-table--tod tbody td { padding: 0 !important; }
+    .adm-table--tod .wide { flex: 0 0 100%; }
+    .adm-table--tod .num { width: auto; }
+    .adm-table--tod td.none { display: none; }
+    .adm-table--tod td:last-child.num { flex: 0 0 auto; }
+    .adm-table--tod [data-label]::before { content: attr(data-label) ' '; font-size: .78rem; font-weight: 400; color: var(--text-2); }
+}
+@media (max-width: 480px) {
+    .tod-report .adm-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tod-report .adm-tabs { gap: 2px; }
+    .tod-report .adm-tabs .adm-page { padding: 0 9px; }
 }

@@ -26,6 +26,8 @@ class Edit extends Component
 
     public bool $is_admin = false;
 
+    public bool $is_tl = false;
+
     public string $account_status = 'active'; // S-4: active or suspended
 
     public function mount(User $user)
@@ -41,6 +43,8 @@ class Edit extends Component
         $this->department = (string) $user->department;
 
         $this->is_admin = $user->is_admin;
+
+        $this->is_tl = (bool) $user->is_tl;
 
         $this->account_status = $user->account_status ?? 'active';
 
@@ -89,6 +93,8 @@ class Edit extends Component
 
             'is_admin' => $this->is_admin,
 
+            'is_tl' => $this->is_tl,
+
             'account_status' => $this->account_status,
 
         ] + $this->workValues();
@@ -98,7 +104,7 @@ class Edit extends Component
             $data['password'] = Hash::make($this->password);
         }
 
-        $before = $this->user->only('name', 'email', 'job_title', 'department', 'is_admin', 'account_status');
+        $before = $this->user->only('name', 'email', 'job_title', 'department', 'is_admin', 'is_tl', 'account_status');
         DB::transaction(function () use ($data, $before) {
             $this->user->update($data);
             AdminActivity::recordEdit($this->user, $before, isset($data['password']));

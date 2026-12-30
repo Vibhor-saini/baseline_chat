@@ -85,7 +85,7 @@
           @endif
           <div class="profile-meta">
             <div class="profile-name" id="topbarProfileName">{{ auth()->user()->name }}</div>
-            <div class="profile-role">{{ auth()->user()->is_admin ? 'Admin' : 'Member' }}</div>
+            <div class="profile-role">{{ auth()->user()->roleName() }}</div>
           </div>
           <svg class="profile-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
         </button>

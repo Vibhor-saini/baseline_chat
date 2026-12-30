@@ -17,10 +17,10 @@ class AdminActivity extends Model
     public const TYPES = [
         'accounts'      => ['Users added, changed or deleted', ['user.added', 'user.imported', 'user.changed', 'user.deleted']],
         'suspensions'   => ['Suspended or activated', ['user.suspended', 'user.activated']],
-        'admins'        => ['Admin role given or removed', ['admin.given', 'admin.removed']],
+        'admins'        => ['Admin or TL role given or removed', ['admin.given', 'admin.removed', 'tl.given', 'tl.removed']],
         'security'      => ['Password or two-factor login', ['password.reset', 'two-factor.off']],
         'reports'       => ['Reports', ['report.closed']],
-        'teams'         => ['Teams', ['team.created', 'team.changed', 'team.deleted', 'team.added', 'team.removed', 'team.admin-given', 'team.admin-removed']],
+        'teams'         => ['Teams', ['team.created', 'team.changed', 'team.deleted', 'team.added', 'team.removed', 'team.admin-given', 'team.admin-removed', 'team.tl-given', 'team.tl-removed']],
         'announcements' => ['Announcements', ['announcement.posted', 'announcement.deleted']],
         'system'        => ['Backups put back', ['backup.restored']],
     ];
@@ -57,6 +57,7 @@ class AdminActivity extends Model
         if ($changes) static::record('user.changed', $user, ['changes' => $changes]);
 
         if ((bool) $before['is_admin'] !== $user->is_admin) static::record($user->is_admin ? 'admin.given' : 'admin.removed', $user);
+        if ((bool) ($before['is_tl'] ?? false) !== (bool) $user->is_tl) static::record($user->is_tl ? 'tl.given' : 'tl.removed', $user);
         if (($before['account_status'] ?? 'active') !== $user->account_status) static::record($user->isSuspended() ? 'user.suspended' : 'user.activated', $user);
         if ($newPassword) static::record('password.reset', $user);
     }
@@ -77,7 +78,7 @@ class AdminActivity extends Model
         $team  = $about['team'] ?? '';
 
         return match ($this->action) {
-            'user.added'           => "Added {$name}" . (! empty($about['admin']) ? ' as an admin' : ''),
+            'user.added'           => "Added {$name}" . (! empty($about['admin']) ? ' as an admin' : '') . (! empty($about['tl']) ? (! empty($about['admin']) ? ' and TL' : ' as a TL') : ''),
             'user.imported'        => 'Added ' . ($about['count'] ?? 0) . ' ' . Str::plural('user', $about['count'] ?? 0) . ' from a CSV file',
             'user.changed'         => "Changed {$name}",
             'user.deleted'         => "Deleted {$name}",
@@ -85,6 +86,8 @@ class AdminActivity extends Model
             'user.activated'       => "Activated {$name}",
             'admin.given'          => "Made {$name} an admin",
             'admin.removed'        => "Removed the admin role from {$name}",
+            'tl.given'             => "Made {$name} a TL",
+            'tl.removed'           => "Removed the TL role from {$name}",
             'password.reset'       => "Set a new password for {$name}",
             'two-factor.off'       => "Turned off two-factor login for {$name}",
             'report.closed'        => "Closed a report about a message from {$name}",
@@ -97,6 +100,8 @@ class AdminActivity extends Model
             'team.removed'         => "Removed {$name} from the team {$team}",
             'team.admin-given'     => "Made {$name} an admin of the team {$team}",
             'team.admin-removed'   => "Removed {$name} as an admin of the team {$team}",
+            'team.tl-given'        => 'Put ' . ($this->user_name ? $name : 'people') . ' under the TL ' . ($about['tl'] ?? '') . " in the team {$team}",
+            'team.tl-removed'      => "Took {$name} away from their TL in the team {$team}",
             'backup.restored'      => 'Put a backup back',
             default                => $this->action,
         };
@@ -110,7 +115,7 @@ class AdminActivity extends Model
 
         foreach ($about['changes'] ?? [] as $field => [$old, $new]) $notes[] = ucfirst(str_replace('_', ' ', $field)) . ': ' . ($old ?? 'none') . ' → ' . ($new ?? 'none');
         if (isset($about['email'])) $notes[] = $about['email'];
-        if (count($about['people'] ?? []) > 1 || ($this->action === 'user.imported' && isset($about['people']))) $notes[] = implode(', ', $about['people']);
+        if (count($about['people'] ?? []) > 1 || ($this->action === 'team.tl-given' && isset($about['people'])) || ($this->action === 'user.imported' && isset($about['people']))) $notes[] = implode(', ', $about['people']);
         if (isset($about['text']))   $notes[] = '“' . $about['text'] . '”';
         if (isset($about['file']))   $notes[] = $about['file'];
         if ($this->action === 'report.closed') $notes[] = match ($about['message'] ?? null) {

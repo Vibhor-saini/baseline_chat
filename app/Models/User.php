@@ -18,6 +18,7 @@ class User extends Authenticatable
         'email',
         'password',
         'is_admin',
+        'is_tl', // team lead: writes the TOD of the people under them
         'account_status', // S-4: active or suspended
         'last_seen',
         'profile_image',
@@ -43,6 +44,7 @@ class User extends Authenticatable
         'email_verified_at'   => 'datetime',
         'password'            => 'hashed',
         'is_admin'            => 'boolean',
+        'is_tl'               => 'boolean',
         'last_seen'           => 'datetime',
         'status'              => \App\Enums\UserStatus::class,
         'status_manually_set' => 'boolean',
@@ -51,6 +53,18 @@ class User extends Authenticatable
         'two_factor_secret'   => 'encrypted',
         'two_factor_recovery' => 'array',
     ];
+
+    /** The role to show: an admin can be a team lead too. */
+    public function roleName(): string
+    {
+        return implode(', ', array_filter([$this->is_admin ? 'Admin' : null, $this->is_tl ? 'TL' : null])) ?: 'Member';
+    }
+
+    /** Who has to have a TOD: everyone but the admins, unless an admin leads a team. */
+    public function scopeNeedsTod($query)
+    {
+        return $query->where(fn ($q) => $q->where('is_admin', false)->orWhere('is_tl', true));
+    }
 
     /** "Developer · Development", or null when the admin filled in nothing. */
     public function work(): ?string

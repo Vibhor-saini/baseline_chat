@@ -66,7 +66,7 @@ class Conversation extends Model
     public function members()
     {
         return $this->belongsToMany(User::class, 'group_members')
-            ->withPivot('role', 'last_read_message_id')
+            ->withPivot('role', 'last_read_message_id', 'tl_id')
             ->withTimestamps();
     }
 

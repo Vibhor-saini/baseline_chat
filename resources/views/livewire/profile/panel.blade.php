@@ -86,6 +86,9 @@
                 @if(auth()->user()->is_admin)
                     <span class="badge-admin">Admin</span>
                 @endif
+                @if(auth()->user()->is_tl)
+                    <span class="badge-admin">TL</span>
+                @endif
             </div>
 
             {{-- Remove avatar (only when image set) --}}

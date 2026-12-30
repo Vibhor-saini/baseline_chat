@@ -48,7 +48,7 @@
                                 @else
                                     <span class="adm-avatar" aria-hidden="true" style="background: {{ $row->chatColor() }}">{{ $row->chatInitial() }}</span>
                                 @endif
-                                <span>{{ $row->name }}@if ($row->description)<span class="adm-line">{{ Str::limit($row->description, 90) }}</span>@endif</span>
+                                <span>{{ $row->name }}@if ($row->description)<span class="adm-line">{{ Str::limit($row->description, 90) }}</span>@endif @if ($names = $row->members->where('is_tl', true)->pluck('name')->join(', '))<span class="adm-line">TL: {{ $names }}</span>@endif</span>
                             </div>
                         </td>
                         <td>
@@ -97,7 +97,16 @@
 
                 <x-admin.field name="name" label="Team name" placeholder="e.g. Avengers" maxlength="60" autocomplete="off" autofocus />
                 <x-admin.field name="description" label="Description" placeholder="What does this team do? (optional)" maxlength="500" autocomplete="off" />
-                @unless ($teamId) @include('livewire.admin.teams-people', ['label' => 'People']) @endunless
+                @unless ($teamId) @include('livewire.admin.teams-people', ['label' => 'People'])
+                <div class="adm-field">
+                    <label for="team-tl">Team lead (TL)</label>
+                    <select id="team-tl" wire:model="tl" class="adm-input">
+                        <option value="">No TL: everyone adds their own TOD</option>
+                        @foreach ($tls as $user) <option value="{{ $user->id }}">{{ $user->name }}</option> @endforeach
+                    </select>
+                    <p class="adm-hint">Choose the people first. The TL adds the TOD of all of them. You can change it for each person later.</p>
+                </div>
+                @endunless
 
                 <div class="adm-box-end">
                     <button type="button" class="adm-btn" wire:click="close">Cancel</button>
@@ -116,6 +125,7 @@
                     <div>
                         <h2 id="teamBoxTitle">{{ $team->name }}</h2>
                         <p>{{ $members->count() }} {{ Str::plural('person', $members->count()) }}. A team admin can change the team's name, photo and who can write.</p>
+                        <p>Under "TOD", choose who is the TL and who works under them. The TL adds the TOD of those people, the others add their own.</p>
                     </div>
                     <button type="button" class="adm-close" wire:click="close" aria-label="Close">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -123,6 +133,7 @@
                 </div>
 
                 @if ($members->isNotEmpty())
+                @php $leadIds = $tls->pluck('id'); @endphp
                 <ul class="adm-members">
                     @foreach ($members as $member)
                         @php $leads = $member->pivot->role === 'admin'; @endphp
@@ -132,6 +143,17 @@
                                 <span>{{ $member->name }}@if ($member->id === auth()->id()) <small>(you)</small>@endif @if ($member->isSuspended()) <small>Suspended</small>@endif @if ($member->work())<span class="adm-work">{{ $member->work() }}</span>@endif</span>
                             </div>
                             @if ($leads)<span class="adm-tag adm-tag--admin">Team admin</span>@endif
+                            @php $under = ! $member->is_tl && $leadIds->contains($member->pivot->tl_id) ? $member->pivot->tl_id : null; @endphp
+                            <label class="adm-tod" wire:key="tod-{{ $member->id }}-{{ $member->is_tl ? 'tl' : ($under ?? 'own') }}">
+                                <span>TOD</span>
+                                <select class="adm-input" wire:change="setTod({{ $member->id }}, $event.target.value)" aria-label="Who adds the TOD of {{ $member->name }}">
+                                    <option value="own" @selected(! $member->is_tl && ! $under)>{{ $member->is_admin ? 'Not needed' : 'Adds their own' }}</option>
+                                    <option value="tl" @selected($member->is_tl)>Is a TL</option>
+                                    @foreach ($tls as $lead)
+                                        @if ($lead->id !== $member->id)<option value="{{ $lead->id }}" @selected($under === $lead->id)>Under {{ $lead->name }}</option>@endif
+                                    @endforeach
+                                </select>
+                            </label>
                             <button type="button" class="adm-link" wire:click="setAdmin({{ $member->id }}, {{ $leads ? 'false' : 'true' }})">{{ $leads ? 'Remove as admin' : 'Make admin' }}</button>
                             <button type="button" class="adm-link adm-link--danger" wire:click="removePerson({{ $member->id }})"
                                     wire:confirm="{{ $member->id === auth()->id() ? 'You' : 'They' }} will no longer see this team or its messages."
@@ -143,6 +165,15 @@
 
                 <form wire:submit="addPeople">
                     @include('livewire.admin.teams-people', ['label' => 'Add people'])
+                    @if ($anyone && $tls->isNotEmpty())
+                    <div class="adm-field">
+                        <label for="team-under">They work under</label>
+                        <select id="team-under" wire:model="tl" class="adm-input">
+                            <option value="">No TL: they add their own TOD</option>
+                            @foreach ($tls as $lead) <option value="{{ $lead->id }}">{{ $lead->name }} (TL)</option> @endforeach
+                        </select>
+                    </div>
+                    @endif
                     <div class="adm-box-end">
                         <button type="button" class="adm-btn" wire:click="close">Done</button>
                         @if ($anyone)

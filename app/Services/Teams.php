@@ -16,10 +16,10 @@ use Illuminate\Validation\ValidationException;
  */
 class Teams
 {
-    /** @param int[] $userIds */
-    public static function create(string $name, ?string $description, array $userIds): Conversation
+    /** @param int[] $userIds @param ?int $leadId one of them, who becomes the TL of all the others */
+    public static function create(string $name, ?string $description, array $userIds, ?int $leadId = null): Conversation
     {
-        $team = DB::transaction(function () use ($name, $description, $userIds) {
+        $team = DB::transaction(function () use ($name, $description, $userIds, $leadId) {
             $team = new Conversation([
                 'is_group' => true, 'name' => $name, 'description' => $description,
                 'created_by' => auth()->id(), 'status' => 'accepted', 'last_message_at' => now(),
@@ -28,6 +28,10 @@ class Teams
             AdminActivity::record('team.created', null, ['team' => $name]);
             $team->addSystemLine(auth()->user()->name . ' created the team', auth()->id());
             self::admit($team, $userIds);
+            if ($leadId && in_array($leadId, $userIds, true)) {
+                self::makeLead(User::findOrFail($leadId));
+                self::putUnder($team, $userIds, $leadId);
+            }
 
             return $team;
         });
@@ -37,9 +41,13 @@ class Teams
     }
 
     /** @param int[] $userIds people who are in the team already are skipped */
-    public static function add(Conversation $team, array $userIds, string $errorKey = 'people'): void
+    public static function add(Conversation $team, array $userIds, string $errorKey = 'people', ?int $leadId = null): void
     {
-        DB::transaction(fn () => self::admit(self::lock($team), $userIds, $errorKey));
+        DB::transaction(function () use ($team, $userIds, $errorKey, $leadId) {
+            $new = array_diff($userIds, $team->recipientIds(0));
+            self::admit($team = self::lock($team), $userIds, $errorKey);
+            if ($leadId) self::putUnder($team, $new, $leadId);
+        });
         self::tell($team);
     }
 
@@ -69,6 +77,52 @@ class Teams
             }
         });
         self::tell($team);
+    }
+
+    /** Who adds the TOD of this person: 'tl' = they are a TL, 'own' = they do it themselves, or the id of their TL. */
+    public static function setTod(Conversation $team, User $user, string $who): void
+    {
+        DB::transaction(function () use ($team, $user, $who) {
+            $team = self::lock($team);
+            if (! $team->roleOf($user->id)) return;
+            if ($who === 'tl') {
+                self::makeLead($user);
+                return;
+            }
+            if ($user->is_tl) {
+                $user->forceFill(['is_tl' => false])->save();
+                AdminActivity::record('tl.removed', $user);
+            }
+            if ($who !== 'own') {
+                self::putUnder($team, [$user->id], (int) $who);
+            } elseif ($team->members()->whereKey($user->id)->whereNotNull('group_members.tl_id')->exists()) {
+                $team->members()->updateExistingPivot($user->id, ['tl_id' => null]);
+                AdminActivity::record('team.tl-removed', $user, ['team' => $team->name]);
+            }
+        });
+        self::tell($team);
+    }
+
+    private static function makeLead(User $user): void
+    {
+        if ($user->is_tl) return;
+        $user->forceFill(['is_tl' => true])->save();
+        AdminActivity::record('tl.given', $user);
+    }
+
+    /** TLs stay on their own, and so do app admins when several people are put under a TL at once. @param int[] $userIds */
+    private static function putUnder(Conversation $team, array $userIds, int $leadId): void
+    {
+        $lead = $team->members()->where('is_tl', true)->find($leadId);
+        if (! $lead) return;
+        $people = $team->members()->whereKey(array_diff($userIds, [$leadId]))->where('is_tl', false)
+            ->when(count($userIds) > 1, fn ($q) => $q->where('is_admin', false))
+            ->where(fn ($q) => $q->whereNull('group_members.tl_id')->orWhere('group_members.tl_id', '!=', $leadId))->orderBy('name')->get();
+        if ($people->isEmpty()) return;
+
+        foreach ($people as $person) $team->members()->updateExistingPivot($person->id, ['tl_id' => $leadId]);
+        AdminActivity::record('team.tl-given', $people->count() === 1 ? $people->first() : null,
+            ['team' => $team->name, 'tl' => $lead->name] + ($people->count() > 1 ? ['people' => $people->pluck('name')->all()] : []));
     }
 
     public static function rename(Conversation $team, string $name, ?string $description): void

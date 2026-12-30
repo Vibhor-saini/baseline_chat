@@ -83,6 +83,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     // ── Regular user routes ───────────────────────────────────────────────
+    // Admins see everyone's hours, the others only their own
+    Route::get('/tod-report', \App\Livewire\TodReport::class)->name('tod.report');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

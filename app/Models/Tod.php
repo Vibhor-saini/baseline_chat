@@ -19,19 +19,20 @@ class Tod extends Model
 
     /** Every field of a project: its label, and the kinds it is asked for. */
     public const FIELDS = [
-        'client'          => ['Client name', ['online', 'both']],
+        'client'          => ['Client name', ['online', 'offline', 'both']],
         'project'         => ['Client project name', ['online', 'both']],
-        'upwork'          => ['Upwork ID name', ['online', 'both']],
+        'upwork'          => ['Upwork ID name', ['online', 'offline', 'both']],
         'online_hours'    => ['Online hours', ['online', 'both']],
         'online_task'     => ['Online task', ['online', 'both']],
         'offline_project' => ['Offline project name', ['online', 'offline', 'both']],
         'offline_hours'   => ['Offline hours', ['online', 'offline', 'both']],
         'offline_task'    => ['Offline task', ['online', 'offline', 'both']],
+        'note'            => ['Note', ['online', 'offline', 'both']],
     ];
 
     protected $fillable = ['conversation_id', 'user_id', 'day', 'projects'];
 
-    protected $casts = ['user_id' => 'integer', 'day' => 'date:Y-m-d', 'projects' => 'array'];
+    protected $casts = ['user_id' => 'integer', 'filled_by' => 'integer', 'day' => 'date:Y-m-d', 'projects' => 'array'];
 
     public function user() { return $this->belongsTo(User::class); }
 
@@ -39,6 +40,12 @@ class Tod extends Model
     public static function today(): string
     {
         return now()->subHours(6)->toDateString();
+    }
+
+    /** Saturday and Sunday are off. Someone who works then can add a TOD, nobody has to. */
+    public static function isDayOff(string $day): bool
+    {
+        return \Carbon\Carbon::parse($day)->isWeekend();
     }
 
     public static function emptyProject(): array
@@ -51,19 +58,52 @@ class Tod extends Model
         return in_array($kind, self::FIELDS[$field][1], true);
     }
 
-    /** An online project can have some offline billing too, but doesn't have to. */
+    /** A note is never needed, nor the client of offline work. An online project can have some offline billing too, but doesn't have to. */
     public static function isExtra(string $kind, string $field): bool
     {
-        return $kind === 'online' && str_starts_with($field, 'offline_');
+        return $field === 'note' || $kind === 'online' && str_starts_with($field, 'offline_')
+            || $kind === 'offline' && in_array($field, ['client', 'upwork'], true);
     }
 
-    /** The fields to show for a project, in parts: the online billing, then the offline billing. */
-    public static function parts(callable $shown): array
+    /** Has more than one line. */
+    public static function isLong(string $field): bool
     {
-        $fields  = array_filter(array_keys(self::FIELDS), $shown);
-        $offline = array_filter($fields, fn ($field) => str_starts_with($field, 'offline_'));
+        return $field === 'note' || str_ends_with($field, '_task');
+    }
 
-        return array_filter([array_diff($fields, $offline), $offline]);
+    /** How a project is really billed, for its status: an online one can have offline work too. */
+    public static function statuses(array $project): array
+    {
+        $kind = $project['kind'] ?? 'online';
+        if ($kind === 'both' || ($kind === 'online' && array_filter(array_intersect_key($project, array_flip(['offline_project', 'offline_hours', 'offline_task']))))) return ['online', 'offline'];
+
+        return [$kind];
+    }
+
+    /** What the TOD shows of a project, the same lines for everyone: [[label, text or null], …] */
+    public static function lines(array $project): array
+    {
+        $get   = fn (string $field) => $project[$field] ?? null;
+        $ways  = self::statuses($project);
+        $two   = count($ways) > 1;
+        $lines = [['Client name', $get('client')], ['Project name', $get($ways[0] === 'online' ? 'project' : 'offline_project')], ['Upwork', $get('upwork')]];
+        foreach ($ways as $way) {
+            $label = ucfirst($way);
+            if ($two && $way === 'offline' && $get('offline_project') && $get('offline_project') !== $get('project')) $lines[] = ['Offline project', $get('offline_project')];
+            $lines[] = [$two ? "$label task" : 'Task', $get("{$way}_task")];
+            $lines[] = ["$label hours", $get("{$way}_hours")];
+        }
+        if ($get('note')) $lines[] = ['Note', $get('note')];
+
+        return $lines;
+    }
+
+    /** The fields to ask for a project, in parts with a line between them. */
+    public static function parts(string $kind): array
+    {
+        if ($kind === 'offline') return [['client', 'offline_project', 'upwork', 'offline_hours', 'offline_task'], ['note']];
+
+        return [['client', 'project', 'upwork', 'online_hours', 'online_task'], ['offline_project', 'offline_hours', 'offline_task'], ['note']];
     }
 
     /** @param string $which 'online' | 'offline' */

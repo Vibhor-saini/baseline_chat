@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Admin\Users\Create;
+use App\Livewire\Admin\Users\Edit;
 use App\Livewire\Admin\Users\Import;
 use App\Models\Conversation;
+use App\Models\AdminActivity;
 use App\Models\User;
 use App\Services\UserCsv;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,6 +66,21 @@ class ImportUsersTest extends TestCase
         $page->call('downloadPasswords')->assertFileDownloaded('new-users-' . now()->format('Y-m-d') . '.csv');
     }
 
+    public function test_a_team_lead_is_added_changed_and_written_down(): void
+    {
+        $this->page("name,email,role\nTara Lead,tara@team.test,TL\n")->assertSee('TL')->call('import');
+        $tara = User::firstWhere('email', 'tara@team.test');
+        $this->assertSame([true, false, 'TL'], [$tara->is_tl, $tara->is_admin, $tara->roleName()]);
+        $this->actingAs($tara)->get('/users')->assertRedirect(route('chat.index'));   // a TL is no admin
+
+        Livewire::actingAs($this->admin)->test(Edit::class, ['user' => $tara])->assertSet('is_tl', true)->assertSee('Team lead (TL)')->set('is_tl', false)->call('update')->assertHasNoErrors();
+        $this->assertSame('Member', $tara->fresh()->roleName());
+        Livewire::test(Create::class)->set('name', 'Omar Lead')->set('email', 'omar@team.test')->set('password', 'Str0ng-pass-word!')->set('is_tl', true)->call('save')->assertHasNoErrors();
+        $this->assertTrue(User::firstWhere('email', 'omar@team.test')->is_tl);
+        $this->assertSame(['Added Omar Lead as a TL', 'Removed the TL role from Tara Lead'], AdminActivity::latest('id')->take(2)->get()->map->sentence()->all());
+        $this->flushSession()->actingAs($this->admin)->get('/users')->assertOk()->assertSee('adds the TOD of the people under them');
+    }
+
     public function test_each_bad_line_says_what_is_wrong(): void
     {
         $this->assertSame([
@@ -70,7 +88,7 @@ class ImportUsersTest extends TestCase
             'Email is not valid',
             'Email is missing',
             'Name must be at least 3 letters',
-            'Role must be admin or member',
+            'Role must be admin, tl or member',
             null,
             'Same email as line 7',
             'This is the example from the sample file',

@@ -44,6 +44,43 @@ class TeamTest extends TestCase
         return Message::where('conversation_id', $team->id)->where('type', 'system')->orderBy('id')->pluck('body')->all();
     }
 
+    public function test_an_admin_chooses_the_team_lead_and_who_works_under_them(): void
+    {
+        $lead = fn (Conversation $team, User $user) => $team->members()->find($user->id)->pivot->tl_id;
+        $sana = User::factory()->create(['name' => 'Sana', 'account_status' => 'active']);
+
+        // In a new team everyone is under the TL, except the admin
+        $page = Livewire::actingAs($this->boss)->test(ManageTeams::class)->call('openForm')->set('name', 'Avengers')
+            ->set('people', [(string) $this->boss->id, (string) $this->ravi->id, (string) $this->meena->id])->set('tl', (string) $this->ravi->id)->call('save')->assertHasNoErrors()->assertSee('TL: Ravi');
+        $team = Conversation::teams()->sole();
+        $this->assertTrue($this->ravi->fresh()->is_tl);
+        $this->assertSame([null, null, $this->ravi->id], [$lead($team, $this->boss), $lead($team, $this->ravi), $lead($team, $this->meena)]);
+
+        // More people: under the only TL, unless another choice is made
+        $page->call('openPeople', $team->id)->assertSee('Under Ravi')->assertSet('tl', (string) $this->ravi->id)->set('people', [(string) $sana->id])->call('addPeople');
+        $this->assertSame($this->ravi->id, $lead($team, $sana));
+        $page->call('setTod', $sana->id, 'own');
+        $this->assertNull($lead($team, $sana));
+
+        // A second TL takes Meena over; someone who is no TL or not in the team can not
+        $page->call('setTod', $this->meena->id, (string) $this->boss->id)->call('setTod', $this->meena->id, '9999');
+        $this->assertSame($this->ravi->id, $lead($team, $this->meena));
+        $page->call('setTod', $sana->id, 'tl')->assertSee('Under Sana')->assertSet('tl', '')->call('setTod', $this->meena->id, (string) $sana->id);
+        $this->assertSame([$this->meena->id => [$sana->id => 'Sana']], \App\Services\TodLeads::of([$this->boss->id, $this->ravi->id, $this->meena->id]));
+        $this->assertSame([$this->meena->id], \App\Services\TodLeads::people($team->id, $sana->id));
+
+        // No TL anymore, or gone from the team: nobody is under them
+        $page->call('setTod', $sana->id, 'own');
+        $this->assertSame([], \App\Services\TodLeads::of([$this->meena->id]));
+        $page->call('setTod', $sana->id, 'tl');
+        $this->assertCount(1, \App\Services\TodLeads::of([$this->meena->id]));
+        $page->call('removePerson', $sana->id);
+        $this->assertSame([], \App\Services\TodLeads::of([$this->meena->id]));
+
+        Livewire::test(Activity::class)->assertSee('Put Meena under the TL Sana in the team Avengers')->assertSee('Made Ravi a TL')->assertSee('Took Sana away from their TL in the team Avengers');
+        Livewire::actingAs($this->ravi)->test(ManageTeams::class)->call('openPeople', $team->id)->assertForbidden();
+    }
+
     public function test_an_admin_makes_a_team_and_chooses_its_people(): void
     {
         $page = Livewire::actingAs($this->boss)->test(ManageTeams::class)->assertSee('No teams yet')
