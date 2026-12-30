@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Livewire\Chat\Index as Chat;
+use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\AiProblem;
 use App\Models\User;
+use App\Services\ChatSummary;
 use App\Services\Gemini;
 use App\Services\ReplyIdeas;
 use App\Services\TaskFinder;
@@ -73,6 +75,20 @@ class AiController extends Controller
         $found = $this->message($request, $message);
 
         return $this->answer(fn () => ['replies' => $ideas->for($found, $request->user()->id)]);
+    }
+
+    /** What a part of one of my chats was about. Only I see it, and nothing is saved. */
+    public function summary(Request $request, int $conversation, ChatSummary $summary): JsonResponse
+    {
+        $data = $request->validate([
+            'range' => ['required', 'string', Rule::in(array_keys(ChatSummary::RANGES))],
+            'from'  => ['required_if:range,new', 'integer', 'min:1'],
+        ]);
+        $me   = $request->user()->id;
+        $chat = Conversation::accepted()->withParticipant($me)->find($conversation);
+        abort_unless($chat, 404);
+
+        return $this->answer(fn () => ['summary' => $summary->of($chat, $me, $data['range'], (int) ($data['from'] ?? 0))]);
     }
 
     /** What is said in a voice message. Written down once, then kept for everyone in the chat who asks. */

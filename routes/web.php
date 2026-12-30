@@ -29,6 +29,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // Presence ping — updates last_seen, called by chat.js
     Route::post('/presence/ping', [PresenceController::class, 'ping'])->name('presence.ping');
+    Route::post('/chat/delivered', [PresenceController::class, 'delivered'])->name('chat.delivered');
 
     // Card (title, picture) for the first link in a chat message
     Route::post('/chat/messages/{message}/link-preview', [LinkPreviewController::class, 'store'])
@@ -48,6 +49,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->whereNumber('message')->name('chat.ai.voice');
         Route::post('/chat/messages/{message}/replies', [\App\Http\Controllers\AiController::class, 'replies'])
             ->whereNumber('message')->name('chat.ai.replies');
+        Route::post('/chat/{conversation}/summary', [\App\Http\Controllers\AiController::class, 'summary'])
+            ->whereNumber('conversation')->name('chat.ai.summary');
     });
 
     // ── Admin routes ──────────────────────────────────────────────────────

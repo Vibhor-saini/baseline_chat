@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Models\User;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -50,15 +51,17 @@ class UserProfileUpdated implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
-        $hidden = DB::table('users')->where('id', $this->userId)->where('show_last_seen', false)->exists();
+        $user   = User::find($this->userId, ['id', 'show_last_seen', 'status_quote', 'status_quote_until']);
+        $hidden = $user?->show_last_seen === false;
 
         return [
             'userId'      => $this->userId,
             'avatarUrl'   => $this->avatarUrl,
-            // Someone hiding their online status shares their name and photo only
+            // Someone hiding their online status shares their name, photo and own words only
             'status'      => $hidden ? 'hidden' : $this->status,
             'name'        => $this->name,
             'statusQuote' => $this->statusQuote,
+            'statusUntil' => $user?->status_quote_until?->toIso8601String(),
         ];
     }
 }

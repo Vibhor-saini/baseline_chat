@@ -19,7 +19,7 @@
         @include('livewire.chat.partials.person-avatar', ['id' => $person->id, 'name' => $person->name, 'photo' => $person->profile_image])
         <div class="people-row-main">
           <div class="people-row-name">{{ $person->name }}</div>
-          @if($person->status_quote)<div class="people-row-sub">{{ $person->status_quote }}</div>@endif
+          @if($person->statusNote() !== '')<div class="people-row-sub">{{ $person->statusNote() }}</div>@endif
         </div>
       </div>
     </div>

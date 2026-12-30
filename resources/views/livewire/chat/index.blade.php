@@ -529,9 +529,20 @@
                 data-last-seen="{{ $selectedConversation->otherUser()->lastSeenTextFor(auth()->user()) }}">
             <span class="status-dot" id="chat-header-status-dot"></span>
             <span id="chat-header-status-text">{{ $selectedConversation->otherUser()->lastSeenTextFor(auth()->user()) }}</span>
+            @php $note = $selectedConversation->otherUser()->statusNote(); @endphp
+            <span class="status-note" id="chat-header-note" title="{{ $note }}" data-until="{{ $selectedConversation->otherUser()->status_quote_until?->toIso8601String() }}" @if($note === '') hidden @endif>{{ $note }}</span>
           </span>
           @endif
         </div>
+
+        {{-- What was this chat about? The panel is at the end of this page (ai.js) --}}
+        @if($activeTab === 'chat' && \App\Services\Gemini::ready())
+        <button type="button" class="chat-header-search-btn chat-header-summary-btn" id="summaryBtn" data-summary-open
+                data-chat="{{ $selectedConversationId }}" data-new="{{ $newWhenOpened['count'] }}" data-from="{{ $newWhenOpened['from'] }}"
+                title="Summary by AI" aria-label="Summary of this chat by AI" aria-expanded="false" aria-controls="summaryPanel" wire:key="summary-btn-{{ $selectedConversationId }}">
+          <svg width="18" height="18" aria-hidden="true"><use href="#ic-ai"/></svg>
+        </button>
+        @endif
 
         {{-- Search icon button (only show on Chat tab) --}}
         @if($activeTab === 'chat')
@@ -588,6 +599,17 @@
           </button>
         </div>
         @endforeach
+      </div>
+      @endif
+      {{-- Many new messages: offer to sum them up --}}
+      @if($newWhenOpened['count'] >= 10 && \App\Services\Gemini::ready())
+      <div class="join-bar summary-bar" id="summaryBar" wire:key="summary-bar-{{ $selectedConversationId }}-{{ $newWhenOpened['from'] }}" x-data="{ open: true }" x-show="open">
+        <svg width="15" height="15" aria-hidden="true"><use href="#ic-ai"/></svg>
+        <span>{{ $newWhenOpened['count'] }} new messages</span>
+        <button type="button" data-summary-open="new" x-on:click="open = false">Summarise</button>
+        <button type="button" class="pinned-bar-close" x-on:click="open = false" title="Close" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
       @endif
       {{-- Messages Area --}}
@@ -1709,6 +1731,10 @@
     <div class="find-results" id="findResults"></div>
   </aside>
 
+  @if(\App\Services\Gemini::ready())
+  @include('livewire.chat.partials.summary-panel')
+  @endif
+
 </div>
 
 {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
@@ -1986,7 +2012,7 @@
     </div>
 
     {{-- Status quote --}}
-    <div class="upc-quote" id="upcQuote" style="display:none"></div>
+    <div class="upc-quote" id="upcQuote" hidden></div>
   </div>
 </div>
 

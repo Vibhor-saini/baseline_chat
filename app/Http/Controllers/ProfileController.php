@@ -87,7 +87,8 @@ class ProfileController extends Controller
             'status_label' => $isOnline
                 ? \App\Enums\UserStatus::from($status)->label()
                 : 'Offline',
-            'status_quote' => $user->status_quote ?? '',
+            'status_quote' => $user->statusNote(),
+            'status_until' => $user->statusNote() !== '' ? $user->status_quote_until?->toIso8601String() : null,
             'avatar_url'   => $user->profile_image
                 ? Storage::url($user->profile_image)
                 : null,

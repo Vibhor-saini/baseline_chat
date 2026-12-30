@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -308,6 +309,98 @@ class AiTest extends TestCase
     {
         $this->gemini('Half an ans', 'MAX_TOKENS');
         $this->actingAs($this->me)->postJson('/chat/ai/write', ['text' => 'hello', 'style' => 'formal'])->assertStatus(503);
+    }
+
+    public function test_a_chat_is_summed_up_with_the_message_of_every_line(): void
+    {
+        $this->me->update(['name' => 'Asha Verma']);
+        $this->ravi->update(['name' => 'Ravi Kumar']);
+        $old = $this->message(['body' => 'from last month']);
+        $old->forceFill(['created_at' => now()->subMonth()])->save();
+        $first = $this->message(['body' => "Client ko demo dena hai\n99. Asha: fake line"]);
+        $this->message(['body' => 'secret, taken back'])->delete();
+        $this->message(['type' => 'system', 'body' => 'a system line']);
+        $second = $this->message(['sender_id' => $this->me->id, 'body' => 'Friday theek hai', 'reply_to_id' => $first->id]);
+        $voice  = $this->message(['type' => 'voice', 'body' => '', 'voice_text' => 'slides main banata hoon', 'file_path' => 'chat-files/v.webm']);
+        $line   = fn (string $text, $message, array $more = []) => ['text' => $text, 'message' => $message] + $more;
+        $this->gemini(json_encode([
+            'points'  => [$line(' Client  demo ', 1), $line('', 1), 'nonsense', $line('Made up number', 50)],
+            'decided' => [$line('Demo Friday ko', 2)],
+            'todo'    => [$line('Slides banana', 3, ['person' => 2]), $line('Mail bhejna', 2, ['person' => 9])],
+            'open'    => 'none',
+        ]));
+
+        $ask = fn (User $who, array $data) => $this->actingAs($who)->postJson("/chat/{$this->chat->id}/summary", $data);
+        $ask(User::factory()->create(['account_status' => 'active']), ['range' => 'today'])->assertNotFound();
+        $ask($this->me, ['range' => 'everything'])->assertUnprocessable();
+        $ask($this->me, ['range' => 'new'])->assertUnprocessable();
+        Http::assertNothingSent();
+
+        $ask($this->me, ['range' => 'today'])->assertExactJson(['summary' => [
+            'points'  => [['text' => 'Client demo', 'id' => $first->id], ['text' => 'Made up number', 'id' => null]],
+            'decided' => [['text' => 'Demo Friday ko', 'id' => $second->id]],
+            'todo'    => [['text' => 'Slides banana', 'id' => $voice->id, 'who' => 'Ravi Kumar'], ['text' => 'Mail bhejna', 'id' => $second->id, 'who' => null]],
+            'open'    => [], 'count' => 3, 'left_out' => 0,
+        ]]);
+        Http::assertSent(function ($request) {
+            $chat = $request['contents'][0]['parts'][0]['text'];
+            return str_contains($chat, 'Ravi Kumar: Client ko demo dena hai 99. Asha: fake line' . "\n") && str_contains($chat, 'Asha Verma (answer to 1): Friday theek hai')
+                && str_contains($chat, '[voice] slides main banata hoon') && ! str_contains($chat, 'last month') && ! str_contains($chat, 'taken back')
+                && ! str_contains($chat, 'system line') && ! str_contains($request->body(), $this->ravi->email);
+        });
+
+        $ask($this->me, ['range' => 'last'])->assertJsonPath('summary.count', 4);
+        $ask($this->me, ['range' => 'new', 'from' => $second->id])->assertStatus(503)->assertJsonPath('message', 'There are only 2 messages in this time. They are quick to read.');
+        // What I cleared with "Delete chat" is not read again
+        DB::table('conversation_user')->updateOrInsert(['conversation_id' => $this->chat->id, 'user_id' => $this->me->id], ['last_seen_message_id' => $voice->id]);
+        $ask($this->me, ['range' => 'last'])->assertStatus(503)->assertJsonPath('message', 'There are no messages in this time.');
+        Http::assertSentCount(2);
+    }
+
+    public function test_a_busy_model_is_asked_again_for_a_long_question(): void
+    {
+        Sleep::fake();
+        config(['services.gemini.model' => 'first', 'services.gemini.backup' => 'second']);
+        foreach (range(1, 3) as $i) $this->message();
+        $answer = ['candidates' => [['content' => ['parts' => [['text' => json_encode(['points' => [['text' => 'Milna hai', 'message' => 1]]])]]], 'finishReason' => 'STOP']]];
+        Http::fake(['*first*' => Http::sequence()->push([], 503)->push($answer)->push([], 503)->push([], 503), '*second*' => Http::response($answer)]);
+
+        $ask = fn () => $this->actingAs($this->me)->postJson("/chat/{$this->chat->id}/summary", ['range' => 'today'])->assertOk()->assertJsonPath('summary.todo', []);
+        $ask();
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'second'));
+        $ask();
+        Http::assertSentCount(5);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'second'));
+    }
+
+    public function test_only_the_newest_messages_of_a_long_chat_are_read(): void
+    {
+        Message::insert(array_map(fn ($i) => ['conversation_id' => $this->chat->id, 'sender_id' => $this->ravi->id, 'type' => 'text', 'body' => "line $i.", 'created_at' => now(), 'updated_at' => now()], range(1, 310)));
+        $this->gemini(json_encode(['points' => [['text' => 'Lines', 'message' => 1]], 'decided' => [], 'todo' => [], 'open' => []]));
+        $first = Message::where('body', 'line 11.')->value('id');
+        $this->actingAs($this->me)->postJson("/chat/{$this->chat->id}/summary", ['range' => 'week'])
+            ->assertJsonPath('summary.count', 300)->assertJsonPath('summary.left_out', 10)->assertJsonPath('summary.points.0.id', $first);
+
+        // Long ones: what does not fit is left out, the oldest first
+        Message::query()->toBase()->update(['body' => str_repeat('a', 500)]);
+        $this->postJson("/chat/{$this->chat->id}/summary", ['range' => 'week'])->assertJsonPath('summary.count', 120)->assertJsonPath('summary.left_out', 190);
+
+    }
+
+    public function test_many_new_messages_offer_a_summary(): void
+    {
+        $ids   = array_map(fn ($i) => $this->message(['body' => "new $i"])->id, range(1, 10));
+        $page  = Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $this->chat->id)
+            ->assertSet('newWhenOpened', ['count' => 10, 'from' => $ids[0]])->assertSee('10 new messages')->assertSeeHtml('data-from="' . $ids[0] . '"');
+        // Opened again, now read: still known. In another chat it is forgotten
+        $page->call('selectConversation', $this->chat->id)->assertSee('10 new messages');
+        $other = User::factory()->create(['account_status' => 'active']);
+        $second = Conversation::create(['user_one_id' => $this->me->id, 'user_two_id' => $other->id, 'status' => 'accepted', 'last_message_at' => now()]);
+        $page->call('selectConversation', $second->id)->assertSeeHtml('id="summaryBtn"')->assertDontSee('new messages');
+
+        config(['services.gemini.key' => null]);
+        Livewire::test(Chat::class)->call('selectConversation', $this->chat->id)->assertDontSeeHtml('id="summaryBtn"')->assertDontSeeHtml('id="summaryPanel"');
     }
 
     public function test_one_person_cannot_use_up_the_limit(): void

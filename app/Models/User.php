@@ -26,6 +26,7 @@ class User extends Authenticatable
         'last_seen',
         'profile_image',
         'status_quote',
+        'status_quote_until', // the text is not shown after this
         'status',
         'status_manually_set',
         'show_last_seen',
@@ -50,6 +51,7 @@ class User extends Authenticatable
         'is_tl'               => 'boolean',
         'tl_level'            => 'integer',
         'last_seen'           => 'datetime',
+        'status_quote_until'  => 'datetime',
         'status'              => \App\Enums\UserStatus::class,
         'status_manually_set' => 'boolean',
         'show_last_seen'      => 'boolean',
@@ -155,6 +157,12 @@ class User extends Authenticatable
     {
         return $this->id === $viewer->id
             || ($this->show_last_seen !== false && $viewer->show_last_seen !== false);
+    }
+
+    /** Their own words, such as "In a meeting"; empty when there are none or their time is over. */
+    public function statusNote(): string
+    {
+        return $this->status_quote_until?->isPast() ? '' : trim((string) $this->status_quote);
     }
 
     /** What $viewer may read under this person's name. */

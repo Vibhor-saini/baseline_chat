@@ -24,6 +24,13 @@ class Panel extends Component
     public bool $isOpen         = false;
     public string $name           = '';
     public string $statusQuote    = '';
+
+    /** When the status text goes away by itself (a key of CLEAR_AFTER) */
+    public string $statusClear    = 'never';
+    public const CLEAR_AFTER = ['never' => "Don't clear", '30' => '30 minutes', '60' => '1 hour', '240' => '4 hours', 'today' => 'Today', 'week' => 'This week'];
+
+    /** One click fills in the text and its time: [text, CLEAR_AFTER] */
+    public const STATUS_IDEAS = [['In a meeting', '60'], ['Lunch break', '30'], ['Working from home', 'today'], ['On leave', 'today']];
     public string $status         = 'available';
 
     /** dark | light | system */
@@ -71,7 +78,7 @@ class Panel extends Component
     {
         $user              = auth()->user();
         $this->name        = $user->name;
-        $this->statusQuote = $user->status_quote ?? '';
+        $this->statusQuote = $user->statusNote();
 
         $rawStatus    = $user->status;
         $this->status = $rawStatus instanceof UserStatus
@@ -93,7 +100,6 @@ class Panel extends Component
     {
         return [
             'name'        => ['required', 'string', 'min:2', 'max:60'],
-            'statusQuote' => ['nullable', 'string', 'max:160'],
             'status'      => ['required', 'in:available,busy,away,dnd'],
             'avatarPath'  => ['nullable', 'string'],
         ];
@@ -193,7 +199,7 @@ class Panel extends Component
                 '', // Empty avatar URL
                 $this->status,
                 $this->name,
-                $this->statusQuote
+                $user->statusNote()
             ));
 
             $this->successMessage = 'Profile image removed!';
@@ -239,7 +245,7 @@ class Panel extends Component
 
             $avatarUrl = $user->profile_image ? Storage::url($user->profile_image) : '';
 
-            broadcast(new UserProfileUpdated($user->id, $avatarUrl, $newStatus, $user->name, $user->status_quote ?? ''));
+            broadcast(new UserProfileUpdated($user->id, $avatarUrl, $newStatus, $user->name, $user->statusNote()));
 
             $this->dispatch('status-changed', status: $newStatus);
 
@@ -250,8 +256,44 @@ class Panel extends Component
         }
     }
 
+    /** Shows my own words next to my name. An empty text removes them. */
+    public function saveStatusText(): void
+    {
+        $this->resetErrorBag('statusQuote');
+        $text = trim(preg_replace('/\s+/u', ' ', $this->statusQuote) ?? '');
+        if (mb_strlen($text) > 100) {
+            $this->addError('statusQuote', 'Keep it under 100 characters.');
+            return;
+        }
+
+        $user = auth()->user();
+        $user->update([
+            'status_quote'       => $text ?: null,
+            'status_quote_until' => $text === '' ? null : match ($this->statusClear) {
+                '30', '60', '240' => now()->addMinutes((int) $this->statusClear),
+                'today'           => today()->endOfDay(),
+                'week'            => today()->endOfWeek(),
+                default           => null,
+            },
+        ]);
+        $this->statusQuote = $text;
+        $this->statusClear = 'never';
+
+        try {
+            broadcast(new UserProfileUpdated($user->id, (string) $user->avatarUrl(), $user->status?->value ?? 'available', $user->name, $user->statusNote()));
+        } catch (\Throwable $e) {
+            Log::warning('[ProfilePanel] Status text broadcast failed: ' . $e->getMessage());
+        }
+    }
+
+    public function clearStatusText(): void
+    {
+        $this->statusQuote = '';
+        $this->saveStatusText();
+    }
+
     /**
-     * Save name, status quote, status, and optionally the pre-uploaded avatar.
+     * Save name, status, and optionally the pre-uploaded avatar.
      * No binary data is passed — the avatar path was set via setAvatarPath().
      */
     public function save(): void
@@ -279,7 +321,6 @@ class Panel extends Component
 
                 $user->update([
                     'name'                => $this->name,
-                    'status_quote'        => $this->statusQuote,
                     'status'              => $this->status,
                     'status_manually_set' => $isManual,
                     'profile_image'       => $newPath,
@@ -304,7 +345,7 @@ class Panel extends Component
         auth()->setUser($user->fresh());
 
         $avatarUrl = $newPath ? Storage::url($newPath) : '';
-        broadcast(new UserProfileUpdated(auth()->id(), $avatarUrl, $this->status, $this->name, $this->statusQuote));
+        broadcast(new UserProfileUpdated(auth()->id(), $avatarUrl, $this->status, $this->name, $user->statusNote()));
 
         if ($newPath !== $oldPath) {
             session()->forget('pending_avatar_path');
@@ -370,7 +411,7 @@ class Panel extends Component
             $avatarUrl,
             $user->status instanceof \App\Enums\UserStatus ? $user->status->value : ($user->status ?? 'available'),
             $user->name,
-            $user->status_quote ?? '',
+            $user->statusNote(),
         ));
 
         $this->currentPassword      = '';
@@ -410,7 +451,7 @@ class Panel extends Component
         try {
             // Other tabs and devices of this user, then the people they chat with
             broadcast(new \App\Events\PrivacyChanged($user->id, $this->showLastSeen));
-            broadcast(new UserProfileUpdated($user->id, (string) $user->avatarUrl(), $user->status?->value ?? 'available', $user->name, $user->status_quote ?? ''));
+            broadcast(new UserProfileUpdated($user->id, (string) $user->avatarUrl(), $user->status?->value ?? 'available', $user->name, $user->statusNote()));
         } catch (\Throwable $e) {
             Log::warning('[ProfilePanel] Privacy broadcast failed: ' . $e->getMessage());
         }

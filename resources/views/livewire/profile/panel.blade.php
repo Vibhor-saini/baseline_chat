@@ -135,6 +135,31 @@
             </button>
             @endforeach
         </div>
+
+        {{-- Their own words, such as "In a meeting" --}}
+        @php $statusNow = auth()->user()->statusNote(); $statusUntil = auth()->user()->status_quote_until; @endphp
+        <form class="pp-own-status" wire:submit="saveStatusText">
+            <label class="pp-field-label" for="statusTextInput">Your own text</label>
+            <input type="text" id="statusTextInput" wire:model="statusQuote" class="pp-input {{ $errors->has('statusQuote') ? 'pp-input--error' : '' }}"
+                   placeholder="For example: In a meeting" maxlength="100" autocomplete="off">
+            @error('statusQuote') <p class="pp-field-error" role="alert">{{ $message }}</p> @enderror
+            <div class="pp-ideas">
+                @foreach(self::STATUS_IDEAS as [$idea, $time])
+                <button type="button" x-data x-on:click="$wire.statusQuote = @js($idea); $wire.statusClear = @js($time)">{{ $idea }}</button>
+                @endforeach
+            </div>
+            <div class="pp-own-row">
+                <label for="statusClear">Remove after</label>
+                <select id="statusClear" wire:model="statusClear" class="pp-input">
+                    @foreach(self::CLEAR_AFTER as $key => $label) <option value="{{ $key }}">{{ $label }}</option> @endforeach
+                </select>
+                <button type="submit" class="pp-own-set" wire:loading.attr="disabled" wire:target="saveStatusText, clearStatusText">Set</button>
+            </div>
+            @if($statusNow !== '')
+            <p class="pp-own-now" role="status"><span>Others see: <b>{{ $statusNow }}</b>@if($statusUntil) <small>until {{ $statusUntil->isToday() ? $statusUntil->format('g:i A') : $statusUntil->format('l, j F') }}</small>@endif</span>
+                <button type="button" wire:click="clearStatusText">Remove</button></p>
+            @endif
+        </form>
     </div>
 
     {{-- ── Profile Form ────────────────────────────────────────────────── --}}
@@ -151,22 +176,6 @@
                    maxlength="60"
                    autocomplete="off">
             @error('name')
-                <p class="pp-field-error" role="alert">{{ $message }}</p>
-            @enderror
-        </div>
-
-        <div class="pp-field">
-            <label class="pp-field-label" for="profileBioInput">
-                <span>Status message</span>
-                <span class="pp-char-count">{{ mb_strlen($statusQuote) }}/160</span>
-            </label>
-            <textarea id="profileBioInput"
-                      wire:model.defer="statusQuote"
-                      class="pp-input pp-input--textarea {{ $errors->has('statusQuote') ? 'pp-input--error' : '' }}"
-                      placeholder="e.g. In a meeting until 3pm…"
-                      maxlength="160"
-                      rows="2"></textarea>
-            @error('statusQuote')
                 <p class="pp-field-error" role="alert">{{ $message }}</p>
             @enderror
         </div>

@@ -32,12 +32,15 @@ class TodReport
         $all = $this->tods()->when($userId, fn ($q) => $q->where('user_id', $userId))
             ->with('user:id,name,profile_image')->orderByDesc('day')->orderByDesc('id')->get()
             ->flatMap(function (Tod $tod) {
-                return array_map(function ($project) use ($tod) {
+                $day = $tod->day->toDateString();   // once for each TOD: reading a date is slow
+
+                return array_map(function ($project) use ($tod, $day) {
                     $offlineOnly = ($project['kind'] ?? '') === 'offline' && blank($project['client'] ?? null);
                     $name        = Str::squish((string) ($project[$offlineOnly ? 'offline_project' : 'client'] ?? ''));
 
                     return array_merge(array_fill_keys(array_keys(Tod::FIELDS), null), $project, [
                         'tod'           => $tod,
+                        'day'           => $day,
                         'client_key'    => ($offlineOnly ? 'offline:' : 'client:') . self::key($name),
                         'client_name'   => $name,
                         'offline_only'  => $offlineOnly,
@@ -88,7 +91,7 @@ class TodReport
 
         return $users->map(fn ($user, $id) => [
             'user'    => $user,
-            'days'    => $rows->get($id, collect())->unique(fn ($row) => $row['tod']->day->toDateString())->count(),
+            'days'    => $rows->get($id, collect())->unique('day')->count(),
             'missing' => $missing[$id]['days'] ?? [],
         ] + self::hours($rows->get($id, collect())))->sortBy(fn ($person) => mb_strtolower($person['user']->name))->values();
     }
@@ -101,7 +104,7 @@ class TodReport
     {
         $missed = $this->missing()->flatMap(fn ($of) => array_map(fn ($day) => ['day' => $day, 'user' => $of['user'], 'row' => null], $of['days']));
 
-        return $this->rows->map(fn ($row) => ['day' => $row['tod']->day->toDateString(), 'user' => $row['tod']->user, 'row' => $row])
+        return $this->rows->map(fn ($row) => ['day' => $row['day'], 'user' => $row['tod']->user, 'row' => $row])
             ->concat($missed)->sortByDesc('day')->values();
     }
 
@@ -180,8 +183,8 @@ class TodReport
     {
         $teams = Conversation::where('is_team', true)->when($this->teamId, fn ($q) => $q->whereKey($this->teamId))
             ->with(['members' => fn ($q) => $q->canSignIn()->needsTod()->when($this->userId, fn ($q) => $q->whereKey($this->userId))])->get();
-        $added = $this->tods()->get(['conversation_id', 'user_id', 'day'])
-            ->map(fn ($tod) => [$tod->conversation_id, $tod->user_id, $tod->day->toDateString()]);
+        $added = $this->tods()->toBase()->get(['conversation_id', 'user_id', 'day'])
+            ->map(fn ($tod) => [(int) $tod->conversation_id, (int) $tod->user_id, substr($tod->day, 0, 10)]);
         $done  = $added->mapWithKeys(fn ($tod) => ["$tod[1] $tod[2]" => true]);
         $days  = $added->groupBy(0)->map(fn ($tods) => $tods->pluck(2)->unique()
             ->filter(fn ($day) => $day < Tod::today() && ! Tod::isDayOff($day)));

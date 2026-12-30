@@ -5,11 +5,12 @@ namespace App\Services;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 /**
- * Asks Google Gemini to rewrite, translate or read one message.
+ * Asks Google Gemini to rewrite, translate, read or sum up messages.
  *
- * Only that one text is sent, and only after somebody pressed a button. The key
+ * Only the text that is needed is sent, and only after somebody pressed a button. The key
  * stays on the server. Without GEMINI_API_KEY in .env the buttons are not shown.
  */
 class Gemini
@@ -81,9 +82,12 @@ class Gemini
     {
         if (! self::ready()) throw new AiProblem('AI is not set up yet.');
 
-        // Google is often busy for a moment: then the other model gets the question, once
-        $reply = null;
-        foreach (array_unique(array_filter([config('services.gemini.model'), config('services.gemini.backup')])) as $model) {
+        // Google is often busy for a moment: then the other model gets the question, once.
+        // That one is slow with long questions, so there the first is asked again before it.
+        $reply  = null;
+        $again  = $seconds > 12;
+        $models = array_unique(array_filter([config('services.gemini.model'), config('services.gemini.backup')]));
+        while ($model = array_shift($models)) {
             try {
                 $reply = Http::withHeaders(['x-goog-api-key' => config('services.gemini.key')])
                     ->connectTimeout(5)->timeout($seconds)
@@ -99,6 +103,11 @@ class Gemini
             // Never the text or the key
             Log::warning('Gemini refused a request', ['model' => $model, 'status' => $reply->status(), 'reason' => $reply->json('error.status')]);
             if ($reply->status() !== 429 && ! $reply->serverError()) break;
+            if ($again && $reply->serverError()) {
+                $again = false;
+                array_unshift($models, $model);
+                Sleep::for(1)->second();
+            }
         }
 
         if (! $reply?->successful()) {

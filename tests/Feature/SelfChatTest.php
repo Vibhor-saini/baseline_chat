@@ -59,7 +59,7 @@ class SelfChatTest extends TestCase
         $page = $this->open()->call('selectConversation', $chat->id)
             ->assertSee('Only you see this chat.')
             ->set('body', 'Buy milk')->call('sendMessage')
-            ->call('markDeliveredForOnlineRecipients', [$this->asha->id])
+            ->call('markIncomingDelivered')
             ->assertSee('Buy milk')->assertDontSeeHtml('class="msg-tick"')->assertDontSeeHtml('class="you-label"')
             ->assertDontSee('Mark as Unread')->assertDontSeeHtml('wire:click="blockUser(' . $this->asha->id . ')"')
             ->assertDontSeeHtml('wire:click="showMessageInfo(');

@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════
    AI: improve or translate what I write, write what I say, translate a message I got,
-   write down a voice message, suggest replies, and fill in the task popup from a message.
+   write down a voice message, suggest replies, sum up a chat, and fill in the task popup from a message.
    The server asks Google Gemini (app/Services/Gemini.php).
 ══════════════════════════════════════════════════════ */
 (function () {
@@ -21,7 +21,7 @@
             });
         } catch (_) { throw new Error('No connection. Please try again.'); }
         const json = await answer.json().catch(() => ({}));
-        if (answer.ok && (typeof json.text === 'string' || Array.isArray(json.tasks) || Array.isArray(json.replies))) return json;
+        if (answer.ok && (typeof json.text === 'string' || Array.isArray(json.tasks) || Array.isArray(json.replies) || json.summary)) return json;
         if (answer.status === 429) throw new Error('Please wait a minute before using the AI again.');
         if (answer.status === 419 || answer.status === 401) throw new Error('Please reload the page and try again.');
         throw new Error([422, 503].includes(answer.status) && json.message ? json.message : 'The AI did not answer. Please try again.');
@@ -191,6 +191,82 @@
         }
     }
 
+    /* ── What was this chat about? ──────────────────────────────────────── */
+
+    const SUMMARY_PARTS = { points: 'What it was about', decided: 'Decided', todo: 'To do', open: 'Not answered yet' };
+    let summaryAsked = 0;   // so that only the newest question is shown
+
+    const summaryPanel = () => document.getElementById('summaryPanel');
+    const summaryIsOpen = () => !!summaryPanel()?.classList.contains('is-open');
+
+    function openSummary(range) {
+        const panel = summaryPanel(), start = document.getElementById('summaryBtn');
+        if (!panel || !start) return;
+        window._closeFind?.();
+        panel.classList.add('is-open');
+        panel.setAttribute('aria-hidden', 'false');
+        start.setAttribute('aria-expanded', 'true');
+        // Another chat, or new messages since: start again
+        const about = `${start.dataset.chat}:${start.dataset.from}`;
+        if (panel.dataset.about !== about) { panel.dataset.about = about; clearSummary(); }
+        const fresh = panel.querySelector('[data-summary-range="new"]');
+        fresh.hidden = !Number(start.dataset.new);
+        fresh.textContent = `New (${start.dataset.new})`;
+        if (range) sumUp(range); else panel.querySelector('[data-summary-range]:not([hidden])').focus();
+    }
+
+    function clearSummary() {
+        const panel = summaryPanel();
+        summaryAsked++;
+        panel.querySelectorAll('[data-summary-range]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+        tellSummary('Choose which messages the AI should read.');
+        panel.querySelector('[data-summary-text]').replaceChildren();
+    }
+
+    function tellSummary(words) { summaryPanel().querySelector('[data-summary-status]').textContent = words; }
+
+    function closeSummary() {
+        if (!summaryIsOpen()) return;
+        const inside = summaryPanel().contains(document.activeElement);
+        summaryPanel().classList.remove('is-open');
+        summaryPanel().setAttribute('aria-hidden', 'true');
+        const start = document.getElementById('summaryBtn');
+        start?.setAttribute('aria-expanded', 'false');
+        if (inside) start?.focus();
+    }
+    window._closeSummary = closeSummary;
+
+    async function sumUp(range) {
+        const panel = summaryPanel(), start = document.getElementById('summaryBtn'), list = panel.querySelector('[data-summary-text]');
+        const asked = ++summaryAsked;
+        panel.querySelectorAll('[data-summary-range]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.summaryRange === range)));
+        tellSummary('AI is reading the messages. This can take some seconds…');
+        list.innerHTML = '<span class="load-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+        try {
+            const { summary } = await ask(`/chat/${start.dataset.chat}/summary`, range === 'new' ? { range, from: Number(start.dataset.from) } : { range });
+            if (asked !== summaryAsked) return;
+            list.replaceChildren(...Object.entries(SUMMARY_PARTS).filter(([part]) => summary[part].length).flatMap(([part, title]) => {
+                const head = document.createElement('h4'), lines = document.createElement('ul');
+                head.textContent = title;
+                lines.append(...summary[part].map(line => {
+                    const item = document.createElement('li'), words = line.id ? button('', { summaryGo: line.id }) : document.createElement('p');
+                    if (part === 'todo') words.append(Object.assign(document.createElement('b'), { textContent: `${line.who ?? 'Not clear who'}: ` }));
+                    words.append(line.text);
+                    if (line.id) words.title = 'Show the message';
+                    item.append(words);
+                    return item;
+                }));
+                return [head, lines];
+            }));
+            tellSummary(`${summary.count} messages${range === 'new' && summary.count > Number(start.dataset.new) ? ' with yours' : ''}${summary.left_out ? `. ${summary.left_out} older ones were not read` : ''}. Written by AI, so please check what matters.`);
+        } catch (e) {
+            if (asked !== summaryAsked) return;
+            list.replaceChildren();
+            panel.querySelectorAll('[data-summary-range]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+            tellSummary(e.message);
+        }
+    }
+
     /* ── The task popup ─────────────────────────────────────────────────── */
 
     window._suggestTask = async function (place, $wire, id) {
@@ -265,6 +341,19 @@
             return;
         }
 
+        const sum = e.target.closest('[data-summary-open]');
+        if (sum) { if (summaryIsOpen() && !sum.dataset.summaryOpen) closeSummary(); else openSummary(sum.dataset.summaryOpen); return; }
+        const range = e.target.closest('[data-summary-range]');
+        if (range) { sumUp(range.dataset.summaryRange); return; }
+        if (e.target.closest('[data-summary-close]')) { closeSummary(); return; }
+        const go = e.target.closest('[data-summary-go]');
+        if (go) {
+            // Where the panel covers the chat it has to go
+            if (getComputedStyle(summaryPanel()).position === 'absolute') closeSummary();
+            window._jumpToPinned(Number(go.dataset.summaryGo));
+            return;
+        }
+
         const voice = e.target.closest('[data-voice-text] > button');
         if (voice) { writeDown(voice.parentElement); return; }
 
@@ -278,8 +367,14 @@
         Livewire.hook('commit', ({ commit, succeed }) => {
             const calls = (commit?.calls ?? []).map(c => c.method);
             if (calls.some(name => ['sendMessage', 'selectConversation', 'closeChatView'].includes(name))) succeed(closeNote);
+            const moved = calls.some(name => ['selectConversation', 'openThread', 'openThreadOf'].includes(name));
+            succeed(() => setTimeout(() => {   // once the page is redrawn
+                if (moved || !document.getElementById('summaryBtn')) closeSummary();
+                else document.getElementById('summaryBtn').setAttribute('aria-expanded', String(summaryIsOpen()));
+            }, 50));
         });
     });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSummary(); });
     // Everything deleted: nothing left to undo
     document.addEventListener('input', (e) => { if (e.target.id === 'messageInput' && e.target.value === '') closeNote(); });
 })();

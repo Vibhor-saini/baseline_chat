@@ -312,6 +312,69 @@
     // Expose globally so sub-IIFEs (drag-to-reorder, etc.) can use it
     window._getChatComponent = getChatComponent;
 
+    /* ── Asking the server less often ────────────────────────────────────────
+       One message in a group of 50 makes 49 browsers ask at the same moment. So a
+       tab nobody looks at waits until it is opened, and groups ask at most once in
+       8 seconds, not all at once. The text and the number change at once anyway. */
+    const _whenSeen = new Map();
+    function whenSeen(key, ask) {
+        if (document.hidden) _whenSeen.set(key, ask); else ask();
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        const waiting = [..._whenSeen.values()];
+        _whenSeen.clear();
+        waiting.forEach((ask) => ask());
+    });
+
+    let _listTimer = null, _listDue = 0, _listAsked = 0;
+    function refreshListSoon(slow) {
+        whenSeen('list', () => {
+            const due = Math.max(Date.now() + (slow ? Math.random() * 2000 : 0), _listAsked + (slow ? 8000 : 800));
+            if (_listTimer && _listDue <= due) return;   // already asked for, and sooner
+            clearTimeout(_listTimer);
+            _listDue   = due;
+            _listTimer = setTimeout(() => {
+                _listTimer = null;
+                _listAsked = Date.now();
+                getChatComponent()?.call('refreshSidebarForConv', 0);
+            }, due - Date.now());
+        });
+    }
+
+    /** Two grey ticks for the sender. Also from a tab nobody looks at. */
+    let _deliveredTimer = null;
+    function tellDelivered(slow) {
+        if (_deliveredTimer || !document.body?.dataset.userId) return;
+        _deliveredTimer = setTimeout(() => {
+            _deliveredTimer = null;
+            fetch('/chat/delivered', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '', 'Accept': 'application/json' },
+            }).catch(() => {});
+        }, slow ? Math.random() * 1500 : 50);
+    }
+
+    /** One more unread message; the server's own number follows. */
+    function addToBadge(message) {
+        if (String(message.sender_id) === String(document.body.dataset.userId)) return;
+        const id  = message.conversation_id;
+        const old = document.getElementById(`unread-${id}`);
+        if (old) {
+            const n = parseInt(old.textContent, 10) + 1;
+            if (n) old.textContent = n > 99 ? '99+' : n;
+            return;
+        }
+        const place = document.getElementById(`conv-preview-${id}`)?.parentElement;
+        if (!place) return;
+        const badge = document.createElement('span');
+        badge.id = `unread-${id}`;
+        badge.className = 'unread-badge' + (message.recipient_muted ? ' unread-badge--muted' : '');
+        badge.setAttribute('wire:key', `badge-${id}`);
+        badge.textContent = '1';
+        place.append(badge);
+    }
+
     /* ── Pending count badge ─────────────────────────────────────────────── */
     function refreshPendingCountBadge() {
         Livewire.getByName('chat.pending-count').forEach(c => c.call('refreshCount'));
@@ -635,6 +698,18 @@
         return statusColor(status);
     }
 
+    /** What somebody wrote as their status. It goes away by itself when its time is over. */
+    function putStatusNote(el, text, until) {
+        if (!el) return;
+        el.textContent   = el.title = text || '';
+        el.dataset.until = until || '';
+        el.hidden        = !text || (!!until && new Date(until) <= new Date());
+    }
+    setInterval(() => ['chat-header-note', 'upcQuote'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el?.dataset.until && new Date(el.dataset.until) <= new Date()) el.hidden = true;
+    }), 20000);
+
     /**
      * Apply a profile update for a given userId to all relevant DOM nodes.
      * @param {string|number} userId
@@ -642,7 +717,7 @@
      * @param {string}        name    display name (may be empty)
      * @param {string}        avatarUrl  full URL or empty string
      */
-    function applyProfileUpdate(userId, status, name, avatarUrl, statusQuote) {
+    function applyProfileUpdate(userId, status, name, avatarUrl, statusQuote, statusUntil) {
         const uid       = String(userId);
         const myUserId  = String(document.body.dataset.userId || '');
         const color     = statusColor(status);
@@ -924,6 +999,7 @@
             }
             if (text) { text.textContent = label; text.style.color = statusTextColor(status); }
             headerStatus.style.color = statusTextColor(status);
+            if (statusQuote !== undefined) putStatusNote(document.getElementById('chat-header-note'), statusQuote, statusUntil);
         }
 
         /* 4. Update name in conversation list for OTHER users */
@@ -957,14 +1033,7 @@
                 if (upcStatusDot)   { upcStatusDot.style.background = color; }
                 if (upcStatusLabel) { upcStatusLabel.textContent = label; upcStatusLabel.style.color = statusTextColor(status); }
                 if (upcStatusRing)  { upcStatusRing.style.background = color; upcStatusRing.style.boxShadow = 'none'; }
-                if (upcQuoteEl && statusQuote !== undefined) {
-                    if (statusQuote) {
-                        upcQuoteEl.textContent = statusQuote;
-                        upcQuoteEl.style.display = '';
-                    } else {
-                        upcQuoteEl.style.display = 'none';
-                    }
-                }
+                if (statusQuote !== undefined) putStatusNote(upcQuoteEl, statusQuote, statusUntil);
                 // Update UPC avatar
                 const upcAvatarImg  = document.getElementById('upcAvatarImg');
                 const upcAvatarWrap = document.getElementById('upcAvatar');
@@ -1383,7 +1452,6 @@
                     }
                 });
                 applyPresence();
-                setTimeout(() => window._checkAndMarkDelivered && window._checkAndMarkDelivered(), 500);
             })
             .joining((member) => {
                 onlineUserIds.add(String(member.id));
@@ -1391,7 +1459,6 @@
                 // Apply the joining member's actual status + avatar everywhere
                 applyProfileUpdate(member.id, member.status || 'available', member.name || '', member.avatarUrl || '');
                 applyPresence();
-                setTimeout(() => window._checkAndMarkDelivered && window._checkAndMarkDelivered(), 200);
             })
             .leaving((member) => {
                 onlineUserIds.delete(String(member.id));
@@ -1427,17 +1494,21 @@
 
         // Messages that came while this person was away have now reached them
         document.addEventListener('livewire:initialized', () => {
-            if (document.querySelector('.teams-chat-root')) getChatComponent()?.call('markIncomingDelivered');
+            tellDelivered();
+        });
+
+        // Back after the internet was gone or the computer slept: get what was missed
+        let _wasConnected = false;
+        Echo.connector.pusher?.connection.bind('connected', () => {
+            if (_wasConnected) setTimeout(() => {
+                tellDelivered();
+                whenSeen('catch-up', () => getChatComponent()?.call('catchUp'));
+            }, Math.random() * 5000);   // after a restart everybody comes back together
+            _wasConnected = true;
         });
 
         window._applyPresence = applyPresence;
         window._onlineUserIds = onlineUserIds;
-        window._checkAndMarkDelivered = function () {
-            const onlineIds = Array.from(onlineUserIds).map(Number).filter(Boolean);
-            if (onlineIds.length === 0) return;
-            const component = getChatComponent();
-            if (component) component.call('markDeliveredForOnlineRecipients', onlineIds);
-        };
 
 
         /* ── Profile updates — now received on the private user.{id} channel ─ */
@@ -1720,11 +1791,6 @@
                     // All panel elements via single helper
                     applyPanelStatus(currentStatus);
                 });
-
-                const wasSend = calls.some(c => c.method === 'sendMessage' || c.method === 'forwardTo');
-                if (wasSend) {
-                    setTimeout(() => window._checkAndMarkDelivered && window._checkAndMarkDelivered(), 100);
-                }
             });
         });
 
@@ -1754,12 +1820,14 @@
         // Announcements from admins reach every signed-in user
         Echo.private('announcements')
             .listen('.announcements.changed', (event) => {
-                const component = getChatComponent();
-                if (component) component.call('refreshAnnouncements');
+                // Everybody gets this one: not all in the same second
+                setTimeout(() => whenSeen('announcements', () => getChatComponent()?.call('refreshAnnouncements')),
+                    Math.random() * (document.querySelector('.announce-page') ? 1500 : 8000));
                 if (event.action === 'posted') window._bcNotifyAnnouncement?.(event);
             });
 
         const _receiptTimers = new Map();
+        let _chatsTimer = null;
         Echo.private(`user.${userId}`)
             .listen('.reports.changed', (event) => {
                 Livewire.dispatch('reports-changed');
@@ -1775,9 +1843,11 @@
                 window._bcNotifyJoin?.(event);
             })
             .listen('.conversation.updated', (event) => {
-                const component = getChatComponent();
-                if (component) component.call('refreshConversationData');
-                refreshPendingCountBadge();
+                clearTimeout(_chatsTimer);
+                _chatsTimer = setTimeout(() => whenSeen('chats', () => {
+                    getChatComponent()?.call('refreshConversationData');
+                    refreshPendingCountBadge();
+                }), Math.random() * 700);
             })
             .listen('.pending.request.updated', (event) => {
                 const component = getChatComponent();
@@ -1792,10 +1862,9 @@
                 // Update sidebar preview text instantly (no waiting for Livewire)
                 updateSidebarForNewMessage(event.message);
                 window._bcNotifyIncoming?.(event.message, false);
-                // Trigger Livewire re-render so the unread badge count is accurate from DB
-                const component = getChatComponent();
-                if (component) component.call('refreshSidebarForConv', parseInt(incomingConvId, 10));
-                if (component) component.call('markIncomingDelivered');
+                addToBadge(event.message);
+                refreshListSoon(!!event.message.group);
+                tellDelivered(!!event.message.group);
             })
             .listen('.privacy.changed', (event) => {
                 // Changed in another tab or on another device
@@ -1852,13 +1921,13 @@
                     if (headerStatus && String(headerStatus.dataset.presenceUid) === String(event.userId)) {
                         headerStatus.dataset.lastSeen = 'Last seen hidden';
                     }
-                    applyProfileUpdate(event.userId, 'offline', event.name, event.avatarUrl);
+                    applyProfileUpdate(event.userId, 'offline', event.name, event.avatarUrl, event.statusQuote || '', event.statusUntil);
                     applyPresence();
                     return;
                 }
 
                 userStatusMap.set(String(event.userId), event.status);
-                applyProfileUpdate(event.userId, event.status, event.name, event.avatarUrl, event.statusQuote || '');
+                applyProfileUpdate(event.userId, event.status, event.name, event.avatarUrl, event.statusQuote || '', event.statusUntil);
                 applyPresence();
             })
             .listen('.account.suspended', async (event) => {
@@ -1896,7 +1965,7 @@
                 _receiptTimers.set(event.conversationId, setTimeout(() => {
                     _receiptTimers.delete(event.conversationId);
                     getChatComponent()?.call('refreshGroupTicks', event.conversationId);
-                }, 300));
+                }, 800));
             })
             .listen('.user.typing', (event) => {
                 // The open chat gets this on its own channel
@@ -1910,7 +1979,7 @@
     let _localTypingTimer    = null;
     let _localKeepAliveTimer = null;
     let _isCurrentlyTyping   = false;
-    const KEEPALIVE_INTERVAL = 2000;
+    const KEEPALIVE_INTERVAL = 3000;   // others forget it after 4 seconds
     const STOP_DELAY         = 2000;
 
     function stopTypingNow() {
@@ -2339,6 +2408,7 @@
         const panel = document.getElementById('findInChatPanel');
         if (!panel) return;
 
+        window._closeSummary?.();
         _msgSearchOpen = true;
         panel.classList.add('is-open');
         panel.setAttribute('aria-hidden', 'false');
@@ -2354,6 +2424,8 @@
         document.getElementById('msgSearchToggleBtn')?.setAttribute('aria-expanded', 'false');
         resetFind();
     }
+
+    window._closeFind = () => { if (_msgSearchOpen) closeFind(); };
 
     function resetFind() {
         clearTimeout(_findTimer);
@@ -2573,7 +2645,7 @@
         document.getElementById('upcStatusLabel').textContent    = '';
         document.getElementById('upcAvatarInitials').textContent = '…';
         document.getElementById('upcAvatarImg').style.display    = 'none';
-        document.getElementById('upcQuote').style.display        = 'none';
+        document.getElementById('upcQuote').hidden               = true;
         overlay.style.display = 'flex';
         overlay.style.opacity = '0';
         requestAnimationFrame(() => { overlay.style.opacity = '1'; });
@@ -2643,14 +2715,8 @@
             document.getElementById('upcStatusLabel').textContent = label;
             document.getElementById('upcStatusLabel').style.color = window._statusTextColor(resolvedStatus);
 
-            // Quote — only show when user is online (offline users show no active status)
-            const quoteEl = document.getElementById('upcQuote');
-            if (isOnlineNow && user.status_quote && user.status_quote.trim()) {
-                quoteEl.textContent   = user.status_quote;
-                quoteEl.style.display = 'block';
-            } else {
-                quoteEl.style.display = 'none';
-            }
+            // Their own words, also when they are offline ("On leave")
+            putStatusNote(document.getElementById('upcQuote'), user.status_quote, user.status_until);
 
         } catch (err) {
             console.error('[UserProfileCard]', err);
@@ -4444,9 +4510,26 @@
        MODE B — MESSAGE BUBBLE drag from chat → sidebar conv
     ═══════════════════════════════════════════════════════ */
 
+    /* A message can be dragged to another chat. Over its words that would take the
+       place of selecting them, so there it is off: the edge of the bubble still drags. */
+    const WORDS = '.msg-text, .msg-caption, .thread-text, .msg-translation p, .voice-text p';
+    document.addEventListener('pointerdown', (e) => {
+        document.querySelectorAll('.msg-bubble[data-selecting]').forEach((el) => { el.draggable = true; delete el.dataset.selecting; });
+        const bubble = e.target.closest?.(WORDS)?.closest('.msg-bubble[draggable="true"]');
+        if (!bubble) return;
+        bubble.draggable = false;
+        bubble.dataset.selecting = '';
+    }, true);
+
+    // Two clicks select the whole message
+    document.addEventListener('dblclick', (e) => {
+        const words = e.target.closest?.('a, button') ? null : e.target.closest?.(WORDS);
+        if (words) getSelection().selectAllChildren(words);
+    });
+
     // Attach dragstart to message bubbles (delegated, works after Livewire re-renders)
     document.addEventListener('dragstart', (e) => {
-        const bubble = e.target.closest('.msg-bubble[data-msg-id]');
+        const bubble = e.target.closest?.('.msg-bubble[data-msg-id]');   // a selected text has no closest()
         if (!bubble) return;
 
         // Don't interfere with conv-item reorder drag

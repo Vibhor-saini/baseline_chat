@@ -29,6 +29,7 @@ use App\Events\MessageReactionUpdated;
 use App\Events\ConversationUpdated;
 use App\Events\UserTyping;
 use App\Events\MessagePinned;
+use App\Services\Gemini;
 use App\Services\LinkPreviewFetcher;
 use App\Services\RichText;
 use App\Events\AnnouncementsChanged;
@@ -182,6 +183,9 @@ class Index extends Component
     /** Per-conversation draft bodies — keyed by conversation ID */
     public array $draftBodies = [];
     public array $draftFormats = [];
+
+    /** What was unread when the open chat was opened, for its summary: how many, and the first one. */
+    public array $newWhenOpened = ['count' => 0, 'from' => 0];
 
     /** "Message info" panel for one of my messages: sent / delivered / read times. Empty = closed. */
     public array $messageInfo = [];
@@ -505,13 +509,23 @@ class Index extends Component
 
             if ($fresh) {
                 $this->selectedConversation = $fresh;
-                if ($fresh->is_group) $this->loadMissedGroupMessages();
+                if ($fresh->is_group) $this->loadMissedMessages();
             }
         }
     }
 
-    /** Add what the open group got since the last message on screen, such as "Asha added Ravi". */
-    private function loadMissedGroupMessages(): void
+    /** The connection was lost for a while: get what came in the meantime. */
+    public function catchUp(): void
+    {
+        $this->refreshConversationData();
+        if ($this->selectedConversation && ! $this->selectedConversation->is_group && $this->selectedConversation->status === 'accepted') {
+            $this->loadMissedMessages();
+        }
+        $this->loadUnreadAnnouncements();
+    }
+
+    /** Add what the open chat got since the last message on screen, such as "Asha added Ravi". */
+    private function loadMissedMessages(): void
     {
         unset($this->groupMembers, $this->mentionNames, $this->groupMemberNames, $this->groupTicks);
         if ($this->hasNewerMessages) return;   // an old part is shown; "Go to latest" loads them
@@ -530,7 +544,7 @@ class Index extends Component
         $this->oldestLoadedMsgId ??= $this->messages[0]->id;
         $this->hasNewerMessages = $this->newerMessagesExist();
         if ($this->activeScreen === 'chat') {
-            $this->setGroupReadUpTo($this->selectedConversationId, end($this->messages)->id);
+            $this->markMessagesRead($this->selectedConversationId);
             $this->loadConversations();
         }
         $this->dispatch('group-lines-added');
@@ -855,6 +869,12 @@ class Index extends Component
         // ── Save current draft before switching ───────────────────────────
         if ($this->selectedConversationId) {
             $this->storeDraft($this->selectedConversationId, $this->body, $this->bodyFormat);
+        }
+
+        if (Gemini::ready()) {
+            $new = Message::where('messages.conversation_id', $conversationId)->unreadBy($authId)->notClearedBy($authId)->toBase()->selectRaw('count(*) as count, min(messages.id) as first')->first();
+            // Opening the chat that is already open does not forget them
+            if ($new->count || $this->selectedConversationId !== $conversationId) $this->newWhenOpened = ['count' => (int) $new->count, 'from' => (int) $new->first];
         }
 
         $this->selectedConversation   = Conversation::with(['userOne', 'userTwo'])
@@ -1386,68 +1406,6 @@ class Index extends Component
         $this->loadConversations();
     }
 
-    /**
-     * Called from JS after every Livewire commit, passing the array of user IDs
-     * currently online (from the presence channel Set).
-     *
-     * Marks any of MY outgoing messages as delivered if the recipient is online right now.
-     * This is the WhatsApp rule: double grey tick = recipient's device is connected.
-     */
-    public function markDeliveredForOnlineRecipients(array $onlineUserIds): void
-    {
-        if (empty($onlineUserIds)) return;
-
-        $now = now();
-        $updatedMessageIds = [];
-
-        // Find all accepted conversations where the OTHER user is currently online.
-        // NOTE: the orWhere must be nested inside a single where() closure to
-        // prevent it from escaping the outer `status = 'accepted'` constraint.
-        $conversations = Conversation::where('status', 'accepted')
-            ->whereColumn('user_one_id', '!=', 'user_two_id')   // my own chat shows no ticks
-            ->where(function ($q) use ($onlineUserIds) {
-                $q->where(function ($inner) use ($onlineUserIds) {
-                    $inner->where('user_one_id', auth()->id())
-                          ->whereIn('user_two_id', $onlineUserIds);
-                })->orWhere(function ($inner) use ($onlineUserIds) {
-                    $inner->where('user_two_id', auth()->id())
-                          ->whereIn('user_one_id', $onlineUserIds);
-                });
-            })
-            ->get(['id', 'user_one_id', 'user_two_id']);
-
-        foreach ($conversations as $conv) {
-            $undelivered = Message::where('conversation_id', $conv->id)
-                ->where('sender_id', auth()->id())
-                ->whereNull('delivered_at')
-                ->get(['id', 'conversation_id', 'sender_id']);
-
-            foreach ($undelivered as $msg) {
-                $msg->update(['delivered_at' => $now]);
-                $updatedMessageIds[] = $msg->id;
-                // No toOthers() — sender needs this on their own user.{id} channel.
-                broadcast(new MessageDelivered(
-                    $msg->id,
-                    $msg->conversation_id,
-                    $now->toISOString(),
-                    auth()->id()
-                ));
-            }
-        }
-
-        if (! $updatedMessageIds) $this->skipRenderIfAlone();
-
-        // Sync the in-memory messages array so Livewire re-renders show the
-        // correct delivered status and don't overwrite the tick JS just set.
-        if (!empty($updatedMessageIds)) {
-            foreach ($this->messages as $i => $msg) {
-                if (in_array($msg->id, $updatedMessageIds)) {
-                    $this->messages[$i]->delivered_at = $now;
-                }
-            }
-        }
-    }
-
     /*
     |--------------------------------------------------------------------------
     | MARK DELIVERED / READ
@@ -1461,20 +1419,7 @@ class Index extends Component
      */
     public function markIncomingDelivered(): void
     {
-        $me = auth()->user();
-
-        $ids = Conversation::where('status', 'accepted')
-            ->where(fn ($q) => $q->where('user_one_id', $me->id)->orWhere('user_two_id', $me->id))
-            ->when($me->show_last_seen !== false, fn ($q) => $q->where(fn ($q) => $q
-                ->whereHas('userOne', fn ($u) => $u->where('show_last_seen', false))
-                ->orWhereHas('userTwo', fn ($u) => $u->where('show_last_seen', false))))
-            ->whereHas('messages', fn ($q) => $q->where('sender_id', '!=', $me->id)->whereNull('delivered_at'))
-            ->pluck('id');
-
-        foreach ($ids as $id) $this->markMessagesDelivered($id);
-
-        // In a group the receiving side always reports it
-        MessageReceipt::deliver($me->id);
+        \App\Services\Delivery::reached(auth()->user());
         $this->skipRenderIfAlone();
     }
 
