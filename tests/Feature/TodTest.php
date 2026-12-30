@@ -349,12 +349,39 @@ class TodTest extends TestCase
         $page->set('todTeamNote', 'Note of Ravi')->call('saveTod')->assertHasNoErrors();
         $this->fill($this->tab($omar)->call('openTeamTodForm')->assertSet('todTeamNote', ''), 0, self::ONLINE + ['online_hours' => '9'])->set('todTeamNote', 'Note of Omar')->call('saveTod')->assertHasNoErrors();
 
+        $this->ravi->update(['tl_level' => 2]);
         // One template for each TL with its own note and total, and those without a TL apart
-        $this->tab($this->boss)->assertSee('Not added yet: Zoya')->assertSeeInOrder(['Team of Omar (TL)', 'Note of Omar', '<strong>9 hours', 'Team of Ravi (TL)', '<h3>Ravi', '<h3>Asha', 'Note of Ravi', '<strong>16 hours', 'Not under a TL', '<h3>Nina', 'Ninas client', '<strong>8 hours'], false);
+        $this->tab($this->boss)->assertSee('Not added yet: Zoya')->assertSeeInOrder(['Team of Omar - TL-1', 'Note of Omar', '<strong>9 hours', 'Team of Ravi - TL-2', '<h3>Ravi', '<h3>Asha', 'Note of Ravi', '<strong>16 hours', 'Developer', '<h3>Nina', 'Ninas client', '<strong>8 hours'], false);
         $this->tab($zoya)->assertDontSee('Add my TOD')->assertSee('Omar (TL) adds your TOD.');
         // A TL who can not sign in anymore holds nobody up
         $omar->update(['account_status' => 'suspended']);
         $this->tab($zoya)->assertSee('Add my TOD');
+    }
+
+    public function test_a_team_lead_can_be_in_the_template_of_another_team_lead(): void
+    {
+        $this->lead($this->ravi);
+        $nina = User::factory()->create(['name' => 'Nina', 'account_status' => 'active']);
+        $this->team->members()->attach($nina->id, ['role' => 'member', 'tl_id' => $this->asha->id]);
+        $this->asha->forceFill(['is_tl' => true, 'tl_level' => 3])->save();   // still under Ravi
+
+        // Ravi writes the TOD of Asha, who is a TL herself
+        $page = $this->tab($this->ravi)->call('openTeamTodForm')->call('pickMissingTodPeople')->assertCount('todProjects', 2);
+        foreach ([0, 1] as $i) $this->fill($page, $i, self::ONLINE + ['online_hours' => '8']);
+        $page->call('saveTod')->assertHasNoErrors()->assertSeeInOrder(['Team of Ravi - TL-1', '<h3>Ravi', '<h3>Asha', '<strong>16 hours'], false)->assertDontSee('Team of Asha');
+
+        // Asha writes that of her people; hers stays with Ravi
+        $page = $this->tab($this->asha)->assertSee('Ravi (TL) can add your TOD, or you add it yourself.')->assertDontSee('please remove yours')->assertSee('Fill team TOD')->call('removeTod', $this->asha->id)->call('openTeamTodForm')->assertSet('todPeople', [])->assertSee('added by Ravi')->call('pickMissingTodPeople')->assertCount('todProjects', 1);
+        $this->fill($page, 0, self::ONLINE + ['online_hours' => '9'])->call('saveTod')->assertHasNoErrors()
+            ->assertSeeInOrder(['Team of Ravi - TL-1', '<h3>Asha', 'Team of Asha - TL-3', '<h3>Nina', '<strong>9 hours'], false);
+        $this->assertSame($this->ravi->id, Tod::where('user_id', $this->asha->id)->sole()->filled_by);
+
+        // It is up to her: she can also write her own, and then Ravi leaves it alone
+        $page->call('openTeamTodForm')->assertCount('todProjects', 1)->call('toggleTodPerson', $this->asha->id)->call('saveTod')->assertHasNoErrors();
+        $this->assertSame($this->asha->id, Tod::where('user_id', $this->asha->id)->sole()->filled_by);
+        $this->tab($this->asha)->assertDontSee('please remove yours');
+        $this->tab($this->ravi)->call('openTeamTodForm')->assertCount('todProjects', 1)->assertSee('added by Asha')->call('saveTod')->assertHasNoErrors();
+        $this->assertSame($this->asha->id, Tod::where('user_id', $this->asha->id)->sole()->filled_by);
     }
 
     public function test_offline_work_can_have_a_client_too(): void

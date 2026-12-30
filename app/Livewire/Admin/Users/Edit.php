@@ -28,6 +28,8 @@ class Edit extends Component
 
     public bool $is_tl = false;
 
+    public int|string $tl_level = 1;
+
     public string $account_status = 'active'; // S-4: active or suspended
 
     public function mount(User $user)
@@ -46,6 +48,8 @@ class Edit extends Component
 
         $this->is_tl = (bool) $user->is_tl;
 
+        $this->tl_level = $user->tl_level ?: 1;
+
         $this->account_status = $user->account_status ?? 'active';
 
         $this->teams = Conversation::teams()->withParticipant($user->id)->pluck('id')->map(fn ($id) => (string) $id)->all();
@@ -63,6 +67,8 @@ class Edit extends Component
             'password' => ['nullable', Password::defaults()],
 
             'account_status' => ['required', 'in:active,suspended'],
+
+            'tl_level' => ['required', 'in:1,2,3'],
 
         ] + $this->teamRules() + $this->workRules();
     }
@@ -95,6 +101,8 @@ class Edit extends Component
 
             'is_tl' => $this->is_tl,
 
+            'tl_level' => (int) $this->tl_level,
+
             'account_status' => $this->account_status,
 
         ] + $this->workValues();
@@ -104,7 +112,7 @@ class Edit extends Component
             $data['password'] = Hash::make($this->password);
         }
 
-        $before = $this->user->only('name', 'email', 'job_title', 'department', 'is_admin', 'is_tl', 'account_status');
+        $before = $this->user->only('name', 'email', 'job_title', 'department', 'is_admin', 'is_tl', 'tl_level', 'account_status');
         DB::transaction(function () use ($data, $before) {
             $this->user->update($data);
             AdminActivity::recordEdit($this->user, $before, isset($data['password']));

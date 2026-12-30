@@ -17,9 +17,9 @@
     @if($todForTeam)
     <div class="tod-picks" role="group" aria-label="People">
       @foreach($choices as $id => $person)
-      <button type="button" wire:click="toggleTodPerson({{ $id }})" wire:key="tod-pick-{{ $id }}" aria-pressed="{{ in_array($id, $picked, true) ? 'true' : 'false' }}">{{ $person['name'] }}{{ $id === auth()->id() ? ' (You)' : '' }}@if($person['added']) <small>has a TOD</small>@endif</button>
+      <button type="button" wire:click="toggleTodPerson({{ $id }})" wire:key="tod-pick-{{ $id }}" aria-pressed="{{ in_array($id, $picked, true) ? 'true' : 'false' }}">{{ $person['name'] }}{{ $id === auth()->id() ? ' (You)' : '' }}@if($person['added']) <small>{{ $person['by'] ? 'added by ' . $person['by'] : 'has a TOD' }}</small>@endif</button>
       @endforeach
-      @if(array_filter($choices, fn ($person, $id) => ! $person['added'] && ! in_array($id, $picked, true), ARRAY_FILTER_USE_BOTH))
+      @if(array_filter($choices, fn ($person, $id) => $person['missing'] && ! in_array($id, $picked, true), ARRAY_FILTER_USE_BOTH))
       <button type="button" class="tod-pick-all" wire:click="pickMissingTodPeople">Choose all who have none</button>
       @endif
     </div>
@@ -125,7 +125,7 @@
       <a href="{{ route('tod.report') }}" wire:navigate class="note-btn">{{ auth()->user()->is_admin ? 'Report' : 'My report' }}</a>
       @if($today)
       @if($this->leadsTodTeam())
-      <button type="button" class="announce-post-btn tasks-new" wire:click="openTeamTodForm">{{ collect($tods)->whereIn('user_id', $this->myTodPeople)->isNotEmpty() ? 'Change team TOD' : 'Fill team TOD' }}</button>
+      <button type="button" class="announce-post-btn tasks-new" wire:click="openTeamTodForm">{{ $this->hasTeamTod() ? 'Change team TOD' : 'Fill team TOD' }}</button>
       @elseif(! $this->myTodLeads)
       <button type="button" class="announce-post-btn tasks-new" wire:click="openTodForm">{{ $mine ? 'Change my TOD' : 'Add my TOD' }}</button>
       @endif
@@ -137,8 +137,8 @@
   @if($missing)<p class="note-meta tod-missing" wire:key="tod-missing">Not added yet: {{ implode(', ', $missing) }}</p>@endif
 
   @if($today && $this->myTodLeads)
-  <p class="note-meta tod-missing" wire:key="tod-by-tl">{{ implode(' or ', $this->myTodLeads) }} (TL) adds your TOD.</p>
-  @if($mine && $this->canRemoveTod($mine))
+  <p class="note-meta tod-missing" wire:key="tod-by-tl">{{ implode(' or ', $this->myTodLeads) }} (TL) {{ $this->leadsTodTeam() ? 'can add your TOD, or you add it yourself.' : 'adds your TOD.' }}</p>
+  @if($mine && ! $this->leadsTodTeam() && $this->canRemoveTod($mine))
   <p class="tod-remind" role="status" wire:key="tod-remind">You added your own TOD today. Your TL adds it now, so please remove yours.</p>
   @endif
   @endif

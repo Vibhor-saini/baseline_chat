@@ -54,6 +54,7 @@ class AdminActivity extends Model
         foreach (['name', 'email', 'job_title', 'department'] as $field) {
             if ($before[$field] !== $user->$field) $changes[$field] = [$before[$field], $user->$field];
         }
+        if ($before['is_tl'] && $user->is_tl && $before['tl_level'] !== $user->tl_level) $changes['TL level'] = [$before['tl_level'], $user->tl_level];
         if ($changes) static::record('user.changed', $user, ['changes' => $changes]);
 
         if ((bool) $before['is_admin'] !== $user->is_admin) static::record($user->is_admin ? 'admin.given' : 'admin.removed', $user);

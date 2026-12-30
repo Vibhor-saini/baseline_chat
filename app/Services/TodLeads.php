@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Who works under which team lead (TL). An admin chooses it per team, in "Manage teams".
- * It counts only while the TL is still a TL, can sign in and is in the same team.
+ * A TL can work under another TL too. It counts only while the TL is still a TL, can sign in and is in the same team.
  */
 class TodLeads
 {
@@ -32,14 +32,25 @@ class TodLeads
         return $found;
     }
 
+    /** Would this TL end up under themselves? Follows the TLs above them in the team. */
+    public static function goesRound(int $teamId, int $userId, int $leadId): bool
+    {
+        $above = DB::table('group_members')->where('conversation_id', $teamId)->pluck('tl_id', 'user_id');
+        for ($id = $leadId, $seen = []; $id && ! isset($seen[$id]); $id = $above[$id] ?? null) {
+            if ((int) $id === $userId) return true;
+            $seen[$id] = true;
+        }
+
+        return false;
+    }
+
     private static function pairs()
     {
         return DB::table('group_members as member')
-            ->join('users as people', 'people.id', '=', 'member.user_id')
             ->join('users as leads', 'leads.id', '=', 'member.tl_id')
             ->join('conversations as teams', 'teams.id', '=', 'member.conversation_id')
             ->join('group_members as inside', fn ($on) => $on->on('inside.conversation_id', '=', 'member.conversation_id')->on('inside.user_id', '=', 'member.tl_id'))
-            ->where(['teams.is_team' => true, 'leads.is_tl' => true, 'leads.account_status' => 'active', 'people.is_tl' => false])
+            ->where(['teams.is_team' => true, 'leads.is_tl' => true, 'leads.account_status' => 'active'])
             ->whereNull('teams.deleted_at');
     }
 }

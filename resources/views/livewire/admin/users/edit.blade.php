@@ -34,6 +34,7 @@
                     <small>Adds the TOD of the people under them. Choose those people in Teams. Everything else is as for a member.</small>
                 </span>
             </label>
+            @include('livewire.admin.users.tl-level')
             @error('is_admin') <p class="adm-error" role="alert">{{ $message }}</p> @enderror
         </div>
 

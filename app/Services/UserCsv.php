@@ -15,7 +15,8 @@ class UserCsv
 {
     public const MAX_PEOPLE = 200;
 
-    private const TL = ['tl', 'team lead', 'team leader'];
+    /** "tl", "TL-2", "team lead 3" */
+    private const TL = '/^(?:tl|team lead|team leader)[ -]*([123])?$/';
 
     /** Column names people really use, for the ones we need. */
     private const COLUMNS = [
@@ -29,7 +30,7 @@ class UserCsv
     ];
 
     /**
-     * @return array{error: ?string, ignored: list<string>, rows: list<array{line: int, name: string, email: string, is_admin: bool, is_tl: bool, job_title: ?string, department: ?string, problem: ?string}>}
+     * @return array{error: ?string, ignored: list<string>, rows: list<array{line: int, name: string, email: string, is_admin: bool, is_tl: bool, tl_level: int, job_title: ?string, department: ?string, problem: ?string}>}
      */
     public static function read(string $contents): array
     {
@@ -61,13 +62,15 @@ class UserCsv
         foreach ($lines as $number => $cells) {
             $cell = fn (string $column) => isset($columns[$column]) ? Str::squish($cells[$columns[$column]] ?? '') : '';
             $role = Str::lower($cell('role'));
+            $isTl = (bool) preg_match(self::TL, $role, $tl);
 
             $row = [
                 'line'     => $number,
                 'name'     => $cell('name') ?: trim($cell('first') . ' ' . $cell('last')),
                 'email'    => Str::lower($cell('email')),
                 'is_admin' => in_array($role, ['admin', 'administrator'], true),
-                'is_tl'    => in_array($role, self::TL, true),
+                'is_tl'    => $isTl,
+                'tl_level' => (int) ($tl[1] ?? 1),
             ] + User::tidyWork($cell('job_title'), $cell('department'), $known);
             if ($row['department']) $known[] = $row['department'];
             $row['problem'] = self::problem($row, $role);
@@ -165,7 +168,7 @@ class UserCsv
     private static function problem(array $row, string $role): ?string
     {
         if (str_ends_with($row['email'], '@example.com')) return 'This is the example from the sample file';
-        if (! in_array($role, ['', 'admin', 'administrator', 'member', 'user', ...self::TL], true)) return 'Role must be admin, tl or member';
+        if (! $row['is_tl'] && ! in_array($role, ['', 'admin', 'administrator', 'member', 'user'], true)) return 'Role must be admin, tl-1, tl-2, tl-3 or member';
 
         // The same rules as the "Add user" page
         return Validator::make($row, [

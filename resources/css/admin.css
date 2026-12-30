@@ -247,13 +247,14 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 .adm-pick-row .adm-avatar, .adm-members .adm-avatar { width: 30px; height: 30px; font-size: .76rem; }
 .adm-chosen { margin-left: 6px; font-size: .78rem; font-weight: 500; color: var(--text-2); }
 .adm-field .adm-hint a { color: var(--accent-h); text-decoration: underline; }
-.adm-box--wide { max-width: 780px; }
+.adm-box--wide { max-width: 900px; }
 .adm-members { max-height: 340px; margin: 0 0 20px; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: 8px; }
 .adm-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; font-size: .87rem; }
 .adm-members li + li { border-top: 1px solid var(--border); }
 .adm-members .adm-person { flex: 1 1 150px; }
 .adm-tod { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--text-2); }
-.adm-tod .adm-input { width: 168px; height: 32px; padding: 0 28px 0 10px; font-size: .8rem; }
+.adm-tod .adm-input { width: 200px; height: 32px; padding: 0 28px 0 10px; font-size: .8rem; }
+.adm-member-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .adm-link { padding: 4px 2px; border: none; background: none; color: light-dark(#4f52b2, #a5a7ec); font-family: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
 .adm-link:hover { text-decoration: underline; }
 .adm-link--danger { color: var(--danger); }
@@ -266,12 +267,10 @@ button.adm-page:hover:not(:disabled) { background: var(--surface-2); color: var(
 @media (max-width: 900px) {
     .adm-members .adm-person { flex-basis: 60%; }
     .adm-members .adm-tod { flex: 0 0 100%; order: 2; padding-left: 42px; box-sizing: border-box; }
-    .adm-members .adm-tod .adm-input { flex: 1; font-size: 16px; }
-    .adm-members .adm-tod + .adm-link { margin-left: 42px; }
-    .adm-members .adm-tag + .adm-link, .adm-members .adm-person + .adm-link { margin-left: 42px; }
+    .adm-members .adm-tod .adm-input { flex: 1; width: 0; min-width: 0; font-size: 16px; }
+    .adm-members .adm-member-links { flex: 0 0 100%; order: 2; padding-left: 40px; box-sizing: border-box; }
     .adm-members .adm-tag { order: 0; }
     .adm-members li::after { content: ''; order: 1; flex: 0 0 100%; height: 0; }
-    .adm-members .adm-link { order: 2; }
     .adm-table--teams .adm-leads::before { content: 'Admins: '; }
 }
 

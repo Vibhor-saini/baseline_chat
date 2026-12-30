@@ -64,6 +64,7 @@ class Import extends Component
                         'password' => Hash::make($password, ['rounds' => min(8, (int) config('hashing.bcrypt.rounds', 12))]),
                         'is_admin' => $row['is_admin'],
                         'is_tl'    => $row['is_tl'],
+                        'tl_level' => $row['tl_level'],
                         'job_title'  => $row['job_title'],
                         'department' => $row['department'],
                     ], auth()->user());

@@ -89,7 +89,7 @@ trait ManagesTods
         return $this->todTeam()?->members()->canSignIn()->where('is_tl', true)->orderBy('users.name')->pluck('users.name', 'users.id')->all() ?? [];
     }
 
-    /** @return string[] the team leads who write my TOD, in any of my teams. A team lead has none. */
+    /** @return string[] the team leads who write my TOD, in any of my teams. A team lead can have one too. */
     #[Computed]
     public function myTodLeads(): array
     {
@@ -116,13 +116,14 @@ trait ManagesTods
         [$teams, $own] = $sheets->partition(fn ($tods, $id) => isset($this->todLeads[$id]) || isset($notes[$id]) || $tods->contains(fn ($tod) => $tod->user_id !== $id));
 
         // The people of a TL who left the team or is no TL anymore stay together
-        $names  = User::whereKey($teams->keys())->pluck('name', 'id');
+        $leads  = User::whereKey($teams->keys())->get(['id', 'name', 'tl_level'])->keyBy('id');
         $result = $teams->map(fn ($tods, $id) => [
-            'title' => 'Team of ' . ($names[$id] ?? 'someone who left') . ' (TL)',
+            'title' => 'Team of ' . (isset($leads[$id]) ? $leads[$id]->name . ' - ' . $leads[$id]->tlName() : 'someone who left'),
+            'level' => $leads[$id]->tl_level ?? 9,
             'tods'  => $tods->sortBy(fn ($tod) => $tod->user_id === $id ? 0 : $tod->id)->values()->all(),
             'note'  => $notes[$id] ?? null,
-        ])->sortBy('title')->values()->all();
-        if ($own->isNotEmpty()) $result[] = ['title' => $result ? 'Not under a TL' : null, 'tods' => $own->flatten(1)->sortBy('id')->values()->all(), 'note' => null];
+        ])->sortBy([['level', 'asc'], ['title', 'asc']])->values()->all();
+        if ($own->isNotEmpty()) $result[] = ['title' => $result ? 'Developer' : null, 'tods' => $own->flatten(1)->sortBy('id')->values()->all(), 'note' => null];
 
         return $result;
     }
@@ -150,15 +151,28 @@ trait ManagesTods
 
         $this->todForTeam  = true;
         $this->todTeamNote = (string) ($this->tods['notes'][auth()->id()] ?? '');
-        // The whole template: me and everyone who already has a TOD today
-        $this->pickTodPerson(auth()->id());
-        foreach ($this->todChoices as $userId => $person) if ($person['added'] && $userId !== auth()->id()) $this->pickTodPerson($userId);
+        // The whole template: me, unless my own TL writes mine, and everyone who already has a TOD today.
+        // What another TL wrote stays with them, unless I choose that person myself.
+        foreach ($this->todChoices as $userId => $person) if ($person['added'] ? ! $person['by'] : $userId === auth()->id() && $person['missing']) $this->pickTodPerson($userId);
+    }
+
+    /** The other team lead who wrote this TOD, if one did. */
+    public function todByOther(Tod $tod): ?string
+    {
+        return $tod->filled_by === auth()->id() ? null : ($this->todLeads[$tod->filled_by] ?? null);
+    }
+
+    /** Does my team already have a TOD today that I look after? */
+    public function hasTeamTod(): bool
+    {
+        return collect($this->tods['all'])->whereIn('user_id', $this->myTodPeople)->contains(fn ($tod) => ! $this->todByOther($tod));
     }
 
     /** Online hours of my people that are saved today but not in the form, for the total under it. */
     public function todOtherOnlineHours(): float
     {
-        return (float) collect($this->tods['all'])->whereIn('user_id', $this->myTodPeople)->whereNotIn('user_id', $this->todPicked())->sum(fn ($tod) => $tod->hours('online'));
+        return (float) collect($this->tods['all'])->whereIn('user_id', $this->myTodPeople)->whereNotIn('user_id', $this->todPicked())
+            ->reject(fn ($tod) => $this->todByOther($tod))->sum(fn ($tod) => $tod->hours('online'));
     }
 
     private function startTodForm(): bool
@@ -180,17 +194,20 @@ trait ManagesTods
         $this->resetErrorBag();
     }
 
-    /** The people a team lead can choose from: id => ['name', 'added' => has a TOD today]. */
+    /** The people a team lead can choose from: id => ['name', 'added' => has a TOD today,
+     *  'by' => the other TL who wrote it, 'missing' => I still have to write it]. */
     #[Computed]
     public function todChoices(): array
     {
         $team = $this->todTeam();
         if (! $team || ! $this->todForTeam) return [];
 
-        $added = Tod::where('conversation_id', $team->id)->whereDate('day', $this->todFormDay)->pluck('user_id')->flip();
+        $added = Tod::where('conversation_id', $team->id)->whereDate('day', $this->todFormDay)->get(['id', 'user_id', 'filled_by'])->keyBy('user_id');
+        $led   = (bool) TodLeads::of([auth()->id()], $team->id);
 
         return User::canSignIn()->whereKey($this->myTodPeople)->orderBy('name')->pluck('name', 'id')
-            ->map(fn ($name, $id) => ['name' => $name, 'added' => $added->has($id)])->all();
+            ->map(fn ($name, $id) => ['name' => $name, 'added' => $added->has($id), 'by' => $added->has($id) ? $this->todByOther($added[$id]) : null,
+                'missing' => ! $added->has($id) && ! ($led && $id === auth()->id())])->all();
     }
 
     /** Take someone into the team form, or out of it. */
@@ -208,7 +225,7 @@ trait ManagesTods
     public function pickMissingTodPeople(): void
     {
         foreach ($this->todChoices as $userId => $person) {
-            if (! $person['added'] && ! in_array($userId, $this->todPicked(), true)) $this->pickTodPerson($userId);
+            if ($person['missing'] && ! in_array($userId, $this->todPicked(), true)) $this->pickTodPerson($userId);
         }
         $this->resetErrorBag();
     }
@@ -343,8 +360,11 @@ trait ManagesTods
 
     public function canRemoveTod(Tod $tod): bool
     {
-        return $tod->day->toDateString() === Tod::today() && (in_array($tod->user_id, $this->myTodPeople, true)
-            || ($tod->user_id === auth()->id() && in_array($tod->filled_by, [null, $tod->user_id], true)));
+        if ($tod->day->toDateString() !== Tod::today()) return false;
+        if ($tod->user_id !== auth()->id()) return in_array($tod->user_id, $this->myTodPeople, true);
+
+        // My own, unless my TL wrote it
+        return in_array($tod->filled_by, [null, auth()->id()], true) || ($this->leadsTodTeam() && ! $this->todByOther($tod));
     }
 
     /** "Asha, Ravi and themselves" */

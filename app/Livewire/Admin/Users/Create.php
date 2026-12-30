@@ -18,6 +18,7 @@ class Create extends Component
     public string $password = '';
     public bool $is_admin = false;
     public bool $is_tl = false;
+    public int|string $tl_level = 1;
 
     protected function rules()
     {
@@ -28,6 +29,8 @@ class Create extends Component
             'email' => ['required', 'email', 'unique:users,email'],
 
             'password' => ['required', Password::defaults()],
+
+            'tl_level' => ['required', 'in:1,2,3'],
 
         ] + $this->teamRules() + $this->workRules();
     }
@@ -44,6 +47,7 @@ class Create extends Component
                 'password' => $this->password,
                 'is_admin' => $this->is_admin,
                 'is_tl'    => $this->is_tl,
+                'tl_level' => (int) $this->tl_level,
             ] + $this->workValues(), auth()->user());
             AdminActivity::record('user.added', $user, ['email' => $user->email, 'admin' => $this->is_admin, 'tl' => $this->is_tl]);
             Teams::setTeamsOf($user, $this->teams);

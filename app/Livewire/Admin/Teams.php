@@ -114,11 +114,16 @@ class Teams extends Component
         TeamService::setAdmin(Conversation::teams()->findOrFail($this->teamId), User::findOrFail($userId), $admin);
     }
 
-    /** @param string $who 'own', 'tl' or the id of a TL in this team */
-    public function setTod(int $userId, string $who): void
+    public function setLead(int $userId, bool $lead): void
     {
-        TeamService::setTod(Conversation::teams()->findOrFail($this->teamId), User::findOrFail($userId), $who);
+        TeamService::setLead(Conversation::teams()->findOrFail($this->teamId), User::findOrFail($userId), $lead);
         $this->suggestTl();
+    }
+
+    /** @param string $leadId the id of a TL in this team, or empty for nobody */
+    public function setUnder(int $userId, string $leadId): void
+    {
+        TeamService::setUnder(Conversation::teams()->findOrFail($this->teamId), User::findOrFail($userId), (int) $leadId ?: null);
     }
 
     public function delete(int $teamId): void
@@ -137,7 +142,7 @@ class Teams extends Component
     {
         $teams = Conversation::teams()
             ->when(trim($this->search) !== '', fn ($q) => $q->where('name', 'like', '%' . trim($this->search) . '%'))
-            ->with(['members' => fn ($q) => $q->select('users.id', 'users.name', 'users.profile_image', 'users.is_tl')->orderBy('users.name')])
+            ->with(['members' => fn ($q) => $q->select('users.id', 'users.name', 'users.profile_image', 'users.is_tl', 'users.tl_level')->orderBy('users.name')])
             ->orderBy('name')->get();
 
         $team    = $this->box === 'people' ? Conversation::teams()->find($this->teamId) : null;

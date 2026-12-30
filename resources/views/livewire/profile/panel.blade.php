@@ -87,7 +87,7 @@
                     <span class="badge-admin">Admin</span>
                 @endif
                 @if(auth()->user()->is_tl)
-                    <span class="badge-admin">TL</span>
+                    <span class="badge-admin">{{ auth()->user()->tlName() }}</span>
                 @endif
             </div>
 

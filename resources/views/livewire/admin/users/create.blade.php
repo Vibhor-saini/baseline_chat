@@ -31,6 +31,7 @@
                 <small>Adds the TOD of the people under them. Choose those people in Teams. Everything else is as for a member.</small>
             </span>
         </label>
+        @include('livewire.admin.users.tl-level')
 
         <div class="adm-form-end">
             <button type="submit" class="adm-btn adm-btn--main" wire:loading.attr="disabled" wire:target="save">Create user</button>

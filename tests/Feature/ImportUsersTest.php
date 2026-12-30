@@ -68,15 +68,17 @@ class ImportUsersTest extends TestCase
 
     public function test_a_team_lead_is_added_changed_and_written_down(): void
     {
-        $this->page("name,email,role\nTara Lead,tara@team.test,TL\n")->assertSee('TL')->call('import');
+        $this->page("name,email,role\nTara Lead,tara@team.test,TL-2\n")->assertSee('TL')->call('import');
         $tara = User::firstWhere('email', 'tara@team.test');
-        $this->assertSame([true, false, 'TL'], [$tara->is_tl, $tara->is_admin, $tara->roleName()]);
+        $this->assertSame([true, false, 'TL-2'], [$tara->is_tl, $tara->is_admin, $tara->roleName()]);
         $this->actingAs($tara)->get('/users')->assertRedirect(route('chat.index'));   // a TL is no admin
 
-        Livewire::actingAs($this->admin)->test(Edit::class, ['user' => $tara])->assertSet('is_tl', true)->assertSee('Team lead (TL)')->set('is_tl', false)->call('update')->assertHasNoErrors();
+        Livewire::actingAs($this->admin)->test(Edit::class, ['user' => $tara])->assertSet('is_tl', true)->assertSee('Team lead (TL)')->assertSet('tl_level', 2)->set('tl_level', 5)->call('update')->assertHasErrors('tl_level')->set('tl_level', '3')->call('update')->assertHasNoErrors();
+        $this->assertSame(['TL-3', 'TL level: 2 → 3'], [$tara->fresh()->roleName(), AdminActivity::latest('id')->first()->notes()[0]]);
+        Livewire::test(Edit::class, ['user' => $tara->fresh()])->set('is_tl', false)->call('update')->assertHasNoErrors();
         $this->assertSame('Member', $tara->fresh()->roleName());
-        Livewire::test(Create::class)->set('name', 'Omar Lead')->set('email', 'omar@team.test')->set('password', 'Str0ng-pass-word!')->set('is_tl', true)->call('save')->assertHasNoErrors();
-        $this->assertTrue(User::firstWhere('email', 'omar@team.test')->is_tl);
+        Livewire::test(Create::class)->set('name', 'Omar Lead')->set('email', 'omar@team.test')->set('password', 'Str0ng-pass-word!')->set('is_tl', true)->set('tl_level', '3')->call('save')->assertHasNoErrors();
+        $this->assertSame('TL-3', User::firstWhere('email', 'omar@team.test')->roleName());
         $this->assertSame(['Added Omar Lead as a TL', 'Removed the TL role from Tara Lead'], AdminActivity::latest('id')->take(2)->get()->map->sentence()->all());
         $this->flushSession()->actingAs($this->admin)->get('/users')->assertOk()->assertSee('adds the TOD of the people under them');
     }
@@ -88,7 +90,7 @@ class ImportUsersTest extends TestCase
             'Email is not valid',
             'Email is missing',
             'Name must be at least 3 letters',
-            'Role must be admin, tl or member',
+            'Role must be admin, tl-1, tl-2, tl-3 or member',
             null,
             'Same email as line 7',
             'This is the example from the sample file',

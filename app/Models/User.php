@@ -13,12 +13,15 @@ class User extends Authenticatable
 {
     use HasFactory, HasTwoFactor, Notifiable;
 
+    public const TL_LEVELS = [1, 2, 3];
+
     protected $fillable = [
         'name',
         'email',
         'password',
         'is_admin',
         'is_tl', // team lead: writes the TOD of the people under them
+        'tl_level',
         'account_status', // S-4: active or suspended
         'last_seen',
         'profile_image',
@@ -45,6 +48,7 @@ class User extends Authenticatable
         'password'            => 'hashed',
         'is_admin'            => 'boolean',
         'is_tl'               => 'boolean',
+        'tl_level'            => 'integer',
         'last_seen'           => 'datetime',
         'status'              => \App\Enums\UserStatus::class,
         'status_manually_set' => 'boolean',
@@ -54,10 +58,16 @@ class User extends Authenticatable
         'two_factor_recovery' => 'array',
     ];
 
+    /** "TL-2" */
+    public function tlName(): string
+    {
+        return 'TL-' . ($this->tl_level ?: 1);
+    }
+
     /** The role to show: an admin can be a team lead too. */
     public function roleName(): string
     {
-        return implode(', ', array_filter([$this->is_admin ? 'Admin' : null, $this->is_tl ? 'TL' : null])) ?: 'Member';
+        return implode(', ', array_filter([$this->is_admin ? 'Admin' : null, $this->is_tl ? $this->tlName() : null])) ?: 'Member';
     }
 
     /** Who has to have a TOD: everyone but the admins, unless an admin leads a team. */

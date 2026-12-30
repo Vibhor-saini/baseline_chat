@@ -79,22 +79,28 @@ class Teams
         self::tell($team);
     }
 
-    /** Who adds the TOD of this person: 'tl' = they are a TL, 'own' = they do it themselves, or the id of their TL. */
-    public static function setTod(Conversation $team, User $user, string $who): void
+    /** Make someone a TL, or no TL anymore. It is a role of the person, so it counts in all their teams. */
+    public static function setLead(Conversation $team, User $user, bool $lead): void
     {
-        DB::transaction(function () use ($team, $user, $who) {
-            $team = self::lock($team);
-            if (! $team->roleOf($user->id)) return;
-            if ($who === 'tl') {
+        DB::transaction(function () use ($team, $user, $lead) {
+            if (! self::lock($team)->roleOf($user->id) || $user->is_tl === $lead) return;
+            if ($lead) {
                 self::makeLead($user);
-                return;
-            }
-            if ($user->is_tl) {
+            } else {
                 $user->forceFill(['is_tl' => false])->save();
                 AdminActivity::record('tl.removed', $user);
             }
-            if ($who !== 'own') {
-                self::putUnder($team, [$user->id], (int) $who);
+        });
+        self::tell($team);
+    }
+
+    /** Put one person under a TL of this team, or under nobody. A TL can be under another TL. */
+    public static function setUnder(Conversation $team, User $user, ?int $leadId): void
+    {
+        DB::transaction(function () use ($team, $user, $leadId) {
+            $team = self::lock($team);
+            if ($leadId) {
+                self::putUnder($team, [$user->id], $leadId);
             } elseif ($team->members()->whereKey($user->id)->whereNotNull('group_members.tl_id')->exists()) {
                 $team->members()->updateExistingPivot($user->id, ['tl_id' => null]);
                 AdminActivity::record('team.tl-removed', $user, ['team' => $team->name]);
@@ -110,14 +116,15 @@ class Teams
         AdminActivity::record('tl.given', $user);
     }
 
-    /** TLs stay on their own, and so do app admins when several people are put under a TL at once. @param int[] $userIds */
+    /** Of several people at once, other TLs and app admins stay on their own: they are put under a TL one by one. @param int[] $userIds */
     private static function putUnder(Conversation $team, array $userIds, int $leadId): void
     {
         $lead = $team->members()->where('is_tl', true)->find($leadId);
         if (! $lead) return;
-        $people = $team->members()->whereKey(array_diff($userIds, [$leadId]))->where('is_tl', false)
-            ->when(count($userIds) > 1, fn ($q) => $q->where('is_admin', false))
-            ->where(fn ($q) => $q->whereNull('group_members.tl_id')->orWhere('group_members.tl_id', '!=', $leadId))->orderBy('name')->get();
+        $people = $team->members()->whereKey(array_diff($userIds, [$leadId]))
+            ->when(count($userIds) > 1, fn ($q) => $q->where('is_admin', false)->where('is_tl', false))
+            ->where(fn ($q) => $q->whereNull('group_members.tl_id')->orWhere('group_members.tl_id', '!=', $leadId))->orderBy('name')->get()
+            ->reject(fn ($person) => TodLeads::goesRound($team->id, $person->id, $leadId))->values();
         if ($people->isEmpty()) return;
 
         foreach ($people as $person) $team->members()->updateExistingPivot($person->id, ['tl_id' => $leadId]);

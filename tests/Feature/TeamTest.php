@@ -51,7 +51,7 @@ class TeamTest extends TestCase
 
         // In a new team everyone is under the TL, except the admin
         $page = Livewire::actingAs($this->boss)->test(ManageTeams::class)->call('openForm')->set('name', 'Avengers')
-            ->set('people', [(string) $this->boss->id, (string) $this->ravi->id, (string) $this->meena->id])->set('tl', (string) $this->ravi->id)->call('save')->assertHasNoErrors()->assertSee('TL: Ravi');
+            ->set('people', [(string) $this->boss->id, (string) $this->ravi->id, (string) $this->meena->id])->set('tl', (string) $this->ravi->id)->call('save')->assertHasNoErrors()->assertSee('TL: Ravi (TL-1)');
         $team = Conversation::teams()->sole();
         $this->assertTrue($this->ravi->fresh()->is_tl);
         $this->assertSame([null, null, $this->ravi->id], [$lead($team, $this->boss), $lead($team, $this->ravi), $lead($team, $this->meena)]);
@@ -59,20 +59,26 @@ class TeamTest extends TestCase
         // More people: under the only TL, unless another choice is made
         $page->call('openPeople', $team->id)->assertSee('Under Ravi')->assertSet('tl', (string) $this->ravi->id)->set('people', [(string) $sana->id])->call('addPeople');
         $this->assertSame($this->ravi->id, $lead($team, $sana));
-        $page->call('setTod', $sana->id, 'own');
+        $page->call('setUnder', $sana->id, '');
         $this->assertNull($lead($team, $sana));
 
         // A second TL takes Meena over; someone who is no TL or not in the team can not
-        $page->call('setTod', $this->meena->id, (string) $this->boss->id)->call('setTod', $this->meena->id, '9999');
+        $page->call('setUnder', $this->meena->id, (string) $this->boss->id)->call('setUnder', $this->meena->id, '9999');
         $this->assertSame($this->ravi->id, $lead($team, $this->meena));
-        $page->call('setTod', $sana->id, 'tl')->assertSee('Under Sana')->assertSet('tl', '')->call('setTod', $this->meena->id, (string) $sana->id);
+        $page->call('setLead', $sana->id, true)->assertSee('Under Sana')->assertSet('tl', '')->call('setUnder', $this->meena->id, (string) $sana->id);
         $this->assertSame([$this->meena->id => [$sana->id => 'Sana']], \App\Services\TodLeads::of([$this->boss->id, $this->ravi->id, $this->meena->id]));
         $this->assertSame([$this->meena->id], \App\Services\TodLeads::people($team->id, $sana->id));
 
+        // A TL can be under another TL and stays a TL, but never under someone who is under them
+        $page->call('setUnder', $sana->id, (string) $this->ravi->id)->call('setUnder', $this->ravi->id, (string) $sana->id)->call('setUnder', $this->ravi->id, (string) $this->ravi->id);
+        $this->assertSame([$this->ravi->id, null, true], [$lead($team, $sana), $lead($team, $this->ravi), $sana->fresh()->is_tl]);
+        $this->assertSame([$sana->id], \App\Services\TodLeads::people($team->id, $this->ravi->id));
+        $page->call('setUnder', $sana->id, '');
+
         // No TL anymore, or gone from the team: nobody is under them
-        $page->call('setTod', $sana->id, 'own');
+        $page->call('setLead', $sana->id, false);
         $this->assertSame([], \App\Services\TodLeads::of([$this->meena->id]));
-        $page->call('setTod', $sana->id, 'tl');
+        $page->call('setLead', $sana->id, true);
         $this->assertCount(1, \App\Services\TodLeads::of([$this->meena->id]));
         $page->call('removePerson', $sana->id);
         $this->assertSame([], \App\Services\TodLeads::of([$this->meena->id]));
