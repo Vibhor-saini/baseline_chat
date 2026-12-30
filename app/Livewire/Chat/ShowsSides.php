@@ -20,11 +20,12 @@ trait ShowsSides
     /** The list follows the chat that is open, for example after a click on a notification. */
     private function showSideOf(Conversation $conversation): void
     {
+        if (! in_array($this->openFolder, $this->folderOf[$conversation->id] ?? [], true)) $this->openFolder = null;
         if ($this->side === $conversation->side()) return;
 
         $this->side               = $conversation->side();
         $this->conversationSearch = '';
-        $this->showUnreadOnly     = false;
+        if (! $this->openFolder) $this->showUnreadOnly = false;
     }
 
     /**

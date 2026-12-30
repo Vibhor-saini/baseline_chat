@@ -223,6 +223,12 @@
               wire:click="leaveGroup"
               wire:confirm="You will no longer see this group or its messages. Anyone in the group can add you again."
               data-confirm-title="Leave {{ $group->name }}?" data-confirm-button="Leave">Leave group</button>
+      @if($isAdmin)
+      <button type="button" class="fwd-modal-btn fwd-modal-btn--cancel group-danger"
+              wire:click="deleteGroup" wire:loading.attr="disabled"
+              wire:confirm="Everyone in it loses this group and its messages, files, tasks and notes. This cannot be undone in the app."
+              data-confirm-title="Delete {{ $group->name }}?" data-confirm-button="Delete group">Delete group</button>
+      @endif
     </div>
     @endif
     @endif

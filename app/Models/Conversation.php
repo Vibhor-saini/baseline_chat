@@ -229,6 +229,7 @@ class Conversation extends Model
         foreach ($userIds as $userId) {
             $this->members()->attach($userId, ['role' => 'member', 'last_read_message_id' => $lastId]);
             // Settings left from an earlier time in the group are cleared, so nothing stays hidden
+            ChatFolder::itemsOf($userId)->where('conversation_id', $this->id)->delete();
             DB::table('conversation_user')->updateOrInsert(
                 ['conversation_id' => $this->id, 'user_id' => $userId],
                 ['last_seen_message_id' => null, 'is_deleted' => false, 'deleted_at' => null,
@@ -257,6 +258,14 @@ class Conversation extends Model
         Task::where(['conversation_id' => $this->id, 'for_group' => true, 'assigned_to' => $userId])
             ->whereNull('done_at')->update(['assigned_to' => null, 'started_at' => null]);
         $this->increment('channel_key');
+    }
+
+    /** Nobody can open the group any more. Its messages stay in the database. */
+    public function deleteForEveryone(): void
+    {
+        foreach ($this->recipientIds(0) as $userId) $this->removeMember($userId);
+        DB::table('group_join_requests')->where('conversation_id', $this->id)->delete();
+        $this->delete();
     }
 
     /** A group whose last admin is gone gets a new one: whoever has been in it longest. */

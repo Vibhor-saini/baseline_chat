@@ -37,10 +37,13 @@ trait ManagesGroup
         if (! $this->selectedConversation?->is_group) return;
         if ($this->isParticipant($this->selectedConversation->id)) return;
 
-        $name = $this->selectedConversation->name;
+        $name    = $this->selectedConversation->name;
+        $deleted = Conversation::onlyTrashed()->find($this->selectedConversation->id);
+        // "Asha deleted the group"
+        $why     = $deleted && ! $deleted->is_team ? Message::where('conversation_id', $deleted->id)->where('type', 'system')->latest('id')->value('body') : null;
         $this->leaveOpenGroup();
         $this->loadConversations();
-        $this->dispatch('group-gone', name: $name);
+        $this->dispatch('group-gone', name: $name, message: $why ? $why . '.' : 'You are no longer in this group.');
     }
 
     /** Close the open group and forget everything loaded from it. */
@@ -355,6 +358,33 @@ trait ManagesGroup
         $this->leaveOpenGroup();
         $this->loadConversations();
         $this->tellGroup($group, auth()->id());   // my other tabs too
+        $this->dispatch('group-left');
+    }
+
+    /** A group admin takes the group away from everyone in it. */
+    public function deleteGroup(): void
+    {
+        $group = $this->selectedConversation;
+        if (! $group?->is_group || $this->teamPeopleAreFixed()) return;
+
+        $people = $group->recipientIds(0);
+        $done   = DB::transaction(function () use ($group) {
+            $group = Conversation::whereKey($group->id)->lockForUpdate()->first();
+            if (! $group?->isAdmin(auth()->id())) return false;
+
+            $group->addSystemLine(auth()->user()->name . ' deleted the group', auth()->id());   // told to those who have it open
+            $group->deleteForEveryone();
+
+            return true;
+        });
+        if (! $done) {
+            $this->dispatch('drop-send-error', message: 'Only group admins can do that.');
+            return;
+        }
+
+        $this->leaveOpenGroup();
+        $this->loadConversations();
+        $this->tellGroup($group, ...$people);
         $this->dispatch('group-left');
     }
 

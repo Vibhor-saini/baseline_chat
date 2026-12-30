@@ -93,10 +93,9 @@ class Teams
     public static function delete(Conversation $team): void
     {
         $people = $team->recipientIds(0);
-        DB::transaction(function () use ($team, $people) {
+        DB::transaction(function () use ($team) {
             $team = self::lock($team);
-            foreach ($people as $userId) $team->removeMember($userId);
-            $team->delete();
+            $team->deleteForEveryone();
             AdminActivity::record('team.deleted', null, ['team' => $team->name]);
         });
         foreach ($people as $userId) broadcast(new ConversationUpdated($team, $userId));

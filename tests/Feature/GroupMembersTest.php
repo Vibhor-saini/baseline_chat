@@ -67,6 +67,36 @@ class GroupMembersTest extends TestCase
         return $group;
     }
 
+    public function test_a_group_admin_deletes_the_group_for_everyone(): void
+    {
+        $group = $this->group();
+        $group->newInviteCode();
+        $this->message($group, $this->asha, 'Old plan');
+        DB::table('group_join_requests')->insert(['conversation_id' => $group->id, 'user_id' => $this->stranger->id]);
+
+        // A member has no button for it, and can't call it either
+        $asha = Livewire::actingAs($this->asha)->test(Chat::class)->call('selectConversation', $group->id)
+            ->call('openGroupPanel')->assertSee('Leave group')->assertDontSee('Delete group')
+            ->call('deleteGroup')->assertDispatched('drop-send-error');
+        $this->assertNotNull($group->fresh());
+
+        Livewire::actingAs($this->me)->test(Chat::class)->call('selectConversation', $group->id)
+            ->call('openGroupPanel')->assertSee('Delete group')
+            ->call('deleteGroup')->assertDispatched('group-left')
+            ->assertSet('selectedConversationId', null)->assertSet('groupPanel', '')->assertDontSee('Office Group');
+        $this->assertSoftDeleted('conversations', ['id' => $group->id]);
+        $this->assertSame(0, DB::table('group_members')->where('conversation_id', $group->id)->count());
+        $this->assertSame(0, DB::table('group_join_requests')->count());
+
+        // Whoever has it open is told who did it; it is in no list or search any more
+        $this->actingAs($this->asha);
+        $asha->call('refreshConversationData')->assertDispatched('group-gone', name: 'Office Group', message: 'Me deleted the group.')
+            ->assertSet('selectedConversationId', null);
+        $this->actingAs($this->asha)->get('/groups')->assertOk()->assertDontSee('Office Group');
+        $this->actingAs($this->asha)->get('/chat?conversation=' . $group->id)->assertOk()->assertDontSee('Old plan');
+        Livewire::actingAs($this->asha)->test(Chat::class)->set('conversationSearch', 'Office')->assertDontSee('Office Group');
+    }
+
     private function message(Conversation $chat, User $from, string $body = 'hi', array $more = []): Message
     {
         return Message::create($more + [

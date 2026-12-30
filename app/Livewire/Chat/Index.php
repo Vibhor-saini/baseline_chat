@@ -34,10 +34,11 @@ use App\Services\RichText;
 use App\Events\AnnouncementsChanged;
 use App\Models\AdminActivity;
 use App\Models\Announcement;
+use App\Models\ChatFolder;
 
 class Index extends Component
 {
-    use WithFileUploads, ManagesRequests, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesNotes, ManagesTods, ManagesThreads, PicksShared, ReportsMessages, SearchesMessages, ShowsSides;
+    use WithFileUploads, ManagesRequests, ManagesFolders, ManagesGroup, JoinsGroups, GroupPolls, ManagesTasks, ManagesNotes, ManagesTods, ManagesThreads, PicksShared, ReportsMessages, SearchesMessages, ShowsSides;
 
     /** File types people can send, for both the attach button and drag-and-drop. */
     public const ATTACHMENT_RULES = [
@@ -310,11 +311,16 @@ class Index extends Component
     public function loadConversations(): void
     {
         $userId = auth()->id();
+        if ($this->openFolder && ! $this->myFolders()->whereKey($this->openFolder)->exists()) $this->openFolder = null;
+        $inFolder = $this->openFolder && trim($this->conversationSearch) === '';
 
         $query = Conversation::query()
             ->where('status', 'accepted')
             ->withParticipant($userId)
-            ->when(trim($this->conversationSearch) === '', fn ($q) => $q->onSide($this->side))   // a search looks everywhere
+            // A search looks everywhere, and a folder has chats, groups and teams together
+            ->when($inFolder, fn ($q) => $q->whereIn('id', DB::table('chat_folder_items')
+                ->where('folder_id', $this->openFolder)->select('conversation_id')))
+            ->when(! $inFolder && trim($this->conversationSearch) === '', fn ($q) => $q->onSide($this->side))
             // Exclude conversations deleted by THIS user; a team always stays in the list
             ->where(fn ($q) => $q->where('is_team', true)->orWhereNotExists(function ($query) use ($userId) {
                 $query->select(DB::raw(1))
@@ -390,6 +396,14 @@ class Index extends Component
             ->values()
             ->all();
 
+        // Like the numbers in the menu: muted and archived chats don't count
+        $filed = ChatFolder::itemsOf($userId)->orderBy('folder_id')->get(['folder_id', 'conversation_id']);
+        $quiet = [...$this->mutedConvIds, ...$this->archivedConvIds];
+        $this->folderOf  = $filed->groupBy('conversation_id')->map(fn ($rows) => $rows->map(fn ($row) => (int) $row->folder_id)->all())->all();
+        $this->folderNew = $filed
+            ->filter(fn ($row) => isset($unread[$row->conversation_id]) && ! in_array((int) $row->conversation_id, $quiet, true))
+            ->countBy(fn ($row) => (int) $row->folder_id)->all();
+
         $this->favoriteConvIds = $pivotRows
             ->where('is_favorite', true)
             ->pluck('conversation_id')
@@ -411,7 +425,7 @@ class Index extends Component
             $conv->_sort_order = $sortOrderMap[$conv->id] ?? null;
             if (in_array($conv->id, $this->archivedConvIds, true)) {
                 $archived[] = $conv;
-            } elseif (in_array($conv->id, $this->favoriteConvIds, true)) {
+            } elseif (! $inFolder && in_array($conv->id, $this->favoriteConvIds, true)) {
                 $favorites[] = $conv;
             } else {
                 $regular[] = $conv;
@@ -433,7 +447,7 @@ class Index extends Component
         };
 
         usort($favorites, $sortFn);
-        usort($regular,   $sortFn);
+        if (! $inFolder) usort($regular, $sortFn);   // a folder is always newest first
 
         $this->favorites = $favorites;
         $this->conversations = $regular;
@@ -1128,6 +1142,8 @@ class Index extends Component
                 'updated_at' => now(),
             ]
         );
+
+        ChatFolder::itemsOf($authId)->where('conversation_id', $conversationId)->delete();
 
         // A deleted chat keeps no draft
         $this->storeDraft($conversationId, '');

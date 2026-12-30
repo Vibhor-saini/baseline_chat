@@ -112,6 +112,10 @@
     <div class="sidebar-header">
       <div class="sidebar-title-row">
         <h2 class="sidebar-title">{{ ['chats' => 'Chat', 'groups' => 'Groups', 'teams' => 'Teams'][$side] }}</h2>
+        <button type="button" class="new-group-btn new-folder-btn" wire:click="newFolder" title="New folder" aria-label="New folder">
+          <svg width="15" height="15" aria-hidden="true"><use href="#ic-folder-new"/></svg>
+          @if($side === 'chats')<span>New folder</span>@endif
+        </button>
         @if($side === 'teams' && auth()->user()->is_admin)
         <a href="{{ route('teams.manage') }}" wire:navigate class="new-group-btn" title="Make teams and choose who is in them"><span>Manage teams</span></a>
         @elseif($side === 'groups')
@@ -196,8 +200,42 @@
     </button>
     @endif
 
+    {{-- My folders. A chat can also be dropped on one (chat.js) --}}
+    @php $folder = trim($conversationSearch) === '' ? collect($this->folders)->firstWhere('id', $openFolder) : null; @endphp
+    @if($this->folders)
+    <div class="folder-pick" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false; $refs.pick.focus()">
+      <button type="button" class="folder-pick-btn {{ $folder ? 'folder-pick-btn--on' : '' }}" x-ref="pick" @click="open = ! open"
+              aria-haspopup="true" aria-expanded="false" :aria-expanded="open ? 'true' : 'false'" title="Choose a folder">
+        <svg width="15" height="15" aria-hidden="true"><use href="#ic-folder"/></svg>
+        <span class="folder-tab-name">{{ $folder?->name ?? 'All chats' }}</span>
+        <small>{{ count($this->folders) }} {{ count($this->folders) === 1 ? 'folder' : 'folders' }}</small>
+        @if(array_sum($folderNew))<i class="folder-dot" title="New messages in a folder"></i>@endif
+        <svg class="folder-pick-chevron" width="13" height="13" aria-hidden="true"><use href="#ic-down"/></svg>
+      </button>
+      <div class="folder-list" x-show="open" x-cloak role="group" aria-label="Folders">
+        <button type="button" class="folder-tab {{ $folder ? '' : 'folder-tab--on' }}" wire:click="showFolder(0)" @click="open = false" data-folder="0" aria-pressed="{{ $folder ? 'false' : 'true' }}">
+          <span class="folder-tab-name">All chats</span>
+        </button>
+        @foreach($this->folders as $tab)
+        <button type="button" class="folder-tab {{ $folder?->id === $tab->id ? 'folder-tab--on' : '' }}" wire:click="showFolder({{ $tab->id }})" @click="open = false"
+                wire:key="folder-{{ $tab->id }}" data-folder="{{ $tab->id }}" aria-pressed="{{ $folder?->id === $tab->id ? 'true' : 'false' }}">
+          <svg width="14" height="14" aria-hidden="true"><use href="#ic-folder"/></svg>
+          <span class="folder-tab-name">{{ $tab->name }}</span>
+          @if($new = $folderNew[$tab->id] ?? 0)<span class="announce-badge" aria-label="{{ $new }} with new messages">{{ $new }}</span>@endif
+        </button>
+        @endforeach
+      </div>
+    </div>
+    @endif
+
     {{-- Conversations List --}}
     <div class="conversations-list" role="list">
+      @if($folder)
+      <div class="folder-head">
+        <span class="folder-head-name">{{ $folder->name }}</span>
+        <button type="button" wire:click="editFolder({{ $folder->id }})" title="Change the name, add or take out chats, or delete the folder">Edit folder</button>
+      </div>
+      @endif
       {{-- Favourites Section --}}
       @if(count($favorites) > 0)
         <button type="button" 
@@ -230,7 +268,7 @@
       @endif
 
       {{-- Chats Section --}}
-      @if(count($conversations) > 0 || count($favorites) > 0)
+      @if(! $folder && (count($conversations) > 0 || count($favorites) > 0))
         <button type="button" 
                 class="conv-section-header conv-section-toggle"
                 wire:click="$toggle('showChats')"
@@ -246,8 +284,9 @@
         </button>
       @endif
 
-      @if($showChats)
-        <div class="conv-section-content" data-section="regular" id="convSectionRegular">
+      @if($showChats || $folder)
+        {{-- The order inside a folder can't be changed by dragging, so chat.js must not find a section there --}}
+        <div @if($folder) class="conv-folder-content" @else class="conv-section-content" data-section="regular" id="convSectionRegular" @endif wire:key="list-{{ $folder?->id ?? 'all' }}">
         @forelse($conversations as $conversation)
           @php
             $other        = $conversation->otherUser();
@@ -264,6 +303,9 @@
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
               <p>Nothing found for "{{ $conversationSearch }}"</p>
+            @elseif($folder)
+              <svg width="36" height="36" opacity=".5" aria-hidden="true"><use href="#ic-folder"/></svg>
+              <p>{{ $showUnreadOnly ? 'No unread chats in this folder' : 'This folder is empty. Add chats with “Edit folder”.' }}</p>
             @else
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <p>{{ ['chats' => 'No conversations yet', 'groups' => 'You are not in a group yet. Make one with “New group”.', 'teams' => auth()->user()->is_admin ? 'You are not in a team yet' : 'You are not in a team yet. An admin can add you to one.'][$side] }}</p>
@@ -275,7 +317,7 @@
       @endif
 
       {{-- Teams an admin of the app is not in --}}
-      @if($this->otherTeams)
+      @if(! $folder && $this->otherTeams)
         <div class="conv-section-header">Other teams</div>
         @foreach($this->otherTeams as $team)
         <div class="other-team" wire:key="other-team-{{ $team->id }}">
@@ -1727,6 +1769,10 @@
 
 @if($showGroupModal)
 @include('livewire.chat.partials.group-modal')
+@endif
+
+@if($showFolderModal)
+@include('livewire.chat.partials.folder-modal')
 @endif
 
 @if($showPollModal)

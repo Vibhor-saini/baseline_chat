@@ -1740,9 +1740,9 @@
         Livewire.on('group-created', () => window._setConversationOpen?.(true));
         Livewire.on('chat-panel-opened', () => window._setConversationOpen?.(true));   // on a phone: show it instead of the list
         Livewire.on('group-left',    () => window._setConversationOpen?.(false));
-        Livewire.on('group-gone', ({ name }) => {
+        Livewire.on('group-gone', ({ name, message }) => {
             window._setConversationOpen?.(false);
-            window.appAlert({ title: name, message: 'You are no longer in this group.' });
+            window.appAlert({ title: name, message });
         });
         Livewire.on('report-notice', ({ title, message }) => window.appAlert({ title, message }));
         // A line like "Asha added Ravi": follow it only when already at the bottom
@@ -3917,6 +3917,8 @@
     let dragGhost      = null;   // #convDragGhost
     let saveTimer      = null;   // debounce for Livewire call
     let lastDropTarget = null;   // { parent, before, section }
+    let overFolder     = null;   // folder under the chat being dragged
+    let listOpened     = false;  // the list of folders was opened by dragging over its button
 
     /* ── Helpers ─────────────────────────────────────── */
     function getConvId(el) { return el ? el.dataset.convId : null; }
@@ -3986,6 +3988,11 @@
         if (!dragGhost) return;
         const badge = dragGhost.querySelector('.cdg-badge');
         if (!badge) return;
+        if (overFolder) {
+            badge.textContent = overFolder.dataset.folder === '0' ? '✕ Take out of folder' : '+ ' + overFolder.querySelector('.folder-tab-name').textContent;
+            badge.style.cssText = 'display:inline-flex;background:var(--bg-active);color:var(--text-primary);border:1px solid var(--border-accent)';
+            return;
+        }
         const isCross = targetSection && targetSection !== draggingOrigin;
         if (!isCross) { badge.textContent = ''; badge.style.display = 'none'; return; }
         badge.style.display = 'inline-flex';
@@ -4060,7 +4067,7 @@
                 dragGhost.style.position = 'fixed';
 
                 // Update badge based on which section the cursor is over
-                if (lastDropTarget) updateGhostBadge(lastDropTarget.section);
+                updateGhostBadge(lastDropTarget?.section);
             });
 
             item.addEventListener('dragend', () => {
@@ -4071,7 +4078,12 @@
                 document.querySelectorAll('.conv-section-content')
                     .forEach(s => s.classList.remove('conv-drag-over-section'));
 
-                if (lastDropTarget && draggingEl) {
+                if (overFolder) {
+                    overFolder.classList.remove('folder-tab--over');
+                    const to   = parseInt(overFolder.dataset.folder, 10);
+                    const from = parseInt(document.querySelector('.folder-tab--on')?.dataset.folder || '0', 10);
+                    if (to || from) window._getChatComponent()?.call(to ? 'addToFolder' : 'takeOutOfFolder', parseInt(getConvId(item), 10), to || from);
+                } else if (lastDropTarget && draggingEl) {
                     const { parent, before, section: dropSection } = lastDropTarget;
                     const wasFav      = draggingOrigin === 'favorites';
                     const droppedInFav = dropSection   === 'favorites';
@@ -4101,9 +4113,29 @@
                 draggingEl     = null;
                 draggingOrigin = null;
                 lastDropTarget = null;
+                overFolder     = null;
+                if (listOpened) document.querySelector('.folder-pick-btn[aria-expanded="true"]')?.click();
+                listOpened     = false;
             });
         });
     }
+
+    /* ── Folders: hold a chat over the folder button to open the list, then drop it on one ── */
+    document.addEventListener('dragover', e => {
+        if (!draggingEl) return;
+        const pick = e.target.closest?.('.folder-pick-btn[aria-expanded="false"]');
+        if (pick && !listOpened) { listOpened = true; pick.click(); }
+        const tab = e.target.closest?.('.folder-tab') || null;
+        if (tab !== overFolder) {
+            overFolder?.classList.remove('folder-tab--over');
+            tab?.classList.add('folder-tab--over');
+            overFolder = tab;
+        }
+        if (!tab) return;
+        e.preventDefault();
+        lastDropTarget = null;
+        removeDropLine();
+    });
 
     /* ── Section drag handlers ───────────────────────── */
     function attachSectionHandlers() {
@@ -4183,7 +4215,8 @@
         init();
     }
 
-    document.addEventListener('livewire:updated', init);
+    // Chats that come into the list later (a search, a folder) can be dragged too
+    document.addEventListener('livewire:init', () => Livewire.hook('morphed', init));
     document.addEventListener('livewire:navigated', () => {
         document.querySelectorAll('.conv-item[data-conv-id]').forEach(el => delete el._dragBound);
         document.querySelectorAll('.conv-section-content').forEach(el => delete el._sectionDragBound);

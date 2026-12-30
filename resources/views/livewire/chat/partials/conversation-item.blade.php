@@ -203,6 +203,26 @@
     </button>
     @endif
     
+    @php $inFolders = $folderOf[$conversation->id] ?? []; @endphp
+    <button type="button"
+            class="conv-menu-item conv-mute-toggle"
+            onclick="event.stopPropagation(); this.nextElementSibling.hidden = !this.nextElementSibling.hidden; this.setAttribute('aria-expanded', String(!this.nextElementSibling.hidden));"
+            aria-expanded="false"
+            title="Only you see your folders">
+      <svg width="16" height="16" aria-hidden="true"><use href="#ic-folder"/></svg>
+      <span>Add to folder</span>
+      <svg class="conv-mute-chevron" width="12" height="12" aria-hidden="true"><use href="#ic-down"/></svg>
+    </button>
+    <div class="conv-mute-options conv-folder-options" hidden>
+      @foreach($this->folders as $tab)
+      @php $isIn = in_array($tab->id, $inFolders, true); @endphp
+      <button type="button" class="conv-menu-item conv-mute-option" wire:key="to-{{ $conversation->id }}-{{ $tab->id }}" aria-pressed="{{ $isIn ? 'true' : 'false' }}"
+              wire:click="{{ $isIn ? 'takeOutOfFolder' : 'addToFolder' }}({{ $conversation->id }}, {{ $tab->id }})" onclick="event.stopPropagation();"
+              title="{{ $isIn ? 'Take out of' : 'Add to' }} {{ $tab->name }}"><span>{{ $tab->name }}</span>@if($isIn)<b aria-hidden="true">✓</b>@endif</button>
+      @endforeach
+      <button type="button" class="conv-menu-item conv-mute-option" wire:click="newFolder({{ $conversation->id }})" onclick="event.stopPropagation();">+ New folder</button>
+    </div>
+
     @unless($isSelf)
     <button type="button" 
             class="conv-menu-item"
