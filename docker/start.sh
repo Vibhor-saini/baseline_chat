@@ -2,6 +2,10 @@
 # Starts everything the app needs in one container.
 cd /var/www/html
 
+# Reverb runs in this container: no need to go around over the internet
+export REVERB_HOST=127.0.0.1 REVERB_PORT=8080 REVERB_SCHEME=http
+export DB_PERSISTENT=${DB_PERSISTENT:-true}
+
 as_app() { su-exec www-data "$@"; }
 
 # Starts a program again when it stops
