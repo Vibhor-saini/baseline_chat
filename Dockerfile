@@ -8,10 +8,12 @@ FROM php:8.2-fpm-alpine
 # ── System dependencies ───────────────────────────────────────────────────────
 RUN apk add --no-cache \
     nginx git curl libpng-dev oniguruma-dev libxml2-dev \
-    libzip-dev zip unzip nodejs npm
+    libzip-dev zip unzip nodejs npm su-exec mariadb-client
 
 # ── PHP extensions ────────────────────────────────────────────────────────────
-RUN docker-php-ext-install pdo pdo_mysql mbstring zip exif pcntl bcmath gd
+RUN docker-php-ext-install pdo pdo_mysql mbstring zip exif pcntl bcmath gd opcache
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
+COPY docker/mysql-client.cnf /etc/my.cnf.d/zz-app.cnf
 
 # ── Composer ─────────────────────────────────────────────────────────────────
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
@@ -23,8 +25,7 @@ WORKDIR /var/www/html
 COPY . .
 
 # ── PHP dependencies (no dev) ─────────────────────────────────────────────────
-RUN composer install --no-dev --optimize-autoloader && \
-    php artisan vendor:publish --provider="Resend\Laravel\ResendServiceProvider" || true
+RUN composer install --no-dev --optimize-autoloader --no-interaction
 
 
 # ── Frontend assets ───────────────────────────────────────────────────────────
@@ -44,6 +45,8 @@ RUN npm install && npm run build
 # ── Nginx config ──────────────────────────────────────────────────────────────
 RUN mkdir -p /run/nginx
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+# One worker for each core of the big shared machine would only cost memory
+RUN sed -i 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf && nginx -t
 
 # ── Permissions ───────────────────────────────────────────────────────────────
 RUN chown -R www-data:www-data /var/www/html \
@@ -53,6 +56,5 @@ RUN chown -R www-data:www-data /var/www/html \
 # ── Port ──────────────────────────────────────────────────────────────────────
 EXPOSE 80
 
-# ── Start: migrate → cache → reverb → php-fpm → nginx ───────────────────────
-# CMD ["sh", "-c", "php artisan migrate --force; php artisan config:cache; php artisan route:cache; php artisan view:cache; php artisan reverb:start --host=0.0.0.0 --port=8080 & php-fpm -D; nginx -g 'daemon off;'"]
-CMD ["sh", "-c", "php artisan migrate --force; php artisan storage:link || true; php artisan view:cache; php artisan reverb:start --host=0.0.0.0 --port=8080 & php artisan queue:work --sleep=3 --tries=3 --max-time=3600 & php-fpm -D; nginx -g 'daemon off;'"]
+# ── Start: migrate → cache → reverb, queue, backup → php-fpm → nginx ───────
+CMD ["sh", "docker/start.sh"]

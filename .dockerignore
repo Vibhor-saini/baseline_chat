@@ -1,0 +1,11 @@
+.git
+.env
+.claude
+node_modules
+vendor
+docs
+tests
+public/build
+public/hot
+public/storage
+storage/logs/*.log
